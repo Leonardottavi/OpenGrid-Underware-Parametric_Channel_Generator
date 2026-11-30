@@ -15,13 +15,14 @@ T and X have sharp inner corners instead of rounded ones (volume +0.4% / +0.7%).
 
 | Parameter | Default | Notes |
 |---|---|---|
-| Shape | Straight | Straight, Curve (L), T, X |
+| Shape | Straight | Straight, Ramp, Curve (L), T, X |
+| Ramp | 1× → 2× | straight run going from one height to another: the latch side stays flat on the grid, the floor slopes. Exported with the floor on the bed |
 | Curve radius | 1 cell | L only · 0 = sharp corner, 1 = like the original "1L", 2 = wider… |
 | Arms | 1 cell | L: two arms · T: start, right, end · X: + left |
-| Type | Closed | *Open* = 13 mm side exits at every joint between cells (straight only) |
+| Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right) |
 | Width | 1 cell | in openGrid cells (28 mm). >1 cell: each wall clips onto the outer snaps |
-| Length | 2 cells | straight only: in cells, or free mm (latches only in complete cells) |
-| Wall height | 18.6 mm | latches add 3.4 mm on top |
+| Length | 2 cells | straight and ramp: in cells, or free mm (latches only in complete cells) |
+| Wall height | 18.6 mm | in mm or as a multiple of the 18.6 mm base height (0.5× … 4×). Latches add 3.4 mm on top |
 | Wall thickness | 2 mm | the outer width stays fixed (it must match the snap) |
 | Floor thickness | 2 mm | |
 | Closed start/end | no | straight only: closed end (= "end channel"), 0.8 mm shorter |
@@ -82,5 +83,5 @@ Compares volume and bounding box of the generated parts with the original 3MF fi
 
 ## Not parametric yet
 
-Y splits, S and Z curves, "open" versions of L/T/X, bridges and hooks are only available as the
+Y splits, S and Z curves, side exits on L/T/X, bridges and hooks are only available as the
 original files in their folders. For a T or a curve to the left, mirror the part in the slicer.

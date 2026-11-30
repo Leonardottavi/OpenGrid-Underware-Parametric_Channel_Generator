@@ -1,23 +1,22 @@
-// Underware for openGrid – parametric channels: straight, curve/corner (L), T and X
+// Underware for openGrid – parametric channels: straight, ramp (height transition),
+// curve/corner (L), T and X.
 // Compatible with MakerWorld "Parametric Model Maker" and OpenSCAD desktop (Customizer).
 // Same geometry as the web app (web/geometry.js). Units: mm.
-// The flat outer face lies on the bed; the latches on top of the walls clip onto
-// the Underware snaps mounted in the openGrid tiles (pitch 28 mm).
+// The latches on top of the walls clip onto the Underware snaps mounted in the
+// openGrid tiles (pitch 28 mm). Parts are exported with the floor on the bed.
 
 /* [Forma / Shape] */
 // Shape of the part
-shape = "straight"; // [straight:Dritto / Straight, L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction]
-// Straight only: closed channel or channel with side cable exits at every joint
-channel_type = "closed"; // [closed:Chiuso / Closed, open:Aperto / Open (side exits)]
+shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction]
 
 /* [Dimensioni / Size] */
 // Width in openGrid cells (28 mm each)
 width_units = 1; // [1:1:6]
-// Straight: length in openGrid cells
+// Straight/ramp: length in openGrid cells
 length_units = 2; // [1:1:12]
-// Straight: use a free length in mm instead of cells (latches only in complete cells)
+// Straight/ramp: use a free length in mm instead of cells (latches only in complete cells)
 use_free_length = false;
-// Straight: free length (mm)
+// Straight/ramp: free length (mm)
 length_mm = 56; // [10:0.5:336]
 // L: curve radius in cells (0 = sharp corner)
 curve_radius = 1; // [0:1:4]
@@ -29,8 +28,18 @@ arm_b = 1; // [0:1:8]
 arm_c = 1; // [0:1:8]
 // X: left branch (cells)
 arm_d = 1; // [1:1:8]
-// Wall height (mm). Original = 18.6
+
+/* [Altezza / Height] */
+// Height in mm, or as a multiple of the base height (18.6 mm)
+height_mode = "mm"; // [mm:mm, mult:Multipli / Multiples of 18.6 mm]
+// Wall height in mm (ramp: start height). Original = 18.6
 wall_height = 18.6; // [10:0.1:60]
+// Wall height as multiple of 18.6 mm (ramp: start height)
+height_mult = 1; // [0.5:0.25:4]
+// Ramp: end height in mm
+wall_height_end = 37.2; // [10:0.1:80]
+// Ramp: end height as multiple of 18.6 mm
+height_mult_end = 2; // [0.5:0.25:4]
 
 /* [Spessori / Thickness] */
 // Wall thickness (mm). Outer width stays fixed, the inside gets narrower
@@ -38,21 +47,26 @@ wall_thickness = 2; // [1.2:0.1:5]
 // Floor thickness (mm)
 floor_thickness = 2; // [1.2:0.1:5]
 
-/* [Estremità e aperture / Ends and openings] */
-// Straight: closed end at the start
+/* [Estremità / Ends] */
+// Straight/ramp: closed end at the start
 cap_start = false;
-// Straight: closed end at the end
+// Straight/ramp: closed end at the end
 cap_end = false;
-// Straight open type: side exits on the left
-open_left = true;
-// Straight open type: side exits on the right
-open_right = true;
-// Wall stub left above the floor at the exits (mm)
-open_height = 2.6; // [0:0.1:10]
 // Latches that clip onto the snaps
 latches = true;
 
+/* [Uscite laterali / Side exits] */
+// Straight/ramp: which joints get a side exit
+exits_preset = "custom"; // [custom:Personalizzate / Custom, none:Nessuna / None, all:Tutte / All, left:Solo sinistra / Left only, right:Solo destra / Right only]
+// Custom: one character per joint from the start, 1 = exit, 0 = wall. Left side (e.g. "0101")
+exits_left = "";
+// Custom: same for the right side
+exits_right = "";
+// Wall stub left above the floor at the exits (mm)
+open_height = 2.6; // [0:0.1:10]
+
 /* [Hidden] */
+BASE_H = 18.6;     // wall height of the original channels
 pitch = 28;        // openGrid pitch
 edge_gap = 0.8;    // clearance between neighbouring parts
 CH = 4;            // outer bottom chamfer
@@ -62,25 +76,30 @@ SQ2 = sqrt(2);
 S = pitch;
 W = width_units;
 hw = W * S / 2;
-H = max(floor_thickness + CH + 1, wall_height);
 tw = wall_thickness;
 tf = floor_thickness;
+minH = tf + CH + 1;
+is_linear = shape == "straight" || shape == "ramp";
+H0 = max(minH, height_mode == "mult" ? height_mult * BASE_H : wall_height);
+H1 = shape == "ramp" ? max(minH, height_mode == "mult" ? height_mult_end * BASE_H : wall_height_end) : H0;
+H = max(H0, H1);   // built at the tallest height, the ramp lowers the floor
 Xo = hw - edge_gap;
 Xi = Xo - tw;
 tc = (tw + tf) / 2;
 ZT = H + 20;
-is_straight = shape == "straight";
+cs_ = is_linear && cap_start;
+ce_ = is_linear && cap_end;
 r_curve = round(curve_radius);
 A = (shape == "L" && r_curve > 0) ? max(1, arm_a) : arm_a;
 B = (shape == "L") ? (r_curve > 0 ? max(1, arm_b) : arm_b) : max(1, arm_b);
 yc = A * S + hw;   // junction / corner centre
 
 // run = [rot, tx, ty, y0, y1, cap_start, cap_end, ext0, ext1, grid]
-st_y0 = cap_start ? edge_gap : 0;
-st_y1 = use_free_length ? length_mm : length_units * S - (cap_end ? edge_gap : 0);
+st_y0 = cs_ ? edge_gap : 0;
+st_y1 = use_free_length ? length_mm : length_units * S - (ce_ ? edge_gap : 0);
 R = hw + (r_curve - 1) * S;
 runs =
-  is_straight ? [[0, 0, 0, st_y0, st_y1, cap_start, cap_end, 1, 1, 0]]
+  is_linear ? [[0, 0, 0, st_y0, st_y1, cs_, ce_, 1, 1, 0]]
   : (shape == "L" && r_curve > 0) ? concat(
       [[0, 0, 0, 0, A * S, false, false, 1, 0, 0]],
       B > 0 ? [[-90, R, A * S + R, 0, B * S, false, false, 0, 1, 0]] : [])
@@ -92,6 +111,24 @@ runs =
       [[-90, 0, yc, 0, hw + B * S, false, false, 0, 1, hw]],
       shape == "X" ? [[90, 0, yc, 0, hw + max(1, arm_d) * S, false, false, 0, 1, hw]] : []);
 arcs = (shape == "L" && r_curve > 0) ? [[R, A * S, R]] : [];  // [cx, cy, R], swept 90..180°
+
+// ramp: floor offset dz(y) = ra + rb*y
+is_ramp = shape == "ramp" && abs(H0 - H1) > 1e-6;
+rb = is_ramp ? (H0 - H1) / (st_y1 - st_y0) : 0;
+ra = is_ramp ? (H - H0) - rb * st_y0 : 0;
+SHEAR = [[1, 0, 0, 0], [0, 1, 0, 0], [0, rb, 1, ra], [0, 0, 0, 1]];
+rot_x = -atan(rb);                       // print orientation: floor on the bed
+inner_chamfer_top = CH - tw + tc * SQ2;
+zA = max(CH, inner_chamfer_top) + 0.3;   // top of the floor zone
+
+// side exits: joints between cells
+joints = is_linear ? [for (k = [1 : max(1, ceil(st_y1 / S))]) if (k * S + 6.5 < st_y1 && k * S - 6.5 >= st_y0) k * S] : [];
+function exit_on(str, i, side) =
+  exits_preset == "all" ? true
+  : exits_preset == "none" ? false
+  : exits_preset == "left" ? side == "L"
+  : exits_preset == "right" ? side == "R"
+  : (i < len(str) && str[i] == "1");
 
 // ---------- helpers ----------
 module prismY(pts, ya, yb) { translate([0, yb, 0]) rotate([90, 0, 0]) linear_extrude(yb - ya) polygon(pts); }
@@ -186,28 +223,55 @@ module arc(a, pts) {
   translate([a[0], a[1], 0]) rotate([0, 0, 90]) rotate_extrude(angle = 90, $fn = full) polygon(pts);
 }
 
-// ---------- side exits (straight, open) ----------
-module exits() {
-  zc = tf + open_height;
-  BIG = 1000;
-  for (k = [1 : max(1, ceil(st_y1 / S))]) {
-    yk = k * S;
-    if (yk + 6.5 < st_y1 && yk - 6.5 >= st_y0) {
-      win = [[yk - 4.5, zc], [yk + 4.5, zc], [yk + 6.5, zc + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, zc + 2]];
-      if (open_left) prismX(win, -Xo - 5, -Xi + 2);
-      if (open_right) prismX(win, Xi - 2, Xo + 5);
+// ---------- assembled parts ----------
+module cavities() {
+  for (r = runs) place(r) run_cavity(r[3], r[4], r[5], r[6], r[7], r[8]);
+  for (a = arcs) arc(a, side_inner(a[2]));
+}
+module shell() {
+  difference() {
+    union() {
+      for (r = runs) place(r) run_outer(r[3], r[4], r[5], r[6]);
+      for (a = arcs) arc(a, side_outer(a[2]));
     }
+    cavities();
+  }
+}
+module zbox(z0, z1) { translate([-Xo - 10, st_y0 - 10, z0]) cube([2 * Xo + 20, st_y1 - st_y0 + 20, z1 - z0]); }
+
+// ramp: floor zone sheared along the ramp, walls kept up to the flat latch plane
+module ramp_shell() {
+  multmatrix(SHEAR) intersection() { shell(); zbox(-1, zA); }
+  intersection() {
+    shell();
+    zbox(zA - 0.5, ZT + 10);
+    multmatrix(SHEAR) zbox(zA - 0.5, ZT + 10);
   }
 }
 
-// ---------- model ----------
-difference() {
-  union() {
-    for (r = runs) place(r) run_outer(r[3], r[4], r[5], r[6]);
-    for (a = arcs) arc(a, side_outer(a[2]));
-    if (latches) for (r = runs) place(r) run_latches(r[3], r[4], r[5], r[6], r[9]);
+module exits() {
+  zc = tf + open_height;
+  BIG = 1000;
+  for (i = [0 : len(joints) - 1]) {
+    yk = joints[i];
+    win = [[yk - 4.5, zc], [yk + 4.5, zc], [yk + 6.5, zc + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, zc + 2]];
+    if (exit_on(exits_left, i, "L")) prismX(win, -Xo - 5, -Xi + 2);
+    if (exit_on(exits_right, i, "R")) prismX(win, Xi - 2, Xo + 5);
   }
-  for (r = runs) place(r) run_cavity(r[3], r[4], r[5], r[6], r[7], r[8]);
-  for (a = arcs) arc(a, side_inner(a[2]));
-  if (is_straight && channel_type == "open") exits();
 }
+
+module part() {
+  difference() {
+    union() {
+      if (is_ramp) ramp_shell(); else shell();
+      if (latches) difference() {
+        for (r = runs) place(r) run_latches(r[3], r[4], r[5], r[6], r[9]);
+        cavities();
+      }
+    }
+    if (len(joints) > 0) multmatrix(SHEAR) exits();
+  }
+}
+
+// ---------- model (ramp: rotated so the floor lies on the bed) ----------
+translate([0, 0, -ra * cos(rot_x)]) rotate([rot_x, 0, 0]) part();

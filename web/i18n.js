@@ -4,6 +4,16 @@
 export const STRINGS = {
   it: {
     appTitle: 'Underware Parametrico',
+    pRamp12: 'Rampa 1× → 2× altezza',
+    shRamp: 'Rampa', shRampT: "Rampa: da un'altezza all'altra",
+    exits: 'Uscite laterali', exitsNone: 'Nessuna', exitsAll: 'Tutte', exitsLeft: 'Solo sx', exitsRight: 'Solo dx',
+    sideLeft: 'Sinistra', sideRight: 'Destra',
+    exitsHint: "Clicca una giunzione qui sopra, oppure direttamente su una parete nell'anteprima 3D.",
+    noJoints: 'Servono almeno 2 celle per avere giunzioni.',
+    jointTip: 'Giunzione {n} · {side}: {state}', exitOn: 'uscita', exitOff: 'parete',
+    heightMult: '× altezza base', heightStart: 'Altezza iniziale', height: 'Altezza', heightEnd: 'Altezza finale',
+    rampNote: 'La parte con i ganci resta piana sulla griglia: è il fondo a inclinarsi. Si esporta con il fondo sul piatto.',
+    stPrint: 'Stampa', printTilt: 'fondo sul piatto, inclinata di {deg}°',
     appSub: 'Canali per openGrid · passo 28 mm',
     theme: 'Cambia tema',
     preset: 'Preset',
@@ -44,6 +54,16 @@ export const STRINGS = {
   },
   en: {
     appTitle: 'Parametric Underware',
+    pRamp12: 'Ramp 1× → 2× height',
+    shRamp: 'Ramp', shRampT: 'Ramp: from one height to another',
+    exits: 'Side exits', exitsNone: 'None', exitsAll: 'All', exitsLeft: 'Left only', exitsRight: 'Right only',
+    sideLeft: 'Left', sideRight: 'Right',
+    exitsHint: 'Click a joint above, or click a wall directly in the 3D preview.',
+    noJoints: 'At least 2 cells are needed to have joints.',
+    jointTip: 'Joint {n} · {side}: {state}', exitOn: 'exit', exitOff: 'wall',
+    heightMult: '× base height', heightStart: 'Start height', height: 'Height', heightEnd: 'End height',
+    rampNote: 'The latch side stays flat on the grid: the floor slopes. It is exported with the floor on the bed.',
+    stPrint: 'Print', printTilt: 'floor on the bed, tilted {deg}°',
     appSub: 'Channels for openGrid · 28 mm pitch',
     theme: 'Toggle theme',
     preset: 'Preset',
@@ -96,8 +116,10 @@ export function detectLang() {
 
 export function getLang() { return lang; }
 
-export function t(key) {
-  return STRINGS[lang][key] ?? STRINGS.it[key] ?? key;
+export function t(key, vars) {
+  let s = STRINGS[lang][key] ?? STRINGS.it[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+  return s;
 }
 
 export function setLang(next, persist = true) {

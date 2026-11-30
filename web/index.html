@@ -49,6 +49,7 @@
             <option value="lsharp" data-i18n="pSharp">Angolo vivo</option>
             <option value="t" data-i18n="pT">Raccordo a T</option>
             <option value="x" data-i18n="pX">Incrocio a X</option>
+            <option value="ramp12" data-i18n="pRamp12">Rampa 1× → 2× altezza</option>
           </select>
         </label>
       </section>
@@ -58,20 +59,14 @@
         <div class="seg" role="radiogroup" id="shape">
           <button data-v="straight" role="radio" data-i18n-title="shStraightT" title="Canale dritto">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/></svg><span data-i18n="shStraight">Dritto</span></button>
+          <button data-v="ramp" role="radio" data-i18n-title="shRampT" title="Rampa: da un'altezza all'altra">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18V7z"/></svg><span data-i18n="shRamp">Rampa</span></button>
           <button data-v="L" role="radio" data-i18n-title="shLT" title="Curva o angolo">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21v-7a6 6 0 0 1 6-6h9"/></svg><span data-i18n="shL">Curva</span></button>
           <button data-v="T" role="radio" data-i18n-title="shTT" title="Raccordo a T">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M8 12h13"/></svg>T</button>
           <button data-v="X" role="radio" data-i18n-title="shXT" title="Incrocio a X">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>X</button>
-        </div>
-      </section>
-
-      <section id="secType">
-        <h2 data-i18n="type">Tipo</h2>
-        <div class="seg" role="radiogroup" id="type">
-          <button data-v="channel" role="radio" data-i18n="typeClosed">Chiuso</button>
-          <button data-v="open" role="radio" data-i18n="typeOpen">Aperto (uscite laterali)</button>
         </div>
       </section>
 
@@ -116,9 +111,40 @@
           <small data-i18n="mmHint">I ganci vengono messi solo nelle celle complete.</small>
         </div>
         <div class="field">
-          <span><span data-i18n="wallHeight">Altezza pareti</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="wallHeight" min="10" max="60" step="0.1"><input type="number" id="wallHeightNum" min="8" max="80" step="0.1"></div>
+          <span data-i18n="wallHeight">Altezza pareti</span>
+          <div class="seg small" id="heightMode">
+            <button data-v="mm">mm</button>
+            <button data-v="mult" data-i18n="heightMult">× altezza base</button>
+          </div>
         </div>
+        <div class="field">
+          <span><span id="lblH0">Altezza</span> <em id="unitH0">mm</em></span>
+          <div class="num" id="rowHmm"><input type="range" id="wallHeight" min="10" max="60" step="0.1"><input type="number" id="wallHeightNum" min="8" max="80" step="0.1"></div>
+          <div class="num" id="rowHmult"><input type="range" id="heightMult" min="0.5" max="4" step="0.25"><output id="heightMultOut" class="wide"></output></div>
+        </div>
+        <div class="field" id="rowHEnd">
+          <span><span data-i18n="heightEnd">Altezza finale</span> <em id="unitH1">mm</em></span>
+          <div class="num" id="rowHEndMm"><input type="range" id="wallHeightEnd" min="10" max="60" step="0.1"><input type="number" id="wallHeightEndNum" min="8" max="80" step="0.1"></div>
+          <div class="num" id="rowHEndMult"><input type="range" id="heightMultEnd" min="0.5" max="4" step="0.25"><output id="heightMultEndOut" class="wide"></output></div>
+        </div>
+        <small id="rampNote" data-i18n="rampNote">La parte con i ganci resta piana sulla griglia: è il fondo a inclinarsi. Si esporta con il fondo sul piatto.</small>
+      </section>
+
+      <section id="secExits">
+        <h2 data-i18n="exits">Uscite laterali</h2>
+        <div class="seg small" id="exitQuick">
+          <button data-q="none" data-i18n="exitsNone">Nessuna</button>
+          <button data-q="all" data-i18n="exitsAll">Tutte</button>
+          <button data-q="left" data-i18n="exitsLeft">Solo sx</button>
+          <button data-q="right" data-i18n="exitsRight">Solo dx</button>
+        </div>
+        <div class="exitEditor">
+          <span class="side" data-i18n="sideLeft">Sinistra</span>
+          <svg id="exitSvg" role="group" aria-label="Uscite"></svg>
+          <span class="side" data-i18n="sideRight">Destra</span>
+        </div>
+        <small data-i18n="exitsHint">Clicca una giunzione qui sopra, oppure direttamente su una parete nell'anteprima 3D.</small>
+        <small id="noJoints" data-i18n="noJoints" hidden>Servono almeno 2 celle per avere giunzioni.</small>
       </section>
 
       <section>
@@ -139,10 +165,6 @@
         <div id="capOpts">
           <label class="check"><input type="checkbox" id="capStart"> <span data-i18n="capStart">Chiuso all'inizio</span></label>
           <label class="check"><input type="checkbox" id="capEnd"> <span data-i18n="capEnd">Chiuso alla fine</span></label>
-        </div>
-        <div id="openOpts">
-          <label class="check"><input type="checkbox" id="openLeft"> <span data-i18n="openLeft">Uscite a sinistra</span></label>
-          <label class="check"><input type="checkbox" id="openRight"> <span data-i18n="openRight">Uscite a destra</span></label>
         </div>
         <label class="check"><input type="checkbox" id="latches"> <span data-i18n="latches">Ganci di aggancio</span></label>
       </section>

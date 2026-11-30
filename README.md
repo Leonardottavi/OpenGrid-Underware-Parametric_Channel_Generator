@@ -14,13 +14,14 @@ T e X hanno gli angoli interni vivi invece che raccordati (volume +0,4% / +0,7%)
 
 | Parametro | Default | Note |
 |---|---|---|
-| Forma | Dritto | Dritto, Curva (L), T, X |
+| Forma | Dritto | Dritto, Rampa, Curva (L), T, X |
+| Rampa | 1× → 2× | tratto dritto che passa da un'altezza a un'altra: il lato con i ganci resta piano sulla griglia, il fondo si inclina. Esportata con il fondo sul piatto |
 | Raggio curva | 1 cella | solo L · 0 = angolo vivo, 1 = come "1L", 2 = più ampio… |
 | Bracci | 1 cella | L: due bracci · T: iniziale, destro, finale · X: + sinistro |
-| Tipo | Chiuso | *Aperto* = uscite laterali da 13 mm in ogni giunzione tra celle |
+| Uscite laterali | nessuna | dritti e rampe: si scelgono giunzione per giunzione, cliccando sulla pianta nel pannello o direttamente sulle pareti nell'anteprima 3D (scorciatoie: nessuna / tutte / solo sx / solo dx) |
 | Larghezza | 1 cella | in celle openGrid (28 mm). >1 cella: le pareti si agganciano agli snap esterni |
-| Lunghezza | 2 celle | solo dritti: in celle, oppure mm liberi (ganci solo nelle celle complete) |
-| Altezza pareti | 18,6 mm | ganci +3,4 mm sopra |
+| Lunghezza | 2 celle | dritti e rampe: in celle, oppure mm liberi (ganci solo nelle celle complete) |
+| Altezza pareti | 18,6 mm | in mm oppure come multiplo dell'altezza base 18,6 mm (0,5× … 4×). Ganci +3,4 mm sopra |
 | Spessore pareti | 2 mm | la larghezza esterna resta fissa (deve combaciare con lo snap) |
 | Spessore fondo | 2 mm | |
 | Chiuso inizio/fine | no | solo dritti: estremità chiusa (= "end channel"), accorcia di 0,8 mm |
@@ -81,6 +82,6 @@ Confronta volume e ingombro dei pezzi generati con i 3MF originali.
 
 ## Non ancora parametrici
 
-Diramazioni Y, curve a S e Z, versioni "aperte" di L/T/X, ponti e ganci sono disponibili
+Diramazioni Y, curve a S e Z, uscite laterali su L/T/X, ponti e ganci sono disponibili
 solo come file originali nelle rispettive cartelle.
 Per una T o una curva verso sinistra, specchia il pezzo nello slicer.
