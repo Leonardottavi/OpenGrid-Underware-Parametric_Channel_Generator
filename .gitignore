@@ -1,1 +1,22 @@
+# dependencies (the needed libraries are copied into web/vendor with `npm run vendor`)
 node_modules/
+
+# logs
+npm-debug.log*
+*.log
+
+# models exported from the app into the project root (assets in web/assets stay tracked)
+/*.stl
+/*.3mf
+
+# OS / editor files
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# local settings and secrets
+.claude/settings.local.json
+.env
+.env.*
