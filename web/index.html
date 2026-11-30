@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Underware Parametrico</title>
+  <meta name="description" content="Generatore parametrico di canali Underware compatibili con openGrid / Parametric generator for openGrid-compatible Underware channels: STL and 3MF export.">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10 L4 24 Q4 26 6 26 L26 26 Q28 26 28 24 L28 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M2 9h5M25 9h5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      <div>
+        <h1 data-i18n="appTitle">Underware Parametrico</h1>
+        <p data-i18n="appSub">Canali per openGrid · passo 28 mm</p>
+      </div>
+    </div>
+    <div class="topbtns">
+      <div class="seg small lang" id="lang" role="radiogroup" aria-label="Lingua / Language">
+        <button data-v="it" role="radio" title="Italiano">IT</button>
+        <button data-v="en" role="radio" title="English">EN</button>
+      </div>
+      <button id="themeBtn" class="ghost" data-i18n-title="theme" data-i18n-aria="theme" title="Cambia tema" aria-label="Cambia tema">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="panel">
+      <section>
+        <label class="field">
+          <span data-i18n="preset">Preset</span>
+          <select id="preset">
+            <option value="" data-i18n="pCustom">— personalizzato —</option>
+            <option value="ch1" data-i18n="pCh1">Canale 1x</option>
+            <option value="ch2" data-i18n="pCh2" selected>Canale 2x</option>
+            <option value="ch4" data-i18n="pCh4">Canale 4x</option>
+            <option value="ch8" data-i18n="pCh8">Canale 8x</option>
+            <option value="open4" data-i18n="pOpen4">Canale aperto 4x</option>
+            <option value="end1" data-i18n="pEnd1">Terminale 1x</option>
+            <option value="end2" data-i18n="pEnd2">Terminale 2x</option>
+            <option value="deep" data-i18n="pDeep">Canale profondo 2x (30 mm)</option>
+            <option value="wide" data-i18n="pWide">Canale largo 2 celle, 4x</option>
+            <option value="l1" data-i18n="pL1">Curva 1L</option>
+            <option value="l2" data-i18n="pL2">Curva 2L</option>
+            <option value="lsharp" data-i18n="pSharp">Angolo vivo</option>
+            <option value="t" data-i18n="pT">Raccordo a T</option>
+            <option value="x" data-i18n="pX">Incrocio a X</option>
+          </select>
+        </label>
+      </section>
+
+      <section>
+        <h2 data-i18n="shape">Forma</h2>
+        <div class="seg" role="radiogroup" id="shape">
+          <button data-v="straight" role="radio" data-i18n-title="shStraightT" title="Canale dritto">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/></svg><span data-i18n="shStraight">Dritto</span></button>
+          <button data-v="L" role="radio" data-i18n-title="shLT" title="Curva o angolo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21v-7a6 6 0 0 1 6-6h9"/></svg><span data-i18n="shL">Curva</span></button>
+          <button data-v="T" role="radio" data-i18n-title="shTT" title="Raccordo a T">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M8 12h13"/></svg>T</button>
+          <button data-v="X" role="radio" data-i18n-title="shXT" title="Incrocio a X">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>X</button>
+        </div>
+      </section>
+
+      <section id="secType">
+        <h2 data-i18n="type">Tipo</h2>
+        <div class="seg" role="radiogroup" id="type">
+          <button data-v="channel" role="radio" data-i18n="typeClosed">Chiuso</button>
+          <button data-v="open" role="radio" data-i18n="typeOpen">Aperto (uscite laterali)</button>
+        </div>
+      </section>
+
+      <section>
+        <h2 data-i18n="size">Dimensioni</h2>
+        <div class="field">
+          <span><span data-i18n="width">Larghezza</span> <em data-i18n="cellsOG">celle openGrid</em></span>
+          <div class="num"><input type="range" id="widthUnits" min="1" max="6" step="1"><output id="widthUnitsOut"></output></div>
+        </div>
+        <div class="field" id="rowRadius">
+          <span><span data-i18n="radius">Raggio curva</span> <em data-i18n="radiusHint">celle · 0 = angolo vivo</em></span>
+          <div class="num"><input type="range" id="radius" min="0" max="4" step="1"><output id="radiusOut"></output></div>
+        </div>
+        <div class="field" id="rowArmA">
+          <span><span id="lblArmA">Braccio iniziale</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="armA" min="0" max="8" step="1"><output id="armAOut"></output></div>
+        </div>
+        <div class="field" id="rowArmB">
+          <span><span id="lblArmB">Braccio destro</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="armB" min="0" max="8" step="1"><output id="armBOut"></output></div>
+        </div>
+        <div class="field" id="rowArmC">
+          <span><span data-i18n="armEnd">Braccio finale</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="armC" min="0" max="8" step="1"><output id="armCOut"></output></div>
+        </div>
+        <div class="field" id="rowArmD">
+          <span><span data-i18n="armLeft">Braccio sinistro</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="armD" min="1" max="8" step="1"><output id="armDOut"></output></div>
+        </div>
+        <div class="field" id="rowLength">
+          <span data-i18n="length">Lunghezza</span>
+          <div class="seg small" id="lengthMode">
+            <button data-v="units" data-i18n="cells">celle</button>
+            <button data-v="mm" data-i18n="freeMm">mm liberi</button>
+          </div>
+        </div>
+        <div class="field" id="rowUnits">
+          <div class="num"><input type="range" id="lengthUnits" min="1" max="12" step="1"><output id="lengthUnitsOut"></output></div>
+        </div>
+        <div class="field" id="rowMm">
+          <div class="num"><input type="range" id="lengthMm" min="10" max="336" step="1"><input type="number" id="lengthMmNum" min="10" max="560" step="0.1"></div>
+          <small data-i18n="mmHint">I ganci vengono messi solo nelle celle complete.</small>
+        </div>
+        <div class="field">
+          <span><span data-i18n="wallHeight">Altezza pareti</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="wallHeight" min="10" max="60" step="0.1"><input type="number" id="wallHeightNum" min="8" max="80" step="0.1"></div>
+        </div>
+      </section>
+
+      <section>
+        <h2 data-i18n="thickness">Spessori</h2>
+        <div class="field">
+          <span><span data-i18n="walls">Pareti</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="wallThickness" min="1.2" max="5" step="0.1"><input type="number" id="wallThicknessNum" min="1.2" max="5" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="floor">Fondo</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="floorThickness" min="1.2" max="5" step="0.1"><input type="number" id="floorThicknessNum" min="1.2" max="5" step="0.1"></div>
+        </div>
+        <small data-i18n="thickHint">La larghezza esterna resta fissa (aggancio allo snap): pareti più spesse riducono lo spazio interno.</small>
+      </section>
+
+      <section>
+        <h2 data-i18n="ends">Estremità e aperture</h2>
+        <div id="capOpts">
+          <label class="check"><input type="checkbox" id="capStart"> <span data-i18n="capStart">Chiuso all'inizio</span></label>
+          <label class="check"><input type="checkbox" id="capEnd"> <span data-i18n="capEnd">Chiuso alla fine</span></label>
+        </div>
+        <div id="openOpts">
+          <label class="check"><input type="checkbox" id="openLeft"> <span data-i18n="openLeft">Uscite a sinistra</span></label>
+          <label class="check"><input type="checkbox" id="openRight"> <span data-i18n="openRight">Uscite a destra</span></label>
+        </div>
+        <label class="check"><input type="checkbox" id="latches"> <span data-i18n="latches">Ganci di aggancio</span></label>
+      </section>
+
+      <section class="stats" id="stats"></section>
+
+      <section class="actions">
+        <button id="dl3mf" class="primary" data-i18n="dl3mf">Scarica 3MF</button>
+        <button id="dlstl" data-i18n="dlstl">Scarica STL</button>
+        <button id="share" class="ghost" data-i18n="share">Copia link</button>
+      </section>
+
+      <section>
+        <h2 data-i18n="snaps">Snap per openGrid</h2>
+        <p class="note" data-i18n="snapsNote">I canali si agganciano agli snap inseriti nella griglia. Gli snap non cambiano con i parametri:</p>
+        <ul class="files">
+          <li><a href="assets/opengrid-underware-channel-base-snap.3mf" download>Base snap</a></li>
+          <li><a href="assets/opengrid-underware-channel-grip-snap.3mf" download>Grip snap</a></li>
+          <li><a href="assets/openGrid-Underware-Base-Compatibility-Snap.3mf" download>Compatibility snap</a></li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="view">
+      <div id="canvasWrap"></div>
+      <div class="viewbar">
+        <button data-view="iso" class="ghost">3D</button>
+        <button data-view="front" class="ghost" data-i18n="vSection">Sezione</button>
+        <button data-view="top" class="ghost" data-i18n="vTop">Alto</button>
+        <label class="check inline"><input type="checkbox" id="showGrid" checked> <span data-i18n="grid">Griglia</span></label>
+      </div>
+      <div id="busy" hidden data-i18n="busy">Generazione…</div>
+      <div id="err" hidden></div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "underware-opengrid-parametric",
+  "version": "1.0.0",
+  "description": "Generatore parametrico di canali Underware per openGrid",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test/verify.mjs",
+    "start": "node server.js",
+    "vendor": "node -e \"const f=require('fs');for(const [a,b] of [['node_modules/manifold-3d/manifold.js','web/vendor/manifold.js'],['node_modules/manifold-3d/manifold.wasm','web/vendor/manifold.wasm'],['node_modules/three/build/three.module.min.js','web/vendor/three.module.min.js'],['node_modules/three/examples/jsm/controls/OrbitControls.js','web/vendor/OrbitControls.js']])f.copyFileSync(a,b)\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "manifold-3d": "^3.5.5",
+    "three": "^0.170.0"
+  }
+}
