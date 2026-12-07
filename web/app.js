@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import Module from './vendor/manifold.js';
-import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, transformMesh } from './geometry.js';
+import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh } from './geometry.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 
@@ -25,6 +25,25 @@ const PRESETS = {
   t: { shape: 'T', armA: 1, armB: 1, armC: 1 },
   x: { shape: 'X', armA: 1, armB: 1, armC: 1, armD: 1 },
   ramp12: { shape: 'ramp', lengthUnits: 3, heightMode: 'mult', heightMult: 1, heightMultEnd: 2 },
+  s: { shape: 'S' },
+  z: { shape: 'S', pathStyle: 'straight' },
+  y1: { shape: 'Y' },
+  y1s: { shape: 'Y', pathStyle: 'straight' },
+  y2: { shape: 'Y', yBranches: 'both', yMain: false },
+  y2s: { shape: 'Y', yBranches: 'both', yMain: false, pathStyle: 'straight' },
+  hub: { shape: 'hub' },
+  oT: { lengthUnits: 3, opensL: '010' },
+  oX: { lengthUnits: 3, opensL: '010', opensR: '010' },
+  oY: { lengthUnits: 2, opensL: '01', opensR: '01', capEnd: true },
+  oL: { lengthUnits: 2, cornerEnd: 'left' },
+  br1: { shape: 'bridge', bridgeCross: 1 },
+  br2: { shape: 'bridge', bridgeCross: 2 },
+  brHalf: { shape: 'bridge', bridgeCross: 2, bridgeHalf: true },
+  hk1: { shape: 'hook' },
+  hk2: { shape: 'hook', hookCells: 2, hookMount: 2 },
+  hkd2: { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double' },
+  hkd2g: { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
+  hkd4g: { shape: 'hook', hookCells: 4, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
 };
 
 // ---------------- state ----------------
@@ -170,7 +189,14 @@ function exitGeom(q) {
   const Xo = (q.widthUnits * q.pitch) / 2 - q.edgeGap;
   const y0 = q.capStart ? q.edgeGap : 0;
   const y1 = q.lengthMode === 'mm' ? q.lengthMm : q.lengthUnits * q.pitch - (q.capEnd ? q.edgeGap : 0);
-  return { Xo, Xi: Xo - q.wallThickness, y0, y1, joints: exitJoints(q) };
+  return { Xo, Xi: Xo - q.wallThickness, y0, y1, joints: exitJoints(q), cells: openCells(q) };
+}
+function toggleOpen(j, side) {
+  const q = clampParams(params);
+  const key = side === 'L' ? 'opensL' : 'opensR';
+  const s = q[key].split('');
+  s[j] = s[j] === '1' ? '0' : '1';
+  set({ opensL: q.opensL, opensR: q.opensR, [key]: s.join('') });
 }
 function toggleExit(i, side) {
   const q = clampParams(params);
@@ -185,8 +211,8 @@ function renderExitEditor() {
   const svg = $('exitSvg');
   const q = last?.params ?? clampParams(params);
   if (!isLinear(q.shape)) return;
-  const { Xo, Xi, y0, y1, joints } = exitGeom(q);
-  $('noJoints').hidden = joints.length > 0;
+  const { Xo, Xi, y0, y1, joints, cells } = exitGeom(q);
+  $('noJoints').hidden = joints.length > 0 || cells > 0;
   const pad = 3, ext = 7;
   const vb = [y0 - pad, -Xo - ext - 1, (y1 - y0) + 2 * pad, 2 * (Xo + ext + 1)];
   svg.setAttribute('viewBox', vb.join(' '));
@@ -201,6 +227,27 @@ function renderExitEditor() {
   el('rect', { x: y0, y: -Xo, width: y1 - y0, height: Xo - Xi, class: 'ex-wall' });
   el('rect', { x: y0, y: Xi, width: y1 - y0, height: Xo - Xi, class: 'ex-wall' });
   for (let k = 1; k * q.pitch < y1; k++) el('line', { x1: k * q.pitch, x2: k * q.pitch, y1: -Xi, y2: Xi, class: 'ex-cell' });
+  // open corner at the end: show the turn
+  if (q.cornerEnd !== 'none') {
+    const sg = q.cornerEnd === 'left' ? -1 : 1, a = (q.lengthUnits - 1) * q.pitch;
+    el('path', { d: `M${a} ${sg * Xi} L${y1} ${sg * Xi} L${y1} ${-sg * Xi}`, class: 'ex-arrow' });
+  }
+  // whole-cell openings (straight channels in cells)
+  for (let j = 0; j < cells; j++) {
+    for (const side of ['L', 'R']) {
+      const on = (side === 'L' ? q.opensL : q.opensR)[j] === '1';
+      const g = el('g', { class: `ex-joint ex-open${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on) });
+      const yTop = side === 'L' ? -Xo - ext : Xi - 1;
+      el('rect', { x: j * q.pitch + 8, y: yTop, width: q.pitch - 16, height: Xo - Xi + ext + 1, rx: 1.5 }, g);
+      const tip = t('cellTip', { n: j + 1, side: t(side === 'L' ? 'sideLeft' : 'sideRight'), state: t(on ? 'openOn' : 'openOff') });
+      el('title', {}, g).textContent = tip;
+      g.setAttribute('aria-label', tip);
+      g.addEventListener('click', () => toggleOpen(j, side));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(j, side); } });
+      g.addEventListener('pointerenter', () => showMarker(j, side, true));
+      g.addEventListener('pointerleave', () => showMarker(null));
+    }
+  }
   // start → end arrow
   el('path', { d: `M${y0 + 4} 0 h${Math.min(18, (y1 - y0) / 3)} m-4 -3 l4 3 l-4 3`, class: 'ex-arrow' });
   joints.forEach((yc, i) => {
@@ -222,6 +269,13 @@ function renderExitEditor() {
   });
 }
 
+$('opensQuick').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  const n = openCells(clampParams(params));
+  const mid = '0' + '1'.repeat(Math.max(0, n - 2)) + (n > 1 ? '0' : '');
+  const v = { none: '', mid, all: '*' }[b.dataset.q];
+  set({ opensL: v, opensR: v });
+}));
+
 $('exitQuick').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
   const map = { none: ['', ''], all: ['*', '*'], left: ['*', ''], right: ['', '*'] };
   const [l, r] = map[b.dataset.q];
@@ -233,17 +287,17 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let hovered = null;
 
-function showMarker(i, side) {
+function showMarker(i, side, cell = false) {
   const q = last?.params;
   if (i == null || !q || !isLinear(q.shape)) { marker.visible = false; return; }
   const { Xo, Xi, y0, y1, joints } = exitGeom(q);
-  const yc = joints[i];
+  const yc = cell ? (i + 0.5) * q.pitch : joints[i];
   const Hmax = Math.max(q.H0, q.H1);
   const H = q.H0 + (q.H1 - q.H0) * (yc - y0) / (y1 - y0);
   const zBot = (Hmax - H) + q.floorThickness + q.openHeight;
   const zTop = Hmax + 3.6;
   const w = Xo - Xi + 1.2;
-  marker.scale.set(w, 13, zTop - zBot);
+  marker.scale.set(w, cell ? q.pitch - 16 : 13, zTop - zBot);
   marker.position.set((side === 'L' ? -1 : 1) * (Xo - (Xo - Xi) / 2), yc, (zBot + zTop) / 2);
   marker.visible = true;
 }
@@ -257,10 +311,13 @@ function pickJoint(ev) {
   const hit = raycaster.intersectObject(meshObj, false)[0];
   if (!hit) return null;
   const p = modelGroup.worldToLocal(hit.point.clone());
-  const { Xi, joints } = exitGeom(q);
+  const { Xi, joints, cells } = exitGeom(q);
   if (Math.abs(p.x) < Xi - 1.5) return null; // must be on (or near) a wall
+  const side = p.x < 0 ? 'L' : 'R';
   const i = joints.findIndex((yc) => Math.abs(p.y - yc) <= 8);
-  return i < 0 ? null : { i, side: p.x < 0 ? 'L' : 'R' };
+  if (i >= 0) return { i, side };
+  const j = Math.floor(p.y / q.pitch);
+  return j >= 0 && j < cells ? { i: j, side, cell: true } : null;
 }
 
 let downAt = null;
@@ -269,25 +326,34 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (e.buttons) return;
   hovered = pickJoint(e);
   renderer.domElement.style.cursor = hovered ? 'pointer' : '';
-  showMarker(hovered?.i, hovered?.side);
+  showMarker(hovered?.i, hovered?.side, hovered?.cell);
 });
 renderer.domElement.addEventListener('pointerleave', () => { hovered = null; showMarker(null); });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   const h = pickJoint(e);
-  if (h) toggleExit(h.i, h.side);
+  if (h) (h.cell ? toggleOpen : toggleExit)(h.i, h.side);
 });
 
 // ---------------- controls binding ----------------
 const sliders = ['widthUnits', 'lengthUnits', 'lengthMm', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd',
-  'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD'];
-const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD']);
-const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode']];
-const checks = ['capStart', 'capEnd', 'latches'];
+  'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
+  'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall'];
+const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
+  'bridgeCross', 'hookCells', 'hookMount', 'hookDepth']);
+const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode'], ['pathStyle', 'pathStyle'],
+  ['offsetDir', 'offsetDir'], ['yBranches', 'yBranches'], ['hookSides', 'hookSides'], ['cornerEnd', 'cornerEnd']];
+const checks = ['capStart', 'capEnd', 'latches', 'yMain', 'bridgeHalf'];
+const hide = (id, h) => { $(id).hidden = h; };
 const fmt = (x, d = 1) => (+x.toFixed(d)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
 
 function syncUI() {
   const q = clampParams(params);
+  // limits that depend on other parameters (set before the values)
+  $('widthUnits').max = q.shape === 'hub' ? 3 : 6;
+  $('hookMount').max = q.hookCells;
+  $('hookGap').max = $('hookGapNum').max = q.hookInner - 2;
+  $('crossHeight').max = $('crossHeightNum').max = +Math.min(60, (q.bridgeCross + 2) * q.pitch / 2 - 2).toFixed(1);
   for (const id of sliders) {
     $(id).value = q[id];
     const out = $(id + 'Out');
@@ -303,16 +369,22 @@ function syncUI() {
   for (const [segId, key] of SEGS) {
     $(segId).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === q[key])));
   }
-  const lin = isLinear(q.shape), ramp = q.shape === 'ramp', mult = q.heightMode === 'mult';
+  const sh = q.shape, lin = isLinear(sh), ramp = sh === 'ramp', mult = q.heightMode === 'mult';
+  const hook = sh === 'hook', path = sh === 'S' || sh === 'Y';
+  hide('secSize', hook); hide('secThick', hook); hide('secEnds', hook); hide('secHook', !hook);
+  hide('rowOffset', !path); hide('rowTrans', !path); hide('rowPathStyle', !path);
+  hide('rowOffsetDir', sh !== 'S'); hide('rowYBranches', sh !== 'Y'); hide('rowYMain', sh !== 'Y');
+  hide('rowBridgeCross', sh !== 'bridge'); hide('rowCrossHeight', sh !== 'bridge'); hide('rowBridgeHalf', sh !== 'bridge');
+  hide('rowOpens', !(sh === 'straight' && q.lengthMode === 'units'));
   $('rowLength').hidden = !lin;
   $('rowUnits').hidden = !lin || q.lengthMode !== 'units';
   $('rowMm').hidden = !lin || q.lengthMode !== 'mm';
   $('secExits').hidden = !lin;
   $('capOpts').hidden = !lin;
   $('rowRadius').hidden = q.shape !== 'L';
-  $('rowArmA').hidden = lin;
-  $('rowArmB').hidden = lin;
-  $('rowArmC').hidden = !(q.shape === 'T' || q.shape === 'X');
+  $('rowArmA').hidden = !['L', 'T', 'X', 'S', 'Y'].includes(sh);
+  $('rowArmB').hidden = !['L', 'T', 'X'].includes(sh);
+  $('rowArmC').hidden = !['T', 'X', 'S', 'Y'].includes(sh);
   $('rowArmD').hidden = q.shape !== 'X';
   $('rowHmm').hidden = mult;
   $('rowHmult').hidden = !mult;
@@ -325,8 +397,10 @@ function syncUI() {
   $('lblArmA').textContent = t(q.shape === 'L' ? 'armFirst' : 'armStart');
   $('lblArmB').textContent = t(q.shape === 'L' ? 'armSecond' : 'armRight');
   $('lang').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === getLang())));
-  $('armA').min = q.shape === 'L' && q.radius > 0 ? 1 : 0;
+  $('armA').min = (q.shape === 'L' && q.radius > 0) || (path && q.pathStyle === 'straight') ? 1 : 0;
+  $('armC').min = path && q.pathStyle === 'straight' ? 1 : 0;
   $('armB').min = q.shape === 'L' && q.radius === 0 ? 0 : 1;
+  for (const id of ['armA', 'armB', 'armC']) $(id).value = q[id];
 }
 
 function set(patch, fromPreset = false) {
@@ -388,7 +462,7 @@ function rebuild() {
   frameView('iso');
   renderStats(q, performance.now() - t0);
   renderExitEditor();
-  if (hovered) showMarker(hovered.i, hovered.side); else marker.visible = false;
+  if (hovered) showMarker(hovered.i, hovered.side, hovered.cell); else marker.visible = false;
   writeHash();
 }
 
@@ -397,6 +471,18 @@ function renderStats(q, ms = lastMs) {
   lastMs = ms;
   const d = describe(q);
   const grams = (last.volume / 1000) * PLA_DENSITY;
+  if (d.hook) {
+    const rows = [
+      [t('stSize'), `${fmt(last.size[0])} × ${fmt(last.size[1])} × ${fmt(last.size[2])} mm`],
+      [t('stGroove'), `${fmt(d.slotWidth)} × ${fmt(d.innerHeight)} mm`],
+      [t('stGap'), `${fmt(d.gap)} mm`],
+      [t('stVolume'), `${fmt(last.volume / 1000)} cm³`],
+      [t('stWeight'), `≈ ${fmt(grams)} g`],
+    ];
+    $('stats').innerHTML = rows.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')
+      + `<small style="grid-column: span 2">${last.numTri} ${t('triangles')} · ${Math.round(ms)} ms</small>`;
+    return;
+  }
   const ramp = q.shape === 'ramp' && q.H0 !== q.H1;
   const cable = ramp ? `${fmt(d.cableHeight[0])}–${fmt(d.cableHeight[1])}` : fmt(d.cableHeight[0]);
   const rows = [
@@ -416,8 +502,32 @@ function fileName(ext) {
   const len = q.lengthMode === 'mm' ? `${q.lengthMm}mm` : `${q.lengthUnits}x`;
   const h = (v) => (q.heightMode === 'mult' ? `${v / BASE_HEIGHT}xh` : `h${+v.toFixed(1)}`);
   let parts;
+  if (q.shape === 'hook') {
+    parts = ['underware', 'hook', q.hookSides === 'double' ? 'double' : 'single', `${q.hookCells}W`, `${q.hookGrooves * (q.hookSides === 'double' ? 2 : 1)}g`, `gap${q.hookGap}`];
+    if (q.hookMount !== q.hookCells) parts.push(`m${q.hookMount}`);
+    if (q.hookDepth > 1) parts.push(`d${q.hookDepth}`);
+    if (q.hookInner !== DEFAULTS.hookInner) parts.push(`in${q.hookInner}`);
+    if (q.hookWall !== DEFAULTS.hookWall) parts.push(`t${q.hookWall}`);
+    return parts.join('-') + '.' + ext;
+  }
   if (q.shape === 'straight') {
-    parts = ['underware', q.exitsL.includes('1') || q.exitsR.includes('1') ? 'open' : 'channel', len];
+    const open = q.opensL.includes('1') || q.opensR.includes('1') || q.cornerEnd !== 'none';
+    parts = ['underware', open ? 'open-cells' : q.exitsL.includes('1') || q.exitsR.includes('1') ? 'open' : 'channel', len];
+    if (q.cornerEnd !== 'none') parts.push(`corner-${q.cornerEnd}`);
+    if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
+  } else if (q.shape === 'S') {
+    parts = ['underware', q.pathStyle === 'round' ? 's' : 'z', q.offsetDir, `${q.offsetUnits}x${q.transUnits}`, `${q.armA}-${q.armC}`];
+    if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
+  } else if (q.shape === 'Y') {
+    const nb = q.yBranches === 'both' ? 2 : 1;
+    parts = ['underware', q.pathStyle === 'round' ? 'round' : 'straight', `${nb}y`].concat(nb === 1 ? [q.yBranches] : [])
+      .concat(q.yMain ? [] : ['nomain'], [`${q.offsetUnits}x${q.transUnits}`, `${q.armA}-${q.armC}`]);
+    if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
+  } else if (q.shape === 'hub') {
+    parts = ['underware', 'extreme-x'];
+    if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
+  } else if (q.shape === 'bridge') {
+    parts = ['underware', q.bridgeHalf ? 'half-bridge' : 'bridge', `${q.bridgeCross}x`, `cross${q.crossHeight}`];
     if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   } else if (q.shape === 'ramp') {
     parts = ['underware', 'ramp', len, `${h(q.H0)}-to-${h(q.H1)}`];
@@ -453,7 +563,7 @@ $('share').addEventListener('click', async () => {
 // ---------------- URL hash (shareable settings) ----------------
 function writeHash() {
   const q = clampParams(params);
-  const isDefault = (k) => DEFAULTS[k] === q[k] || (k.startsWith('exits') && !q[k].includes('1'));
+  const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'));
   const diff = Object.keys(DEFAULTS).filter((k) => !isDefault(k)).map((k) => `${k}=${encodeURIComponent(q[k])}`);
   history.replaceState(null, '', diff.length ? '#' + diff.join('&') : location.pathname + location.search);
 }

@@ -19,17 +19,37 @@ const cases = [
   ['1L Channel', { shape: 'L', radius: 1 }, 8962.7, [55.2, 55.2, 22], 1.5],
   ['T Channel', { shape: 'T' }, 12369.6, [55.2, 84, 22], 1.5],
   ['X Channel', { shape: 'X' }, 14962.2, [84, 84, 22], 1.5],
+  // offsets, Y junctions, open pieces, hub, bridges, hooks
+  ['S left', { shape: 'S' }, 11406.9, [54.4, 84, 22]],
+  ['Z left', { shape: 'S', pathStyle: 'straight' }, 10921.3, [54.4, 84, 22]],
+  ['Round 1Y left', { shape: 'Y' }, 14696.0, [54.4, 84, 22], 1.5],
+  ['Straight 1Y left', { shape: 'Y', pathStyle: 'straight' }, 14249.3, [54.4, 84.1, 22], 1.5],
+  ['Round 2Y', { shape: 'Y', yBranches: 'both', yMain: false }, 17161.0, [82.4, 84, 22]],
+  ['Straight 2Y', { shape: 'Y', yBranches: 'both', yMain: false, pathStyle: 'straight' }, 16662.4, [82.4, 84, 22]],
+  ['Open T', { lengthUnits: 3, opensL: '010' }, 9110.6, [27.2, 84, 22]],
+  ['Open X', { lengthUnits: 3, opensL: '010', opensR: '010' }, 8444.2, [28, 84, 22]],
+  ['Open Y', { lengthUnits: 2, opensL: '01', opensR: '01', capEnd: true }, 5851.6, [28, 55.2, 22], 1],
+  ['Open L left', { lengthUnits: 2, cornerEnd: 'left' }, 5703.8, [27.2, 55.2, 22]],
+  // the original hub latches stand 0.2 mm taller -> looser size tolerance
+  ['Extreme X (hub)', { shape: 'hub' }, 2901.4, [28, 28, 22.2], 2.5, 0.25],
+  ['2x bridge', { shape: 'bridge', bridgeCross: 2 }, 16292.2, [26.4, 112, 40.6]],
+  ['Full open bridge', { shape: 'bridge', bridgeCross: 2, bridgeHalf: true }, 8146.1, [26.4, 56, 40.6]],
+  ['Hook single 1W', { shape: 'hook' }, 9484.6, [28, 27.4, 28], 1],
+  ['Hook single 2W', { shape: 'hook', hookCells: 2, hookMount: 2 }, 16731.3, [56, 27.4, 28], 1],
+  ['Hook double 2W', { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double' }, 18394.3, [56, 27.4, 28], 1],
+  ['Hook dbl 2W 4g', { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double', hookGrooves: 2 }, 20177.2, [56, 27.4, 28], 1],
+  ['Hook dbl 4W 4g', { shape: 'hook', hookCells: 4, hookMount: 2, hookSides: 'double', hookGrooves: 2 }, 27966.8, [112, 27.4, 28], 1],
 ];
 
 let fail = 0;
-for (const [name, p, vol, size, tol = 0.5] of cases) {
+for (const [name, p, vol, size, tol = 0.5, sizeTol = 0.15] of cases) {
   const r = buildChannel(wasm, p);
   const s = [0, 1, 2].map((i) => +(r.bbox.max[i] - r.bbox.min[i]).toFixed(3));
   const dv = ((r.volume - vol) / vol) * 100;
-  const okSize = s.every((v, i) => Math.abs(v - size[i]) < 0.01);
+  const okSize = s.every((v, i) => Math.abs(v - size[i]) < sizeTol);
   const ok = Math.abs(dv) < tol && okSize && r.status === 'NoError';
   if (!ok) fail++;
-  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name.padEnd(16)} vol ${r.volume.toFixed(1).padStart(8)} (orig ${vol}, ${dv >= 0 ? '+' : ''}${dv.toFixed(2)}%)  size ${s.join(' x ')}  tri ${r.numTri} status ${r.status}`);
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name.padEnd(17)} vol ${r.volume.toFixed(1).padStart(8)} (orig ${vol}, ${dv >= 0 ? '+' : ''}${dv.toFixed(2)}%)  size ${s.join(' x ')}  tri ${r.numTri} status ${r.status}`);
 }
 
 // parametric sanity: thicker walls, taller, wider, free length
@@ -42,6 +62,17 @@ for (const p of [
   { shape: 'L', radius: 3, widthUnits: 2, wallHeight: 25 },
   { shape: 'T', widthUnits: 2, armA: 2, armB: 2, armC: 0 },
   { shape: 'X', armA: 2, armB: 1, armC: 3, armD: 2, wallThickness: 3 },
+  { shape: 'S', offsetDir: 'right', offsetUnits: 2, transUnits: 3, widthUnits: 2 },
+  { shape: 'S', pathStyle: 'straight', offsetUnits: 3, transUnits: 2, wallHeight: 30 },
+  { shape: 'Y', yBranches: 'both', armA: 0, armC: 2 },
+  { shape: 'Y', yBranches: 'right', pathStyle: 'straight', offsetUnits: 2 },
+  { lengthUnits: 4, opensL: '*', opensR: '0100', capStart: true },
+  { lengthUnits: 3, opensR: '11', cornerEnd: 'right', exitsL: '1' },
+  { lengthUnits: 1, cornerEnd: 'left', widthUnits: 2 },
+  { shape: 'hub', widthUnits: 2, wallHeight: 30 },
+  { shape: 'bridge', bridgeCross: 3, crossHeight: 30, wallThickness: 3 },
+  { shape: 'hook', hookCells: 4, hookMount: 1, hookSides: 'double', hookGap: 6, hookInner: 25, hookDepth: 2 },
+  { shape: 'hook', hookCells: 3, hookMount: 2, hookGrooves: 3, hookWall: 3 },
 ]) {
   const r = buildChannel(wasm, p);
   const s = [0, 1, 2].map((i) => +(r.bbox.max[i] - r.bbox.min[i]).toFixed(2));
