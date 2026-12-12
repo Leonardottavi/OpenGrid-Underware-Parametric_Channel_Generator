@@ -1,6 +1,7 @@
 // Underware for openGrid – parametric parts: straight channel, ramp (height transition),
 // curve/corner (L), T, X, S/Z offset, Y junction, open T/X/Y/L pieces (whole-cell side
-// openings, open corner), extreme X hub, bridge and cable hook.
+// openings, open corner), extreme X hub, bridge, cable hook and holder (sleeve for a
+// power supply or other box).
 // Compatible with MakerWorld "Parametric Model Maker" and OpenSCAD desktop (Customizer).
 // Same geometry as the web app (web/geometry.js). Units: mm.
 // The latches on top of the walls clip onto the Underware snaps mounted in the
@@ -9,7 +10,7 @@
 
 /* [Forma / Shape] */
 // Shape of the part
-shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction, S:Spostamento S-Z / S-Z offset, Y:Raccordo a Y / Y junction, hub:Incrocio X estremo / Extreme X hub, bridge:Ponte / Bridge, hook:Gancio / Hook]
+shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction, S:Spostamento S-Z / S-Z offset, Y:Raccordo a Y / Y junction, hub:Incrocio X estremo / Extreme X hub, bridge:Ponte / Bridge, hook:Gancio / Hook, holder:Supporto / Holder]
 
 /* [Dimensioni / Size] */
 // Width in openGrid cells (28 mm each; hub: max 3)
@@ -114,6 +115,30 @@ hook_inner = 16; // [6:0.1:60]
 hook_wall = 4; // [2:0.1:8]
 // Depth along the snap (cells)
 hook_depth = 1; // [1:1:3]
+
+/* [Supporto / Holder] */
+// Width of the held object, e.g. a power supply (mm)
+holder_width = 90; // [20:0.1:250]
+// Thickness of the held object (mm)
+holder_height = 40; // [5:0.1:120]
+// Clearance around the object (mm)
+holder_clear = 0.8; // [0:0.1:3]
+// Wall and floor thickness (mm)
+holder_wall = 3; // [2:0.1:6]
+// Depth along the snap (cells); for long objects print several holders
+holder_depth = 1; // [1:1:4]
+// Snap slots (0 = as many as fit)
+holder_mount = 0; // [0:1:9]
+// Window in the floor (lighter, ventilated)
+holder_window = true;
+// End stop: lip at the start (side on the print bed), at the end, or both
+holder_stop = "none"; // [none:Nessuna / None, start:Inizio / Start, end:Fine / End, both:Entrambe / Both]
+// The stop rises from the floor or hangs from the top plate (board side)
+holder_stop_from = "floor"; // [floor:Fondo / Floor, top:Piastra / Top plate]
+// Stop height into the cavity (mm)
+holder_stop_height = 8; // [1:0.1:120]
+// Stop thickness along the sleeve (mm)
+holder_stop_thick = 3; // [1:0.1:10]
 
 /* [Hidden] */
 BASE_H = 18.6;     // wall height of the original channels
@@ -673,8 +698,75 @@ module hook_part() {
   }
 }
 
+// ---------- holder ----------
+// Same frame as the hook: profile in XY (Y towards the board, plate on top), extruded along Z.
+// Closed sleeve: floor, two walls and the top plate with the snap slots; the object slides in along Z.
+HOLDER_RIM = 10; HOLDER_RIM_Z = 6;
+ho_t = clampf(holder_wall, 2, 6);
+ho_Wi = clampf(holder_width, 20, 250) + 2 * clampf(holder_clear, 0, 3);
+ho_Hi = clampf(holder_height, 5, 120) + clampf(holder_clear, 0, 3);
+ho_W = ho_Wi + 2 * ho_t;
+ho_Yp = ho_t + ho_Hi;
+ho_Yt = ho_Yp + HOOK_PLATE;
+ho_max = max(1, floor((ho_W - 2 * SLOT_WB - 2) / S) + 1);
+ho_n = clampi(holder_mount, 0, ho_max) == 0 ? ho_max : clampi(holder_mount, 0, ho_max);
+ho_Dz = clampi(holder_depth, 1, 4) * S;
+ho_stop = holder_stop == true ? "end" : holder_stop == false ? "none" : holder_stop;
+ho_s0 = ho_stop == "start" || ho_stop == "both";
+ho_s1 = ho_stop == "end" || ho_stop == "both";
+ho_sh = clampf(holder_stop_height, 1, ho_Hi);
+ho_th = clampf(holder_stop_thick, 1, min(10, ho_Dz / 2 - 1));
+
+module snap_slots(xs, Yt, Dz, zc) {
+  Ys = Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = Yt - SLOT_T;
+  for (xc = xs) {
+    translate([xc, 0, zc]) rotate([-90, 0, 0]) rotate_extrude($fn = 96)
+      polygon([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]);
+    prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, Yt + 1],
+      [xc - SLOT_WT, Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], zc, Dz + 1);
+  }
+}
+module holder_cavity() { offset(r = 1.5, $fn = 48) translate([ho_t + 1.5, ho_t + 1.5]) square([ho_Wi - 3, ho_Hi - 3]); }
+// lip = true: cavity cut down by the end-stop band (floor or plate side), corners re-filleted
+module holder_profile(lip = false) {
+  difference() {
+    offset(r = 3, $fn = 48) offset(delta = -3) square([ho_W, ho_Yt]);
+    if (!lip) holder_cavity();
+    else offset(r = 1.5, $fn = 48) offset(delta = -1.5) difference() {
+      holder_cavity();
+      if (holder_stop_from == "top") translate([0, ho_Yp - ho_sh]) square([ho_W, ho_Yt]);
+      else square([ho_W, ho_t + ho_sh]);
+    }
+  }
+}
+module holder_part() {
+  Dz = ho_Dz;
+  // floor window: same size with or without stops; it only steps back when a floor lip is thicker than the rim
+  fl = holder_stop_from != "top";
+  z0 = max(HOLDER_RIM_Z, fl && ho_s0 ? ho_th : 0); z1 = Dz - max(HOLDER_RIM_Z, fl && ho_s1 ? ho_th : 0);
+  wx = ho_Wi - 2 * HOLDER_RIM; wz = z1 - z0;
+  r = min(5, wz / 2 - 0.1, wx / 2 - 0.1);
+  zs = ho_s0 ? ho_th : HOOK_CHAMFER; ze = ho_s1 ? Dz - ho_th : Dz - HOOK_CHAMFER;
+  difference() {
+    union() {
+      translate([0, 0, zs]) linear_extrude(ze - zs) holder_profile();
+      if (ho_s0) translate([0, 0, HOOK_CHAMFER]) linear_extrude(zs - HOOK_CHAMFER) holder_profile(true);
+      if (ho_s1) translate([0, 0, ze]) linear_extrude(Dz - HOOK_CHAMFER - ze) holder_profile(true);
+      for (i = [0 : 2]) {
+        translate([0, 0, i * 0.2]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) holder_profile(ho_s0);
+        translate([0, 0, Dz - (i + 1) * 0.2]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) holder_profile(ho_s1);
+      }
+    }
+    snap_slots([for (i = [0 : ho_n - 1]) ho_W / 2 + (i - (ho_n - 1) / 2) * S], ho_Yt, Dz, S / 2);
+    if (holder_window && wx > 10 && wz > 6)
+      translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
+        translate([ho_t + HOLDER_RIM + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
+  }
+}
+
 // ---------- model (ramp: rotated so the floor lies on the bed) ----------
-if (shape == "hook") hook_part();
+if (shape == "holder") holder_part();
+else if (shape == "hook") hook_part();
 else if (shape == "bridge") bridge_part();
 else if (shape == "hub") hub_part();
 else translate([0, 0, -ra * cos(rot_x)]) rotate([rot_x, 0, 0]) channel_part();

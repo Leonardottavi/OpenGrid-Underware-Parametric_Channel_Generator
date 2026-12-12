@@ -14,10 +14,11 @@
 // (see result.printTransform).
 //
 // Other parts: "hub" (4-way open crossing cell), "bridge" (passes under a
-// crossing channel) and "hook" (cable hook sliding onto a snap).
+// crossing channel), "hook" (cable hook sliding onto a snap) and "holder" (sleeve for a
+// box such as a power supply, sliding onto snaps like the hooks).
 
 export const BASE_HEIGHT = 18.6; // wall height of the original Underware channels
-export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook'];
+export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder'];
 
 export const DEFAULTS = Object.freeze({
   shape: 'straight',     // see SHAPES
@@ -63,6 +64,17 @@ export const DEFAULTS = Object.freeze({
   hookInner: 16,         // hook: inner height (mm)
   hookWall: 4,           // hook: wall thickness (mm)
   hookDepth: 1,          // hook: depth along the snap (cells)
+  holderWidth: 90,       // holder: width of the held object (mm)
+  holderHeight: 40,      // holder: thickness of the held object (mm)
+  holderClear: 0.8,      // holder: clearance around the object (mm)
+  holderWall: 3,         // holder: wall / floor thickness (mm)
+  holderDepth: 1,        // holder: depth along the snap (cells)
+  holderMount: 0,        // holder: snap slots (0 = as many as fit)
+  holderWindow: true,    // holder: opening in the floor (lighter, ventilated)
+  holderStop: 'none',    // holder: end stop lip: 'none' | 'start' (z = 0) | 'end' (far end) | 'both'
+  holderStopFrom: 'floor', // holder: the lip rises from the 'floor' or hangs from the 'top' plate
+  holderStopHeight: 8,   // holder: lip height into the cavity (mm)
+  holderStopThick: 3,    // holder: lip thickness along the sleeve (mm)
   pitch: 28,             // openGrid pitch – do not change for openGrid
   edgeGap: 0.8,          // clearance between neighbouring parts on the grid
 });
@@ -78,6 +90,8 @@ const D2R = Math.PI / 180;
 const HOOK_PLATE = 7.4;  // plate thickness above the inner cavity
 const SLOT_DEPTH = 4.15, SLOT_WB = 10.15, SLOT_WT = 7.65, SLOT_B = 1.212, SLOT_T = 0.438;
 const HOOK_CHAMFER = 0.6;
+// holder: stop lip height, floor window margins
+const HOLDER_RIM = 10, HOLDER_RIM_Z = 6;
 // bridge: clearance under the crossed channel
 const BRIDGE_CLEAR = 0.2;
 // hub: corner posts
@@ -207,6 +221,22 @@ export function clampParams(p) {
   q.hookGrooves = int(q.hookGrooves, 1, 4);
   while (q.hookGrooves > 1 && hookSpan(q) / q.hookGrooves - q.hookWall < 3) q.hookGrooves--;
 
+  // holder
+  q.holderWidth = num(q.holderWidth, 20, 250, 90);
+  q.holderHeight = num(q.holderHeight, 5, 120, 40);
+  q.holderClear = num(q.holderClear, 0, 3, 0.8);
+  q.holderWall = num(q.holderWall, 2, 6, 3);
+  q.holderDepth = int(q.holderDepth, 1, 4);
+  q.holderMount = int(q.holderMount, 0, holderMaxSlots(q));
+  q.holderWindow = q.holderWindow === true || q.holderWindow === 'true';
+  // legacy boolean (true = lip at the far end)
+  if (q.holderStop === true || q.holderStop === 'true') q.holderStop = 'end';
+  if (q.holderStop === false || q.holderStop === 'false') q.holderStop = 'none';
+  q.holderStop = pick(q.holderStop, ['none', 'start', 'end', 'both']);
+  q.holderStopFrom = pick(q.holderStopFrom, ['floor', 'top']);
+  q.holderStopHeight = num(q.holderStopHeight, 1, q.holderHeight + q.holderClear, 8);
+  q.holderStopThick = num(q.holderStopThick, 1, Math.min(10, q.holderDepth * q.pitch / 2 - 1), 3);
+
   q.__clamped = true;
   const n = exitJoints(q).length;
   q.exitsL = normBits(q.exitsL, n);
@@ -217,6 +247,10 @@ export function clampParams(p) {
   return q;
 }
 
+// holder: outer width and the number of snap slots that fit on its top plate
+function holderOuter(q) { return q.holderWidth + 2 * q.holderClear + 2 * q.holderWall; }
+export function holderMaxSlots(q) { return Math.max(1, Math.floor((holderOuter(q) - 2 * SLOT_WB - 2) / q.pitch) + 1); }
+
 // width of the cable cavity on one side of a hook
 function hookSpan(q) {
   const W = q.hookCells * q.pitch, t = q.hookWall;
@@ -225,6 +259,10 @@ function hookSpan(q) {
 
 export function describe(p) {
   const q = p.__clamped ? p : clampParams(p);
+  if (q.shape === 'holder') {
+    const L = holderLayout(q);
+    return { holder: true, inner: [L.Wi, L.Hi], outer: [L.W, L.Yt], slots: L.slots.length };
+  }
   if (q.shape === 'hook') {
     const n = q.hookGrooves, t = q.hookWall;
     const slot = (hookSpan(q) - (n - 1) * t) / n;
@@ -411,6 +449,7 @@ export function buildPart(wasm, params) {
   const k = makeKit(wasm);
   try {
     if (q.shape === 'hook') return finish(k, buildHook(k, q), q);
+    if (q.shape === 'holder') return finish(k, buildHolder(k, q), q);
     if (q.shape === 'bridge') return finish(k, buildBridge(k, q), q);
     if (q.shape === 'hub') return finish(k, buildHub(k, q), q);
     return buildChannelPart(k, q);
@@ -821,18 +860,78 @@ function buildHook(k, q) {
     layers.push(prismZ(inset, i * 0.2, (i + 1) * 0.2), prismZ(inset, Dz - (i + 1) * 0.2, Dz - i * 0.2));
   }
   let body = keep(Manifold.union(layers));
-  // snap slots: dovetail open at the far end, round stop at the middle of the first cell
-  const Ys = L.Yt - SLOT_DEPTH, y1 = Ys + SLOT_B, y2 = L.Yt - SLOT_T, zc = q.pitch / 2;
+  body = keep(body.subtract(snapSlots(k, L.slots, L.Yt, Dz, q.pitch / 2)));
+  return body;
+}
+
+// snap slots in a top plate at Y = Yt: dovetail along Z, open at the far end, round stop at zc
+function snapSlots(k, xs, Yt, Dz, zc) {
+  const { Manifold, CrossSection, keep, prismZ } = k;
+  const Ys = Yt - SLOT_DEPTH, y1 = Ys + SLOT_B, y2 = Yt - SLOT_T;
   const slots = [];
-  for (const xc of L.slots) {
-    const rev = keep(keep(keep(CrossSection.ofPolygons([[[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, L.Yt + 1], [0, L.Yt + 1]]]))
+  for (const xc of xs) {
+    const rev = keep(keep(keep(CrossSection.ofPolygons([[[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]]))
       .revolve(96)).rotate([-90, 0, 0]));
     slots.push(keep(rev.translate([xc, 0, zc])));
-    slots.push(prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, L.Yt + 1],
-      [xc - SLOT_WT, L.Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], zc, Dz + 1));
+    slots.push(prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, Yt + 1],
+      [xc - SLOT_WT, Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], zc, Dz + 1));
   }
-  body = keep(body.subtract(keep(Manifold.union(slots))));
-  return body;
+  return keep(Manifold.union(slots));
+}
+
+// ---------------- holder ----------------
+// Same frame as the hook: profile in XY (Y = towards the board, plate on top), extruded along Z.
+// A closed sleeve: floor, two walls and the top plate with the snap slots; the object slides in along Z.
+export function holderLayout(q) {
+  const t = q.holderWall, Wi = q.holderWidth + 2 * q.holderClear, Hi = q.holderHeight + q.holderClear;
+  const W = Wi + 2 * t, Yp = t + Hi, Yt = Yp + HOOK_PLATE;
+  const n = q.holderMount || holderMaxSlots(q);
+  const slots = [];
+  for (let i = 0; i < n; i++) slots.push(W / 2 + (i - (n - 1) / 2) * q.pitch);
+  return { t, Wi, Hi, W, Yp, Yt, slots };
+}
+
+function buildHolder(k, q) {
+  const { Manifold, CrossSection, keep, prismZ } = k;
+  const L = holderLayout(q);
+  const { t, W, Yp, Yt } = L;
+  const Dz = q.holderDepth * q.pitch;
+  const rect = (x0, y0, x1, y1) => keep(keep(CrossSection.square([x1 - x0, y1 - y0])).translate([x0, y0]));
+  const rnd = (cs, r) => keep(keep(cs.offset(-r, 'Round', 2, 48)).offset(r, 'Round', 2, 48));
+  // outer outline with rounded corners, cavity with small fillets
+  const outer = rnd(rect(0, 0, W, Yt), 3);
+  const inner = keep(keep(rect(t + 1.5, t + 1.5, W - t - 1.5, Yp - 1.5)).offset(1.5, 'Round', 2, 48));
+  const prof = keep(outer.subtract(inner));
+  // end stop: same outline as the sleeve, with the cavity cut down by a band from the floor or the plate
+  // (cavity corners re-filleted), so the lip blends into the walls and gets the same end chamfer
+  const stopAt = (q.holderStop === 'both' ? ['start', 'end'] : q.holderStop === 'none' ? [] : [q.holderStop]);
+  const th = q.holderStopThick, sh = Math.min(q.holderStopHeight, L.Hi);
+  const band = q.holderStopFrom === 'top' ? rect(0, Yp - sh, W, Yt) : rect(0, 0, W, t + sh);
+  const lipProf = stopAt.length ? keep(outer.subtract(rnd(keep(inner.subtract(band)), 1.5))) : prof;
+  const p0 = stopAt.includes('start') ? lipProf : prof, p1 = stopAt.includes('end') ? lipProf : prof;
+  const z0 = stopAt.includes('start') ? th : HOOK_CHAMFER, z1 = stopAt.includes('end') ? Dz - th : Dz - HOOK_CHAMFER;
+  const layers = [prismZ(prof, z0, z1)];
+  if (z0 > HOOK_CHAMFER) layers.push(prismZ(p0, HOOK_CHAMFER, z0));
+  if (z1 < Dz - HOOK_CHAMFER) layers.push(prismZ(p1, z1, Dz - HOOK_CHAMFER));
+  for (let i = 0; i < 3; i++) {
+    const d = -(HOOK_CHAMFER - (i + 0.5) * 0.2);
+    layers.push(prismZ(keep(p0.offset(d, 'Round', 2, 48)), i * 0.2, (i + 1) * 0.2),
+      prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - (i + 1) * 0.2, Dz - i * 0.2));
+  }
+  const body = keep(Manifold.union(layers));
+  const cuts = [snapSlots(k, L.slots, Yt, Dz, q.pitch / 2)];
+  // floor window: same size with or without stops; it only steps back when a floor lip is thicker than the rim
+  const fl = q.holderStopFrom === 'floor';
+  const w0 = Math.max(HOLDER_RIM_Z, fl && stopAt.includes('start') ? th : 0);
+  const w1 = Dz - Math.max(HOLDER_RIM_Z, fl && stopAt.includes('end') ? th : 0);
+  const wx = L.Wi - 2 * HOLDER_RIM, wz = w1 - w0;
+  if (q.holderWindow && wx > 10 && wz > 6) {
+    // rounded window in the floor (drawn in the XZ plane)
+    const r = Math.min(5, wz / 2 - 0.1, wx / 2 - 0.1);
+    const wcs = keep(keep(keep(CrossSection.square([wx - 2 * r, wz - 2 * r])).translate([t + HOLDER_RIM + r, w0 + r])).offset(r, 'Round', 2, 48));
+    cuts.push(keep(keep(keep(wcs.extrude(t + 2)).rotate([90, 0, 0])).translate([0, t + 1, 0])));
+  }
+  return keep(body.subtract(keep(Manifold.union(cuts))));
 }
 
 /** Apply a print transform ({rotX deg, dz}) to a mesh, returning a plain mesh object. */

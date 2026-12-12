@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import Module from './vendor/manifold.js';
-import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh } from './geometry.js';
+import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh, holderMaxSlots } from './geometry.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 
@@ -44,6 +44,7 @@ const PRESETS = {
   hkd2: { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double' },
   hkd2g: { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
   hkd4g: { shape: 'hook', hookCells: 4, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
+  psuFlexi: { shape: 'holder', holderWidth: 90, holderHeight: 40 },
 };
 
 // ---------------- state ----------------
@@ -338,12 +339,14 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 // ---------------- controls binding ----------------
 const sliders = ['widthUnits', 'lengthUnits', 'lengthMm', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd',
   'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
-  'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall'];
+  'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall',
+  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderMount', 'holderStopHeight', 'holderStopThick'];
 const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
-  'bridgeCross', 'hookCells', 'hookMount', 'hookDepth']);
+  'bridgeCross', 'hookCells', 'hookMount', 'hookDepth', 'holderDepth']);
 const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode'], ['pathStyle', 'pathStyle'],
-  ['offsetDir', 'offsetDir'], ['yBranches', 'yBranches'], ['hookSides', 'hookSides'], ['cornerEnd', 'cornerEnd']];
-const checks = ['capStart', 'capEnd', 'latches', 'yMain', 'bridgeHalf'];
+  ['offsetDir', 'offsetDir'], ['yBranches', 'yBranches'], ['hookSides', 'hookSides'], ['cornerEnd', 'cornerEnd'],
+  ['holderStop', 'holderStop'], ['holderStopFrom', 'holderStopFrom']];
+const checks = ['capStart', 'capEnd', 'latches', 'yMain', 'bridgeHalf', 'holderWindow'];
 const hide = (id, h) => { $(id).hidden = h; };
 const fmt = (x, d = 1) => (+x.toFixed(d)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
 
@@ -352,6 +355,9 @@ function syncUI() {
   // limits that depend on other parameters (set before the values)
   $('widthUnits').max = q.shape === 'hub' ? 3 : 6;
   $('hookMount').max = q.hookCells;
+  $('holderMount').max = holderMaxSlots(q);
+  $('holderStopHeight').max = $('holderStopHeightNum').max = +(q.holderHeight + q.holderClear).toFixed(1);
+  $('holderStopThick').max = $('holderStopThickNum').max = +Math.min(10, q.holderDepth * q.pitch / 2 - 1).toFixed(1);
   $('hookGap').max = $('hookGapNum').max = q.hookInner - 2;
   $('crossHeight').max = $('crossHeightNum').max = +Math.min(60, (q.bridgeCross + 2) * q.pitch / 2 - 2).toFixed(1);
   for (const id of sliders) {
@@ -360,6 +366,7 @@ function syncUI() {
     if (out) {
       if (countSliders.has(id)) out.textContent = `${q[id]}×`;
       else if (id === 'radius') out.textContent = q[id] ? `${q[id]}` : t('sharp');
+      else if (id === 'holderMount') out.textContent = q[id] ? `${q[id]}` : t('holderAuto', { n: holderMaxSlots(q) });
       else if (id === 'heightMult' || id === 'heightMultEnd') out.textContent = `${fmt(q[id], 2)}× · ${fmt(q[id] * BASE_HEIGHT)} mm`;
       else out.textContent = q[id];
     }
@@ -370,8 +377,10 @@ function syncUI() {
     $(segId).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === q[key])));
   }
   const sh = q.shape, lin = isLinear(sh), ramp = sh === 'ramp', mult = q.heightMode === 'mult';
-  const hook = sh === 'hook', path = sh === 'S' || sh === 'Y';
-  hide('secSize', hook); hide('secThick', hook); hide('secEnds', hook); hide('secHook', !hook);
+  const hook = sh === 'hook', holder = sh === 'holder', path = sh === 'S' || sh === 'Y';
+  const acc = hook || holder;
+  hide('secSize', acc); hide('secThick', acc); hide('secEnds', acc); hide('secHook', !hook); hide('secHolder', !holder);
+  for (const id of ['rowStopFrom', 'rowStopHeight', 'rowStopThick']) hide(id, q.holderStop === 'none');
   hide('rowOffset', !path); hide('rowTrans', !path); hide('rowPathStyle', !path);
   hide('rowOffsetDir', sh !== 'S'); hide('rowYBranches', sh !== 'Y'); hide('rowYMain', sh !== 'Y');
   hide('rowBridgeCross', sh !== 'bridge'); hide('rowCrossHeight', sh !== 'bridge'); hide('rowBridgeHalf', sh !== 'bridge');
@@ -471,6 +480,18 @@ function renderStats(q, ms = lastMs) {
   lastMs = ms;
   const d = describe(q);
   const grams = (last.volume / 1000) * PLA_DENSITY;
+  if (d.holder) {
+    const rows = [
+      [t('stSize'), `${fmt(last.size[0])} × ${fmt(last.size[1])} × ${fmt(last.size[2])} mm`],
+      [t('stHolderIn'), `${fmt(d.inner[0])} × ${fmt(d.inner[1])} mm`],
+      [t('stSnaps'), `${d.slots}`],
+      [t('stVolume'), `${fmt(last.volume / 1000)} cm³`],
+      [t('stWeight'), `≈ ${fmt(grams)} g`],
+    ];
+    $('stats').innerHTML = rows.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')
+      + `<small style="grid-column: span 2">${last.numTri} ${t('triangles')} · ${Math.round(ms)} ms</small>`;
+    return;
+  }
   if (d.hook) {
     const rows = [
       [t('stSize'), `${fmt(last.size[0])} × ${fmt(last.size[1])} × ${fmt(last.size[2])} mm`],
@@ -502,6 +523,15 @@ function fileName(ext) {
   const len = q.lengthMode === 'mm' ? `${q.lengthMm}mm` : `${q.lengthUnits}x`;
   const h = (v) => (q.heightMode === 'mult' ? `${v / BASE_HEIGHT}xh` : `h${+v.toFixed(1)}`);
   let parts;
+  if (q.shape === 'holder') {
+    parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`, `${q.holderDepth}d`];
+    if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
+    if (!q.holderWindow) parts.push('solid');
+    if (q.holderMount) parts.push(`m${q.holderMount}`);
+    if (q.holderClear !== DEFAULTS.holderClear) parts.push(`c${q.holderClear}`);
+    if (q.holderWall !== DEFAULTS.holderWall) parts.push(`t${q.holderWall}`);
+    return parts.join('-') + '.' + ext;
+  }
   if (q.shape === 'hook') {
     parts = ['underware', 'hook', q.hookSides === 'double' ? 'double' : 'single', `${q.hookCells}W`, `${q.hookGrooves * (q.hookSides === 'double' ? 2 : 1)}g`, `gap${q.hookGap}`];
     if (q.hookMount !== q.hookCells) parts.push(`m${q.hookMount}`);

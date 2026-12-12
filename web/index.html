@@ -79,6 +79,9 @@
               <option value="hkd2g" data-i18n="pHkd2g">Gancio doppio 2W, 4 scanalature</option>
               <option value="hkd4g" data-i18n="pHkd4g">Gancio doppio 4W, 4 scanalature</option>
             </optgroup>
+            <optgroup data-i18n-label="gHolders" label="Supporti">
+              <option value="psuFlexi" data-i18n="pPsuFlexi">Alimentatore Flexispot (90 × 40 mm)</option>
+            </optgroup>
           </select>
         </label>
       </section>
@@ -106,6 +109,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h5l4 8h2l4-8h5"/></svg><span data-i18n="shBridge">Ponte</span></button>
           <button data-v="hook" role="radio" data-i18n-title="shHookT" title="Gancio per cavi">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-4"/><path d="M14 4h6"/></svg><span data-i18n="shHook">Gancio</span></button>
+          <button data-v="holder" role="radio" data-i18n-title="shHolderT" title="Supporto: manicotto per alimentatori e scatole">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5"/><path d="M8 10h8v5H8z"/></svg><span data-i18n="shHolder">Supporto</span></button>
         </div>
       </section>
 
@@ -247,6 +252,60 @@
           <div class="num"><input type="range" id="hookWall" min="2" max="8" step="0.1"><input type="number" id="hookWallNum" min="2" max="8" step="0.1"></div>
         </div>
         <small data-i18n="hookHint">La piastra in alto ha le scanalature a coda di rondine che scorrono sullo snap Underware.</small>
+      </section>
+
+      <section id="secHolder">
+        <h2 data-i18n="holder">Supporto</h2>
+        <div class="field">
+          <span><span data-i18n="holderWidth">Larghezza dell'oggetto</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderWidth" min="20" max="250" step="0.5"><input type="number" id="holderWidthNum" min="20" max="250" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="holderHeight">Spessore dell'oggetto</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderHeight" min="5" max="120" step="0.5"><input type="number" id="holderHeightNum" min="5" max="120" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="holderClear">Gioco</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderClear" min="0" max="3" step="0.1"><input type="number" id="holderClearNum" min="0" max="3" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="holderWall">Spessore pareti</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderWall" min="2" max="6" step="0.1"><input type="number" id="holderWallNum" min="2" max="6" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="holderDepth">Profondità</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="holderDepth" min="1" max="4" step="1"><output id="holderDepthOut"></output></div>
+        </div>
+        <div class="field">
+          <span data-i18n="holderMount">Agganci allo snap</span>
+          <div class="num"><input type="range" id="holderMount" min="0" max="9" step="1"><output id="holderMountOut" class="wide"></output></div>
+        </div>
+        <label class="check"><input type="checkbox" id="holderWindow"> <span data-i18n="holderWindow">Finestra nel fondo (più leggero, ventilato)</span></label>
+        <div class="field">
+          <span data-i18n="holderStop">Battuta di fine corsa</span>
+          <div class="seg small" id="holderStop">
+            <button data-v="none" data-i18n="stopNone">nessuna</button>
+            <button data-v="start" data-i18n="stopStart">inizio</button>
+            <button data-v="end" data-i18n="stopEnd">fine</button>
+            <button data-v="both" data-i18n="stopBoth">entrambe</button>
+          </div>
+        </div>
+        <div class="field" id="rowStopFrom">
+          <span data-i18n="holderStopFrom">Battuta attaccata a</span>
+          <div class="seg small" id="holderStopFrom">
+            <button data-v="floor" data-i18n="stopFloor">fondo</button>
+            <button data-v="top" data-i18n="stopTop">piastra (lato board)</button>
+          </div>
+        </div>
+        <div class="field" id="rowStopHeight">
+          <span><span data-i18n="holderStopHeight">Altezza battuta</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderStopHeight" min="1" max="40" step="0.5"><input type="number" id="holderStopHeightNum" min="1" max="40" step="0.1"></div>
+        </div>
+        <div class="field" id="rowStopThick">
+          <span><span data-i18n="holderStopThick">Spessore battuta</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="holderStopThick" min="1" max="10" step="0.1"><input type="number" id="holderStopThickNum" min="1" max="10" step="0.1"></div>
+        </div>
+        <small data-i18n="holderHint">L'oggetto entra scorrendo nel manicotto. Per oggetti lunghi stampa più supporti e montali in fila. "Inizio" è il lato appoggiato sul piatto di stampa.</small>
       </section>
 
       <section id="secExits">
