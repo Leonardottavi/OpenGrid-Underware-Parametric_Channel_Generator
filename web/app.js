@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import Module from './vendor/manifold.js';
-import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh, holderMaxSlots } from './geometry.js';
+import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh, holderMaxSlots, holderSlotMask } from './geometry.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 
@@ -340,7 +340,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 const sliders = ['widthUnits', 'lengthUnits', 'lengthMm', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd',
   'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
   'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall',
-  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderMount', 'holderStopHeight', 'holderStopThick'];
+  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderStopHeight', 'holderStopThick'];
 const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
   'bridgeCross', 'hookCells', 'hookMount', 'hookDepth', 'holderDepth']);
 const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode'], ['pathStyle', 'pathStyle'],
@@ -355,7 +355,6 @@ function syncUI() {
   // limits that depend on other parameters (set before the values)
   $('widthUnits').max = q.shape === 'hub' ? 3 : 6;
   $('hookMount').max = q.hookCells;
-  $('holderMount').max = holderMaxSlots(q);
   $('holderStopHeight').max = $('holderStopHeightNum').max = +(q.holderHeight + q.holderClear).toFixed(1);
   $('holderStopThick').max = $('holderStopThickNum').max = +Math.min(10, q.holderDepth * q.pitch / 2 - 1).toFixed(1);
   $('hookGap').max = $('hookGapNum').max = q.hookInner - 2;
@@ -366,7 +365,6 @@ function syncUI() {
     if (out) {
       if (countSliders.has(id)) out.textContent = `${q[id]}×`;
       else if (id === 'radius') out.textContent = q[id] ? `${q[id]}` : t('sharp');
-      else if (id === 'holderMount') out.textContent = q[id] ? `${q[id]}` : t('holderAuto', { n: holderMaxSlots(q) });
       else if (id === 'heightMult' || id === 'heightMultEnd') out.textContent = `${fmt(q[id], 2)}× · ${fmt(q[id] * BASE_HEIGHT)} mm`;
       else out.textContent = q[id];
     }
@@ -380,6 +378,7 @@ function syncUI() {
   const hook = sh === 'hook', holder = sh === 'holder', path = sh === 'S' || sh === 'Y';
   const acc = hook || holder;
   hide('secSize', acc); hide('secThick', acc); hide('secEnds', acc); hide('secHook', !hook); hide('secHolder', !holder);
+  renderSlotPicker(q);
   for (const id of ['rowStopFrom', 'rowStopHeight', 'rowStopThick']) hide(id, q.holderStop === 'none');
   hide('rowOffset', !path); hide('rowTrans', !path); hide('rowPathStyle', !path);
   hide('rowOffsetDir', sh !== 'S'); hide('rowYBranches', sh !== 'Y'); hide('rowYMain', sh !== 'Y');
@@ -439,6 +438,27 @@ for (const [segId, key] of SEGS) {
       }
     }
     set(patch);
+  }));
+}
+// holder: one toggle per snap slot position; at least one stays on
+function renderSlotPicker(q) {
+  const box = $('holderSlots'), mask = q.holderSlots;
+  if (box.dataset.mask === mask && box.childElementCount === mask.length) return;
+  box.dataset.mask = mask;
+  box.replaceChildren(...[...mask].map((bit, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${i + 1}`;
+    b.title = t('slotPos', { n: i + 1 });
+    b.setAttribute('aria-pressed', bit === '1');
+    b.setAttribute('aria-checked', bit === '1');
+    b.addEventListener('click', () => {
+      const cur = holderSlotMask(clampParams(params)).split('');
+      cur[i] = cur[i] === '1' ? '0' : '1';
+      if (!cur.includes('1')) return;
+      set({ holderSlots: cur.join(''), holderMount: 0 });
+    });
+    return b;
   }));
 }
 $('preset').addEventListener('change', (e) => {
@@ -527,7 +547,7 @@ function fileName(ext) {
     parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`, `${q.holderDepth}d`];
     if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
     if (!q.holderWindow) parts.push('solid');
-    if (q.holderMount) parts.push(`m${q.holderMount}`);
+    if (q.holderSlots.includes('0')) parts.push(`s${q.holderSlots}`);
     if (q.holderClear !== DEFAULTS.holderClear) parts.push(`c${q.holderClear}`);
     if (q.holderWall !== DEFAULTS.holderWall) parts.push(`t${q.holderWall}`);
     return parts.join('-') + '.' + ext;
@@ -593,7 +613,8 @@ $('share').addEventListener('click', async () => {
 // ---------------- URL hash (shareable settings) ----------------
 function writeHash() {
   const q = clampParams(params);
-  const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'));
+  const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'))
+    || (k === 'holderSlots' && !q[k].includes('0'));
   const diff = Object.keys(DEFAULTS).filter((k) => !isDefault(k)).map((k) => `${k}=${encodeURIComponent(q[k])}`);
   history.replaceState(null, '', diff.length ? '#' + diff.join('&') : location.pathname + location.search);
 }

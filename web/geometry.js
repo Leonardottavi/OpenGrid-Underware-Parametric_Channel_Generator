@@ -69,7 +69,8 @@ export const DEFAULTS = Object.freeze({
   holderClear: 0.8,      // holder: clearance around the object (mm)
   holderWall: 3,         // holder: wall / floor thickness (mm)
   holderDepth: 1,        // holder: depth along the snap (cells)
-  holderMount: 0,        // holder: snap slots (0 = as many as fit)
+  holderMount: 0,        // holder: snap slots (0 = as many as fit), the most central ones; used when holderSlots is empty
+  holderSlots: '',       // holder: which slot positions are used, one 0/1 per position ('' = from holderMount)
   holderWindow: true,    // holder: opening in the floor (lighter, ventilated)
   holderStop: 'none',    // holder: end stop lip: 'none' | 'start' (z = 0) | 'end' (far end) | 'both'
   holderStopFrom: 'floor', // holder: the lip rises from the 'floor' or hangs from the 'top' plate
@@ -228,6 +229,7 @@ export function clampParams(p) {
   q.holderWall = num(q.holderWall, 2, 6, 3);
   q.holderDepth = int(q.holderDepth, 1, 4);
   q.holderMount = int(q.holderMount, 0, holderMaxSlots(q));
+  q.holderSlots = holderSlotMask(q);
   q.holderWindow = q.holderWindow === true || q.holderWindow === 'true';
   // legacy boolean (true = lip at the far end)
   if (q.holderStop === true || q.holderStop === 'true') q.holderStop = 'end';
@@ -249,6 +251,15 @@ export function clampParams(p) {
 
 // holder: outer width and the number of snap slots that fit on its top plate
 function holderOuter(q) { return q.holderWidth + 2 * q.holderClear + 2 * q.holderWall; }
+/** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
+ *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */
+export function holderSlotMask(q) {
+  const m = holderMaxSlots(q);
+  const s = normBits(q.holderSlots, m);
+  if (s.includes('1')) return s;
+  const n = Math.min(m, q.holderMount || m), i0 = Math.floor((m - n) / 2);
+  return Array.from({ length: m }, (_, i) => (i >= i0 && i < i0 + n ? '1' : '0')).join('');
+}
 export function holderMaxSlots(q) { return Math.max(1, Math.floor((holderOuter(q) - 2 * SLOT_WB - 2) / q.pitch) + 1); }
 
 // width of the cable cavity on one side of a hook
@@ -885,9 +896,11 @@ function snapSlots(k, xs, Yt, Dz, zc) {
 export function holderLayout(q) {
   const t = q.holderWall, Wi = q.holderWidth + 2 * q.holderClear, Hi = q.holderHeight + q.holderClear;
   const W = Wi + 2 * t, Yp = t + Hi, Yt = Yp + HOOK_PLATE;
-  const n = q.holderMount || holderMaxSlots(q);
+  // slots always sit on the same pitch grid (the full set, centred on the plate);
+  // fewer slots = the most central ones of that set, so they never move to half-pitch positions
+  const m = holderMaxSlots(q), mask = holderSlotMask(q);
   const slots = [];
-  for (let i = 0; i < n; i++) slots.push(W / 2 + (i - (n - 1) / 2) * q.pitch);
+  for (let i = 0; i < m; i++) if (mask[i] === '1') slots.push(W / 2 + (i - (m - 1) / 2) * q.pitch);
   return { t, Wi, Hi, W, Yp, Yt, slots };
 }
 

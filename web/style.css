@@ -71,6 +71,7 @@ select { width: 100%; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .seg.small button { padding: 4px 6px; font-size: 13px; }
+.seg.slotpick button { font-variant-numeric: tabular-nums; }
 
 .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }

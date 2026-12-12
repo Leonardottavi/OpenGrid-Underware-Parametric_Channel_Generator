@@ -129,6 +129,8 @@ holder_wall = 3; // [2:0.1:6]
 holder_depth = 1; // [1:1:4]
 // Snap slots (0 = as many as fit)
 holder_mount = 0; // [0:1:9]
+// Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = use holder_mount
+holder_slots = "";
 // Window in the floor (lighter, ventilated)
 holder_window = true;
 // End stop: lip at the start (side on the print bed), at the end, or both
@@ -710,6 +712,9 @@ ho_Yp = ho_t + ho_Hi;
 ho_Yt = ho_Yp + HOOK_PLATE;
 ho_max = max(1, floor((ho_W - 2 * SLOT_WB - 2) / S) + 1);
 ho_n = clampi(holder_mount, 0, ho_max) == 0 ? ho_max : clampi(holder_mount, 0, ho_max);
+ho_i0 = floor((ho_max - ho_n) / 2);
+ho_user = [for (i = [0 : ho_max - 1]) i < len(holder_slots) && holder_slots[i] == "1"];
+ho_mask = len([for (b = ho_user) if (b) 1]) > 0 ? ho_user : [for (i = [0 : ho_max - 1]) i >= ho_i0 && i < ho_i0 + ho_n];
 ho_Dz = clampi(holder_depth, 1, 4) * S;
 ho_stop = holder_stop == true ? "end" : holder_stop == false ? "none" : holder_stop;
 ho_s0 = ho_stop == "start" || ho_stop == "both";
@@ -757,7 +762,8 @@ module holder_part() {
         translate([0, 0, Dz - (i + 1) * 0.2]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) holder_profile(ho_s1);
       }
     }
-    snap_slots([for (i = [0 : ho_n - 1]) ho_W / 2 + (i - (ho_n - 1) / 2) * S], ho_Yt, Dz, S / 2);
+    // slots on the grid of the full set (never at half-pitch positions)
+    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, S / 2);
     if (holder_window && wx > 10 && wz > 6)
       translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
         translate([ho_t + HOLDER_RIM + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);

@@ -1,6 +1,6 @@
 // Compares generated parts with the original Underware models (volume + bounding box).
 import Module from '../web/vendor/manifold.js';
-import { buildChannel, transformMesh, describe } from '../web/geometry.js';
+import { buildChannel, transformMesh, describe, holderLayout, clampParams } from '../web/geometry.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -118,6 +118,19 @@ for (const [p, size, slots, genus] of [
   const d = describe(p);
   check(`holder ${JSON.stringify(p)}`, r.status === 'NoError' && r.genus === genus && s.every((v, i) => Math.abs(v - size[i]) < 0.01) && d.slots === slots,
     `vol ${r.volume.toFixed(1)} genus ${r.genus} size ${s.join(' x ')} slots ${d.slots}`);
+}
+{
+  const all = holderLayout(clampParams({ shape: 'holder' })).slots;
+  const ok = [1, 2, 3].every((n) => holderLayout(clampParams({ shape: 'holder', holderMount: n })).slots.every((x) => all.some((a) => Math.abs(a - x) < 1e-9)));
+  check('holder: fewer slots stay on the full-set grid', ok, all.map((x) => x.toFixed(1)).join(', '));
+}
+{
+  const all = holderLayout(clampParams({ shape: 'holder' })).slots;
+  const pick = holderLayout(clampParams({ shape: 'holder', holderSlots: '101' })).slots;
+  check('holder: chosen slots 101 = outer positions', pick.length === 2 && pick[0] === all[0] && pick[1] === all[2], pick.join(', '));
+  const wide = holderLayout(clampParams({ shape: 'holder', holderWidth: 200, holderSlots: '1000001' }));
+  check('holder: wide holder, slots at both ends', wide.slots.length === 2 && Math.abs(wide.slots[1] - wide.slots[0] - 6 * 28) < 1e-9);
+  check('holder: empty mask falls back to holderMount', holderLayout(clampParams({ shape: 'holder', holderSlots: '000', holderMount: 1 })).slots[0] === all[1]);
 }
 check('holder window removes material', vol({ shape: 'holder' }) < vol({ shape: 'holder', holderWindow: false }) - 500);
 check('holder stop adds material', vol({ shape: 'holder', holderStop: 'end' }) > vol({ shape: 'holder' }) + 500);
