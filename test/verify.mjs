@@ -1,6 +1,6 @@
 // Compares generated parts with the original Underware models (volume + bounding box).
 import Module from '../web/vendor/manifold.js';
-import { buildChannel, transformMesh, describe, holderLayout, clampParams } from '../web/geometry.js';
+import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams } from '../web/geometry.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -137,4 +137,16 @@ check('holder stop adds material', vol({ shape: 'holder', holderStop: 'end' }) >
 check('holder stop start = end (mirror)', Math.abs(vol({ shape: 'holder', holderStop: 'start' }) - vol({ shape: 'holder', holderStop: 'end' })) < 0.01);
 check('holder legacy stop=true = end', Math.abs(vol({ shape: 'holder', holderStop: true }) - vol({ shape: 'holder', holderStop: 'end' })) < 1e-6);
 check('holder taller stop adds material', vol({ shape: 'holder', holderStop: 'end', holderStopHeight: 20 }) > vol({ shape: 'holder', holderStop: 'end' }) + 500);
+// cable winder: footprint is a whole number of cells, slots at the cell centres
+for (const p of [{}, { winderCells: 2, winderLip: 0 }, { winderCells: 8, winderArm: 80, winderPocket: 30, winderDepth: 3 }, { winderCells: 2, winderThick: 12, winderPocket: 40 }]) {
+  const q = { shape: 'winder', ...p };
+  const r = buildChannel(wasm, q);
+  const d = describe(q);
+  const cells = r.params.winderCells;
+  const slotsOk = winderLayout(r.params).slots.every((x) => Math.abs(((x - 14) / 28) - Math.round((x - 14) / 28)) < 1e-9);
+  check(`winder ${JSON.stringify(p)}`, r.status === 'NoError' && r.genus === 0 && Math.abs(r.size[0] - cells * 28) < 1e-6 && d.slots === cells && slotsOk && d.capacity > 0,
+    `vol ${r.volume.toFixed(1)} size ${r.size.map((v) => v.toFixed(1)).join(' x ')} slots ${d.slots} cap ${(d.capacity / 1000).toFixed(2)} m`);
+}
+check('winder: arms keep 10 mm apart', (() => { const q = clampParams({ shape: 'winder', winderCells: 2, winderPocket: 99 }); return 56 - 2 * (q.winderPocket + q.winderThick) >= 10 - 1e-9; })());
+check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).slots === 2);
 process.exit(fail ? 1 : 0);

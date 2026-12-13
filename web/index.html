@@ -81,6 +81,8 @@
             </optgroup>
             <optgroup data-i18n-label="gHolders" label="Supporti">
               <option value="psuFlexi" data-i18n="pPsuFlexi">Alimentatore Flexispot (90 × 40 mm)</option>
+              <option value="wind3" data-i18n="pWind3">Avvolgicavo 3 celle</option>
+              <option value="wind5" data-i18n="pWind5">Avvolgicavo 5 celle, grande</option>
             </optgroup>
           </select>
         </label>
@@ -111,6 +113,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-4"/><path d="M14 4h6"/></svg><span data-i18n="shHook">Gancio</span></button>
           <button data-v="holder" role="radio" data-i18n-title="shHolderT" title="Supporto: manicotto per alimentatori e scatole">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5"/><path d="M8 10h8v5H8z"/></svg><span data-i18n="shHolder">Supporto</span></button>
+          <button data-v="winder" role="radio" data-i18n-title="shWinderT" title="Avvolgicavo: raccoglie i cavi troppo lunghi">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M7 4v14H4M17 4v14h3"/><path d="M5 9c3 2 11 2 14 0M5 13c3 2 11 2 14 0"/></svg><span data-i18n="shWinder">Avvolgi</span></button>
         </div>
       </section>
 
@@ -252,6 +256,43 @@
           <div class="num"><input type="range" id="hookWall" min="2" max="8" step="0.1"><input type="number" id="hookWallNum" min="2" max="8" step="0.1"></div>
         </div>
         <small data-i18n="hookHint">La piastra in alto ha le scanalature a coda di rondine che scorrono sullo snap Underware.</small>
+      </section>
+
+      <section id="secWinder">
+        <h2 data-i18n="winder">Avvolgicavo</h2>
+        <div class="field">
+          <span><span data-i18n="winderCells">Larghezza</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="winderCells" min="2" max="8" step="1"><output id="winderCellsOut"></output></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="winderArm">Lunghezza bracci</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="winderArm" min="15" max="80" step="0.5"><input type="number" id="winderArmNum" min="15" max="80" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="winderPocket">Spazio per il cavo (per lato)</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="winderPocket" min="8" max="100" step="0.5"><input type="number" id="winderPocketNum" min="8" max="100" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="winderThick">Spessore bracci</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="winderThick" min="4" max="12" step="0.1"><input type="number" id="winderThickNum" min="4" max="12" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="winderLip">Dentino di ritenuta</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="winderLip" min="0" max="10" step="0.5"><input type="number" id="winderLipNum" min="0" max="10" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="holderDepth">Profondità</span> <em data-i18n="cells">celle</em></span>
+          <div class="num"><input type="range" id="winderDepth" min="1" max="3" step="1"><output id="winderDepthOut"></output></div>
+        </div>
+        <div class="field">
+          <span><span data-i18n="winderCable">Diametro del cavo (per la capacità)</span> <em>mm</em></span>
+          <div class="num"><input type="range" id="winderCable" min="2" max="15" step="0.5"><input type="number" id="winderCableNum" min="2" max="15" step="0.1"></div>
+        </div>
+        <div class="field">
+          <span data-i18n="holderMount">Agganci allo snap</span>
+          <div class="seg small slotpick" id="winderSlots" role="group"></div>
+        </div>
+        <small data-i18n="winderHint">Avvolgi il cavo in eccesso attorno ai due bracci: resta nello spazio ai lati, trattenuto dal dentino. L'ingombro è un numero intero di celle, così puoi montare altro subito accanto.</small>
       </section>
 
       <section id="secHolder">

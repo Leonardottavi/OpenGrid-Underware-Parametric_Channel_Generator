@@ -1,7 +1,7 @@
 // Underware for openGrid – parametric parts: straight channel, ramp (height transition),
 // curve/corner (L), T, X, S/Z offset, Y junction, open T/X/Y/L pieces (whole-cell side
-// openings, open corner), extreme X hub, bridge, cable hook and holder (sleeve for a
-// power supply or other box).
+// openings, open corner), extreme X hub, bridge, cable hook, holder (sleeve for a
+// power supply or other box) and cable winder (stores cables that are too long).
 // Compatible with MakerWorld "Parametric Model Maker" and OpenSCAD desktop (Customizer).
 // Same geometry as the web app (web/geometry.js). Units: mm.
 // The latches on top of the walls clip onto the Underware snaps mounted in the
@@ -10,7 +10,7 @@
 
 /* [Forma / Shape] */
 // Shape of the part
-shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction, S:Spostamento S-Z / S-Z offset, Y:Raccordo a Y / Y junction, hub:Incrocio X estremo / Extreme X hub, bridge:Ponte / Bridge, hook:Gancio / Hook, holder:Supporto / Holder]
+shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction, S:Spostamento S-Z / S-Z offset, Y:Raccordo a Y / Y junction, hub:Incrocio X estremo / Extreme X hub, bridge:Ponte / Bridge, hook:Gancio / Hook, holder:Supporto / Holder, winder:Avvolgicavo / Cable winder]
 
 /* [Dimensioni / Size] */
 // Width in openGrid cells (28 mm each; hub: max 3)
@@ -141,6 +141,22 @@ holder_stop_from = "floor"; // [floor:Fondo / Floor, top:Piastra / Top plate]
 holder_stop_height = 8; // [1:0.1:120]
 // Stop thickness along the sleeve (mm)
 holder_stop_thick = 3; // [1:0.1:10]
+
+/* [Avvolgicavo / Cable winder] */
+// Footprint width in openGrid cells (outer width = cells x 28 mm, other parts fit right next to it)
+winder_cells = 3; // [2:1:8]
+// Arm length below the plate (mm)
+winder_arm = 45; // [15:0.1:80]
+// Cable space outside each arm (mm)
+winder_pocket = 18; // [8:0.1:100]
+// Arm and ledge thickness (mm)
+winder_thick = 6; // [4:0.1:12]
+// Retaining tip height (mm, 0 = none)
+winder_lip = 3; // [0:0.1:10]
+// Depth along the snap (cells)
+winder_depth = 1; // [1:1:3]
+// Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = all
+winder_slots = "";
 
 /* [Hidden] */
 BASE_H = 18.6;     // wall height of the original channels
@@ -770,8 +786,46 @@ module holder_part() {
   }
 }
 
+// ---------- cable winder ----------
+// Same frame as the hook: a plate on the snaps with two arms hanging down; the spare cable is wound
+// around both arms and rests in the pocket outside each arm, held by a ledge with a raised tip.
+wi_W = clampi(winder_cells, 2, 8) * S;
+wi_ta = clampf(winder_thick, 4, 12);
+wi_m = clampf(winder_pocket, 8, max(8, (wi_W - 10) / 2 - wi_ta));
+wi_La = clampf(winder_arm, 15, 80);
+wi_Yt = wi_La + HOOK_PLATE;
+wi_Dz = clampi(winder_depth, 1, 3) * S;
+wi_tw = min(4, wi_m / 3);
+wi_lip = clampf(winder_lip, 0, 10);
+wi_max = max(1, floor((wi_W - 2 * SLOT_WB - 2) / S) + 1);
+wi_user = [for (i = [0 : wi_max - 1]) i < len(winder_slots) && winder_slots[i] == "1"];
+wi_mask = len([for (b = wi_user) if (b) 1]) > 0 ? wi_user : [for (i = [0 : wi_max - 1]) true];
+
+module winder_profile() {
+  offset(r = 1.5, $fn = 48) offset(r = -1.5, $fn = 48) offset(r = -3, $fn = 48) offset(r = 3, $fn = 48) union() {
+    translate([0, wi_La]) square([wi_W, wi_Yt - wi_La]);
+    for (mx = [0, 1]) translate([mx * wi_W, 0]) mirror([mx, 0]) {
+      translate([wi_m, 0]) square([wi_ta, wi_La + 1]);
+      square([wi_m + wi_ta, wi_ta]);
+      if (wi_lip > 0) square([wi_tw, wi_ta + wi_lip]);
+    }
+  }
+}
+module winder_part() {
+  Dz = wi_Dz;
+  difference() {
+    union() {
+      translate([0, 0, HOOK_CHAMFER]) linear_extrude(Dz - 2 * HOOK_CHAMFER) winder_profile();
+      for (i = [0 : 2]) for (z = [i * 0.2, Dz - (i + 1) * 0.2])
+        translate([0, 0, z]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) winder_profile();
+    }
+    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, S / 2);
+  }
+}
+
 // ---------- model (ramp: rotated so the floor lies on the bed) ----------
-if (shape == "holder") holder_part();
+if (shape == "winder") winder_part();
+else if (shape == "holder") holder_part();
 else if (shape == "hook") hook_part();
 else if (shape == "bridge") bridge_part();
 else if (shape == "hub") hub_part();

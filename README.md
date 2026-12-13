@@ -4,7 +4,7 @@
 
 Generatore parametrico di tutti i pezzi **Underware for openGrid** — canali dritti, rampe, curve/angoli (L),
 raccordi a T e X, spostamenti S/Z, raccordi a Y, pezzi aperti (T/X/Y/L aperti), incrocio X estremo (hub),
-ponti, ganci per cavi e supporti per alimentatori: scegli le misure, vedi l'anteprima 3D ed esporta **3MF** (pronto per Bambu Studio) o **STL**.
+ponti, ganci per cavi, supporti per alimentatori e avvolgicavo: scegli le misure, vedi l'anteprima 3D ed esporta **3MF** (pronto per Bambu Studio) o **STL**.
 
 La geometria è ricostruita dai modelli originali in questa cartella e verificata (`npm test`):
 con i parametri dei preset i pezzi generati hanno le stesse dimensioni degli originali e un volume
@@ -26,7 +26,7 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 
 | Parametro | Default | Note |
 |---|---|---|
-| Forma | Dritto | Dritto, Rampa, Curva (L), T, X, S/Z, Y, Hub, Ponte, Gancio, Supporto |
+| Forma | Dritto | Dritto, Rampa, Curva (L), T, X, S/Z, Y, Hub, Ponte, Gancio, Supporto, Avvolgicavo |
 | Rampa | 1× → 2× | tratto dritto che passa da un'altezza a un'altra: il lato con i ganci resta piano sulla griglia, il fondo si inclina. Esportata con il fondo sul piatto |
 | Raggio curva | 1 cella | solo L · 0 = angolo vivo, 1 = come "1L", 2 = più ampio… |
 | Bracci | 1 cella | L: due bracci · T: iniziale, destro, finale · X: + sinistro · S/Y: iniziale e finale |
@@ -37,6 +37,7 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 | Ponte | 1 canale | passa sotto 1–4 canali affiancati; altezza del canale scavalcato; "solo metà" per il ponte aperto |
 | Gancio | singolo 1W | singolo o doppio, larghezza in celle, celle agganciate allo snap, scanalature per lato, apertura per i cavi, altezza interna, spessore, profondità |
 | Supporto | 90 × 40 mm | manicotto per alimentatori e scatole (es. Flexispot): larghezza e spessore dell'oggetto, gioco, spessore pareti, profondità in celle, numero di snap, finestra nel fondo, battuta di fine corsa. Per oggetti lunghi si stampano più supporti in fila |
+| Avvolgicavo | 3 celle | piastra sugli snap con due bracci attorno a cui avvolgere i cavi troppo lunghi. Ingombro a celle intere (28 mm) per montare altro accanto: larghezza, lunghezza e spessore dei bracci, spazio per il cavo, dentino di ritenuta, profondità, agganci a scelta. Mostra la capacità stimata in metri |
 | Uscite laterali | nessuna | dritti e rampe: si scelgono giunzione per giunzione, cliccando sulla pianta nel pannello o direttamente sulle pareti nell'anteprima 3D (scorciatoie: nessuna / tutte / solo sx / solo dx) |
 | Larghezza | 1 cella | in celle openGrid (28 mm). >1 cella: le pareti si agganciano agli snap esterni |
 | Lunghezza | 2 celle | dritti e rampe: in celle, oppure mm liberi (ganci solo nelle celle complete) |

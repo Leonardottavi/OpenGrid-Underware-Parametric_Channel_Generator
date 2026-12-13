@@ -18,7 +18,7 @@
 // box such as a power supply, sliding onto snaps like the hooks).
 
 export const BASE_HEIGHT = 18.6; // wall height of the original Underware channels
-export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder'];
+export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder', 'winder'];
 
 export const DEFAULTS = Object.freeze({
   shape: 'straight',     // see SHAPES
@@ -76,6 +76,14 @@ export const DEFAULTS = Object.freeze({
   holderStopFrom: 'floor', // holder: the lip rises from the 'floor' or hangs from the 'top' plate
   holderStopHeight: 8,   // holder: lip height into the cavity (mm)
   holderStopThick: 3,    // holder: lip thickness along the sleeve (mm)
+  winderCells: 3,        // winder: footprint width in openGrid cells (outer width = cells × pitch)
+  winderArm: 45,         // winder: arm length below the plate (mm)
+  winderThick: 6,        // winder: arm and ledge thickness (mm)
+  winderPocket: 18,      // winder: width of the cable pocket outside each arm (mm)
+  winderLip: 3,          // winder: height of the retaining tip at the end of each ledge (mm)
+  winderDepth: 1,        // winder: depth along the snap (cells)
+  winderCable: 7,        // winder: cable diameter, only for the capacity estimate (mm)
+  winderSlots: '',       // winder: which slot positions are used ('' = all)
   pitch: 28,             // openGrid pitch – do not change for openGrid
   edgeGap: 0.8,          // clearance between neighbouring parts on the grid
 });
@@ -238,6 +246,15 @@ export function clampParams(p) {
   q.holderStopFrom = pick(q.holderStopFrom, ['floor', 'top']);
   q.holderStopHeight = num(q.holderStopHeight, 1, q.holderHeight + q.holderClear, 8);
   q.holderStopThick = num(q.holderStopThick, 1, Math.min(10, q.holderDepth * q.pitch / 2 - 1), 3);
+  q.winderCells = int(q.winderCells, 2, 8);
+  q.winderArm = num(q.winderArm, 15, 80, 45);
+  q.winderThick = num(q.winderThick, 4, 12, 6);
+  // the two arms keep at least 10 mm between them
+  q.winderPocket = num(q.winderPocket, 8, Math.max(8, (q.winderCells * q.pitch - 10) / 2 - q.winderThick), 18);
+  q.winderLip = num(q.winderLip, 0, 10, 3);
+  q.winderDepth = int(q.winderDepth, 1, 3);
+  q.winderCable = num(q.winderCable, 2, 15, 7);
+  q.winderSlots = slotMask(q.winderSlots, 0, maxSlots(q.winderCells * q.pitch, q.pitch));
 
   q.__clamped = true;
   const n = exitJoints(q).length;
@@ -253,14 +270,23 @@ export function clampParams(p) {
 function holderOuter(q) { return q.holderWidth + 2 * q.holderClear + 2 * q.holderWall; }
 /** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
  *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */
-export function holderSlotMask(q) {
-  const m = holderMaxSlots(q);
-  const s = normBits(q.holderSlots, m);
+export function holderSlotMask(q) { return slotMask(q.holderSlots, q.holderMount, holderMaxSlots(q)); }
+export function holderMaxSlots(q) { return maxSlots(holderOuter(q), q.pitch); }
+// snap slots that fit on a plate of width W (centred, pitch apart)
+function maxSlots(W, pitch) { return Math.max(1, Math.floor((W - 2 * SLOT_WB - 2) / pitch) + 1); }
+// slot mask with at least one slot: explicit bits win, otherwise the `mount` most central ones (0 = all)
+function slotMask(bits, mount, m) {
+  const s = normBits(bits, m);
   if (s.includes('1')) return s;
-  const n = Math.min(m, q.holderMount || m), i0 = Math.floor((m - n) / 2);
+  const n = Math.min(m, mount || m), i0 = Math.floor((m - n) / 2);
   return Array.from({ length: m }, (_, i) => (i >= i0 && i < i0 + n ? '1' : '0')).join('');
 }
-export function holderMaxSlots(q) { return Math.max(1, Math.floor((holderOuter(q) - 2 * SLOT_WB - 2) / q.pitch) + 1); }
+// x of the used slots on a plate of width W
+function slotXs(W, pitch, mask) {
+  const m = mask.length, xs = [];
+  for (let i = 0; i < m; i++) if (mask[i] === '1') xs.push(W / 2 + (i - (m - 1) / 2) * pitch);
+  return xs;
+}
 
 // width of the cable cavity on one side of a hook
 function hookSpan(q) {
@@ -270,6 +296,10 @@ function hookSpan(q) {
 
 export function describe(p) {
   const q = p.__clamped ? p : clampParams(p);
+  if (q.shape === 'winder') {
+    const L = winderLayout(q);
+    return { winder: true, turns: L.turns, turnLen: L.turnLen, capacity: L.capacity, slots: L.slots.length, pocket: [L.m, L.h] };
+  }
   if (q.shape === 'holder') {
     const L = holderLayout(q);
     return { holder: true, inner: [L.Wi, L.Hi], outer: [L.W, L.Yt], slots: L.slots.length };
@@ -461,6 +491,7 @@ export function buildPart(wasm, params) {
   try {
     if (q.shape === 'hook') return finish(k, buildHook(k, q), q);
     if (q.shape === 'holder') return finish(k, buildHolder(k, q), q);
+    if (q.shape === 'winder') return finish(k, buildWinder(k, q), q);
     if (q.shape === 'bridge') return finish(k, buildBridge(k, q), q);
     if (q.shape === 'hub') return finish(k, buildHub(k, q), q);
     return buildChannelPart(k, q);
@@ -898,9 +929,7 @@ export function holderLayout(q) {
   const W = Wi + 2 * t, Yp = t + Hi, Yt = Yp + HOOK_PLATE;
   // slots always sit on the same pitch grid (the full set, centred on the plate);
   // fewer slots = the most central ones of that set, so they never move to half-pitch positions
-  const m = holderMaxSlots(q), mask = holderSlotMask(q);
-  const slots = [];
-  for (let i = 0; i < m; i++) if (mask[i] === '1') slots.push(W / 2 + (i - (m - 1) / 2) * q.pitch);
+  const slots = slotXs(W, q.pitch, holderSlotMask(q));
   return { t, Wi, Hi, W, Yp, Yt, slots };
 }
 
@@ -945,6 +974,47 @@ function buildHolder(k, q) {
     cuts.push(keep(keep(keep(wcs.extrude(t + 2)).rotate([90, 0, 0])).translate([0, t + 1, 0])));
   }
   return keep(body.subtract(keep(Manifold.union(cuts))));
+}
+
+// ---------- cable winder ----------
+// Same frame as the hook: profile in XY (Y towards the board, plate on top at Yt), extruded along Z.
+// A plate on the snaps with two arms hanging down; the spare cable is wound around both arms and
+// rests in the pocket outside each arm, held by a ledge with a raised tip. The outer width is a whole
+// number of cells, so other parts fit right next to it; the cable stays inside that footprint.
+export function winderLayout(q) {
+  const P = q.pitch, W = q.winderCells * P, ta = q.winderThick, m = q.winderPocket;
+  const La = q.winderArm, Yt = La + HOOK_PLATE, Dz = q.winderDepth * P;
+  const tw = Math.min(4, m / 3);
+  const h = La - ta;                      // free height of the pocket (plate to ledge)
+  const d = q.winderCable;
+  const turns = Math.floor((m - tw) / d) * Math.floor(h / d); // each turn passes through both pockets
+  const turnLen = 2 * (W - 2 * m) + 2 * Dz + Math.PI * d;
+  const slots = slotXs(W, P, q.winderSlots);
+  return { W, ta, m, La, Yt, Dz, tw, h, turns, turnLen, capacity: turns * turnLen, slots };
+}
+
+function buildWinder(k, q) {
+  const { Manifold, CrossSection, keep, prismZ } = k;
+  const L = winderLayout(q);
+  const { W, ta, m, La, Yt, Dz, tw } = L;
+  const rect = (x0, y0, x1, y1) => keep(keep(CrossSection.square([x1 - x0, y1 - y0])).translate([x0, y0]));
+  const parts = [rect(0, La, W, Yt)];
+  for (const mx of [false, true]) {
+    const r = (x0, y0, x1, y1) => (mx ? rect(W - x1, y0, W - x0, y1) : rect(x0, y0, x1, y1));
+    parts.push(r(m, 0, m + ta, La + 1), r(0, 0, m + ta, ta));
+    if (q.winderLip > 0) parts.push(r(0, 0, tw, ta + q.winderLip));
+  }
+  let prof = keep(CrossSection.union(parts));
+  // fillets in the inner corners, then rounded outer corners
+  prof = keep(keep(prof.offset(3, 'Round', 2, 48)).offset(-3, 'Round', 2, 48));
+  prof = keep(keep(prof.offset(-1.5, 'Round', 2, 48)).offset(1.5, 'Round', 2, 48));
+  const layers = [prismZ(prof, HOOK_CHAMFER, Dz - HOOK_CHAMFER)];
+  for (let i = 0; i < 3; i++) {
+    const inset = keep(prof.offset(-(HOOK_CHAMFER - (i + 0.5) * 0.2), 'Round', 2, 48));
+    layers.push(prismZ(inset, i * 0.2, (i + 1) * 0.2), prismZ(inset, Dz - (i + 1) * 0.2, Dz - i * 0.2));
+  }
+  const body = keep(Manifold.union(layers));
+  return keep(body.subtract(snapSlots(k, L.slots, Yt, Dz, q.pitch / 2)));
 }
 
 /** Apply a print transform ({rotX deg, dz}) to a mesh, returning a plain mesh object. */

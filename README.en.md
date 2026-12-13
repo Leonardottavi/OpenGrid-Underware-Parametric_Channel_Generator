@@ -4,7 +4,7 @@
 
 Parametric generator for every **Underware for openGrid** part — straight channels, ramps,
 curves/corners (L), T and X junctions, S/Z offsets, Y junctions, open pieces (open T/X/Y/L),
-the extreme X hub, bridges, cable hooks and power supply holders: pick the sizes, check the 3D preview and export
+the extreme X hub, bridges, cable hooks, power supply holders and cable winders: pick the sizes, check the 3D preview and export
 **3MF** (ready for Bambu Studio) or **STL**.
 
 The geometry was rebuilt from the original models in this folder and verified (`npm test`):
@@ -27,7 +27,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 
 | Parameter | Default | Notes |
 |---|---|---|
-| Shape | Straight | Straight, Ramp, Curve (L), T, X, S/Z, Y, Hub, Bridge, Hook, Holder |
+| Shape | Straight | Straight, Ramp, Curve (L), T, X, S/Z, Y, Hub, Bridge, Hook, Holder, Winder |
 | Ramp | 1× → 2× | straight run going from one height to another: the latch side stays flat on the grid, the floor slopes. Exported with the floor on the bed |
 | Curve radius | 1 cell | L only · 0 = sharp corner, 1 = like the original "1L", 2 = wider… |
 | Arms | 1 cell | L: two arms · T: start, right, end · X: + left · S/Y: start and end |
@@ -38,6 +38,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Bridge | 1 channel | passes under 1–4 side-by-side channels; height of the crossed channel; "half only" for the open bridge |
 | Hook | single 1W | single or double, width in cells, cells mounted on a snap, grooves per side, cable opening, inner height, thickness, depth |
 | Holder | 90 × 40 mm | sleeve for power supplies and boxes (e.g. Flexispot): object width and thickness, clearance, wall thickness, depth in cells, number of snaps, floor window, end stop. For long objects print several holders in a row |
+| Winder | 3 cells | plate on the snaps with two arms to wind cables that are too long. Footprint in whole cells (28 mm) so other parts fit next to it: width, arm length and thickness, cable space, retaining tip, depth, chosen slots. Shows the estimated capacity in metres |
 | Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right) |
 | Width | 1 cell | in openGrid cells (28 mm). >1 cell: each wall clips onto the outer snaps |
 | Length | 2 cells | straight and ramp: in cells, or free mm (latches only in complete cells) |

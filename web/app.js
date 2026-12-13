@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import Module from './vendor/manifold.js';
-import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh, holderMaxSlots, holderSlotMask } from './geometry.js';
+import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh } from './geometry.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 
@@ -45,6 +45,8 @@ const PRESETS = {
   hkd2g: { shape: 'hook', hookCells: 2, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
   hkd4g: { shape: 'hook', hookCells: 4, hookMount: 2, hookSides: 'double', hookGrooves: 2 },
   psuFlexi: { shape: 'holder', holderWidth: 90, holderHeight: 40 },
+  wind3: { shape: 'winder' },
+  wind5: { shape: 'winder', winderCells: 5, winderArm: 60, winderPocket: 25 },
 };
 
 // ---------------- state ----------------
@@ -340,9 +342,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 const sliders = ['widthUnits', 'lengthUnits', 'lengthMm', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd',
   'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
   'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall',
-  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderStopHeight', 'holderStopThick'];
+  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderStopHeight', 'holderStopThick',
+  'winderCells', 'winderArm', 'winderThick', 'winderPocket', 'winderLip', 'winderDepth', 'winderCable'];
 const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
-  'bridgeCross', 'hookCells', 'hookMount', 'hookDepth', 'holderDepth']);
+  'bridgeCross', 'hookCells', 'hookMount', 'hookDepth', 'holderDepth', 'winderCells', 'winderDepth']);
 const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode'], ['pathStyle', 'pathStyle'],
   ['offsetDir', 'offsetDir'], ['yBranches', 'yBranches'], ['hookSides', 'hookSides'], ['cornerEnd', 'cornerEnd'],
   ['holderStop', 'holderStop'], ['holderStopFrom', 'holderStopFrom']];
@@ -357,6 +360,7 @@ function syncUI() {
   $('hookMount').max = q.hookCells;
   $('holderStopHeight').max = $('holderStopHeightNum').max = +(q.holderHeight + q.holderClear).toFixed(1);
   $('holderStopThick').max = $('holderStopThickNum').max = +Math.min(10, q.holderDepth * q.pitch / 2 - 1).toFixed(1);
+  $('winderPocket').max = $('winderPocketNum').max = +Math.max(8, (q.winderCells * q.pitch - 10) / 2 - q.winderThick).toFixed(1);
   $('hookGap').max = $('hookGapNum').max = q.hookInner - 2;
   $('crossHeight').max = $('crossHeightNum').max = +Math.min(60, (q.bridgeCross + 2) * q.pitch / 2 - 2).toFixed(1);
   for (const id of sliders) {
@@ -375,10 +379,11 @@ function syncUI() {
     $(segId).querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === q[key])));
   }
   const sh = q.shape, lin = isLinear(sh), ramp = sh === 'ramp', mult = q.heightMode === 'mult';
-  const hook = sh === 'hook', holder = sh === 'holder', path = sh === 'S' || sh === 'Y';
-  const acc = hook || holder;
-  hide('secSize', acc); hide('secThick', acc); hide('secEnds', acc); hide('secHook', !hook); hide('secHolder', !holder);
-  renderSlotPicker(q);
+  const hook = sh === 'hook', holder = sh === 'holder', winder = sh === 'winder', path = sh === 'S' || sh === 'Y';
+  const acc = hook || holder || winder;
+  hide('secSize', acc); hide('secThick', acc); hide('secEnds', acc); hide('secHook', !hook); hide('secHolder', !holder); hide('secWinder', !winder);
+  renderSlotPicker(q, 'holderSlots', { holderMount: 0 });
+  renderSlotPicker(q, 'winderSlots');
   for (const id of ['rowStopFrom', 'rowStopHeight', 'rowStopThick']) hide(id, q.holderStop === 'none');
   hide('rowOffset', !path); hide('rowTrans', !path); hide('rowPathStyle', !path);
   hide('rowOffsetDir', sh !== 'S'); hide('rowYBranches', sh !== 'Y'); hide('rowYMain', sh !== 'Y');
@@ -440,9 +445,9 @@ for (const [segId, key] of SEGS) {
     set(patch);
   }));
 }
-// holder: one toggle per snap slot position; at least one stays on
-function renderSlotPicker(q) {
-  const box = $('holderSlots'), mask = q.holderSlots;
+// holder / winder: one toggle per snap slot position; at least one stays on
+function renderSlotPicker(q, key, extra = {}) {
+  const box = $(key), mask = q[key];
   if (box.dataset.mask === mask && box.childElementCount === mask.length) return;
   box.dataset.mask = mask;
   box.replaceChildren(...[...mask].map((bit, i) => {
@@ -453,10 +458,10 @@ function renderSlotPicker(q) {
     b.setAttribute('aria-pressed', bit === '1');
     b.setAttribute('aria-checked', bit === '1');
     b.addEventListener('click', () => {
-      const cur = holderSlotMask(clampParams(params)).split('');
+      const cur = clampParams(params)[key].split('');
       cur[i] = cur[i] === '1' ? '0' : '1';
       if (!cur.includes('1')) return;
-      set({ holderSlots: cur.join(''), holderMount: 0 });
+      set({ [key]: cur.join(''), ...extra });
     });
     return b;
   }));
@@ -500,6 +505,19 @@ function renderStats(q, ms = lastMs) {
   lastMs = ms;
   const d = describe(q);
   const grams = (last.volume / 1000) * PLA_DENSITY;
+  if (d.winder) {
+    const rows = [
+      [t('stSize'), `${fmt(last.size[0])} × ${fmt(last.size[1])} × ${fmt(last.size[2])} mm`],
+      [t('stCapacity'), `≈ ${fmt(d.capacity / 1000)} m (${d.turns} ${t('stTurns')})`],
+      [t('stPocket'), `${fmt(d.pocket[0])} × ${fmt(d.pocket[1])} mm`],
+      [t('stSnaps'), `${d.slots}`],
+      [t('stVolume'), `${fmt(last.volume / 1000)} cm³`],
+      [t('stWeight'), `≈ ${fmt(grams)} g`],
+    ];
+    $('stats').innerHTML = rows.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')
+      + `<small style="grid-column: span 2">${last.numTri} ${t('triangles')} · ${Math.round(ms)} ms</small>`;
+    return;
+  }
   if (d.holder) {
     const rows = [
       [t('stSize'), `${fmt(last.size[0])} × ${fmt(last.size[1])} × ${fmt(last.size[2])} mm`],
@@ -543,6 +561,13 @@ function fileName(ext) {
   const len = q.lengthMode === 'mm' ? `${q.lengthMm}mm` : `${q.lengthUnits}x`;
   const h = (v) => (q.heightMode === 'mult' ? `${v / BASE_HEIGHT}xh` : `h${+v.toFixed(1)}`);
   let parts;
+  if (q.shape === 'winder') {
+    parts = ['underware', 'winder', `${q.winderCells}W`, `arm${+q.winderArm.toFixed(1)}`, `p${+q.winderPocket.toFixed(1)}`, `${q.winderDepth}d`];
+    if (q.winderSlots.includes('0')) parts.push(`s${q.winderSlots}`);
+    if (q.winderThick !== DEFAULTS.winderThick) parts.push(`t${q.winderThick}`);
+    if (q.winderLip !== DEFAULTS.winderLip) parts.push(`lip${q.winderLip}`);
+    return parts.join('-') + '.' + ext;
+  }
   if (q.shape === 'holder') {
     parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`, `${q.holderDepth}d`];
     if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
@@ -614,7 +639,7 @@ $('share').addEventListener('click', async () => {
 function writeHash() {
   const q = clampParams(params);
   const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'))
-    || (k === 'holderSlots' && !q[k].includes('0'));
+    || (/^(holder|winder)Slots$/.test(k) && !q[k].includes('0'));
   const diff = Object.keys(DEFAULTS).filter((k) => !isDefault(k)).map((k) => `${k}=${encodeURIComponent(q[k])}`);
   history.replaceState(null, '', diff.length ? '#' + diff.join('&') : location.pathname + location.search);
 }
