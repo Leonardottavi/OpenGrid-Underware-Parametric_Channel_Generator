@@ -17,12 +17,14 @@
 
 ### Agganci allo snap
 - Scanalature di **lunghezza standard** su ganci, supporti e avvolgicavo, qualunque sia la profondità.
-- **Posizione degli agganci** lungo la profondità: in basso, al centro, in alto o in mm; lo snap entra
-  dall'estremità più vicina.
+- **Griglia degli agganci** per supporto e avvolgicavo, come le uscite dei canali: la piastra vista dal
+  pannello con una sede per ogni snap della griglia openGrid (colonne × file, una fila per cella); clicchi
+  le sedi lì o direttamente sulla piastra nell'anteprima 3D, con scorciatoie Fila sul bordo / Angoli /
+  Tutti / Alternati. La fila sul bordo aperto è la scanalatura normale; le altre hanno un **foro
+  d'ingresso**: lo snap entra dritto e il pezzo scorre di 14 mm fino alla battuta, così anche i pezzi lunghi
+  sono tenuti da più file senza scanalature lunghe.
+- **Posizione degli agganci** del gancio lungo la profondità: in basso, al centro, in alto o in mm.
 - Le posizioni restano sulla griglia openGrid anche quando si usano meno agganci.
-- **Editor visivo degli agganci** per supporto e avvolgicavo, come le uscite dei canali: la piastra vista
-  dal pannello con tutte le posizioni sulla griglia; clicchi un aggancio lì o direttamente sulla piastra
-  nell'anteprima 3D, con scorciatoie Tutti / Estremi / Centro.
 
 ### Nuova app web
 - Interfaccia rifatta: **galleria** per categorie con anteprime 3D reali, pannello a gruppi generato dal
@@ -64,11 +66,13 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 
 ### Snap slots
 - **Standard-length** slots on hooks, holders and winders, whatever the depth.
-- **Slot position** along the depth: bottom, centre, top or mm; the snap slides in from the nearest end.
+- **Snap grid** for holders and winders, like the channel side exits: the plate seen from the board
+  with a seat for every snap of the openGrid grid (columns × rows, one row per cell); click seats there or
+  right on the plate in the 3D view, with Edge row / Corners / All / Alternate shortcuts. The row at the
+  open edge is the usual slot; the others get an **entry pocket**: the snap goes straight in and the part
+  slides 14 mm onto the stops, so long parts hang on several rows without long slots.
+- **Slot position** of the hook along the depth: bottom, centre, top or mm.
 - Positions stay on the openGrid grid even with fewer slots.
-- **Visual snap slot editor** for holders and winders, like the channel side exits: the plate seen from
-  the board with every grid position; click a slot there or right on the plate in the 3D view, with
-  All / Ends / Centre shortcuts.
 
 ### New web app
 - Redesigned interface: **gallery** by category with real 3D pictures, grouped panel generated from the

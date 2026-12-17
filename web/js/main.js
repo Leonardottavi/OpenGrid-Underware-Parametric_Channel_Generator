@@ -57,18 +57,21 @@ function jointAt(p) {
   const j = Math.floor(p.y / q.pitch);
   return j >= 0 && j < cells ? { i: j, side, cell: true } : null;
 }
-// snap slot of a holder / winder under the pointer: on the plate (either face or inside a slot), within half a pitch
+// snap seat of a holder / winder under the pointer: on the plate (either face or inside a seat), the grid cell
+// (column within half a pitch across, row by the cell along the depth) that holds the seat
 function snapAt(p) {
   const plan = last && snapPlan(last.params);
   if (!p || !plan) return null;
   if (p.y < plan.Yt - plan.plate - 0.5 || p.y > plan.Yt + 0.5) return null; // anywhere on the plate
   const i = plan.xs.findIndex((x) => Math.abs(p.x - x) <= plan.pitch / 2);
-  return i >= 0 ? i : null;
+  const j = plan.zs.findIndex((z) => p.z >= z - plan.pitch / 2 && p.z <= z + plan.pitch / 2 + (z === plan.zs[0] ? 1e3 : 0));
+  return i >= 0 && j >= 0 ? { i, j } : null;
 }
-function snapMarker(i) {
+function snapMarker(s) {
   const plan = last && snapPlan(last.params);
-  if (i == null || !plan) { viewer.marker(null); return; }
-  viewer.marker({ scale: [2 * plan.slotHalf + 1, plan.plate + 1.2, plan.Dz + 1.2], pos: [plan.xs[i], plan.Yt - plan.plate / 2, plan.Dz / 2] });
+  if (!s || !plan) { viewer.marker(null); return; }
+  const z0 = Math.max(0, plan.zs[s.j] - plan.pitch / 2), z1 = Math.min(plan.Dz, plan.zs[s.j] + plan.pitch / 2);
+  viewer.marker({ scale: [plan.pitch - 4, plan.plate + 1.2, z1 - z0 - 3], pos: [plan.xs[s.i], plan.Yt - plan.plate / 2, (z0 + z1) / 2] });
 }
 function marker(i, side, cell = false) {
   if (side === 'snap') { snapMarker(i); return; }
@@ -92,7 +95,7 @@ const viewer = createViewer($('canvasWrap'), {
   },
   onPick(p) {
     const si = snapAt(p);
-    if (si != null) { const patch = toggleSnap(last.params, si); if (patch) state.set(patch); return; }
+    if (si != null) { const patch = toggleSnap(last.params, si.i, si.j); if (patch) state.set(patch); return; }
     const j = jointAt(p);
     if (j) state.set((j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
   },

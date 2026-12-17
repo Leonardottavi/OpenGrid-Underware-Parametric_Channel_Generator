@@ -172,14 +172,14 @@ export const SHAPES = {
     cat: 'accessories', label: 'shHolder', title: 'shHolderT', icon: 'M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5M8 10h8v5H8z',
     groups: [
       g('object', 'holderObject', ['holderWidthMode', 'holderWidth', 'holderWidthCells', 'holderDepthMode', 'holderDepth', 'holderDepthMm', 'holderHeight', 'holderClear', 'holderWall']),
-      g('mount', 'holderMounting', ['holderSlots', 'slotPos', 'slotPosMm', 'holderWindow', 'holderWindowW', 'holderWindowL']),
+      g('mount', 'holderMounting', ['holderSlots', 'holderWindow', 'holderWindowW', 'holderWindowL']),
       g('stop', 'holderStop', ['holderStop', 'holderStopFrom', 'holderStopHeight', 'holderStopThick']),
     ],
     stats: (q, d, r, f) => [sizeRow(r, f), ['stHolderIn', `${f(d.inner[0])} × ${f(d.inner[1])} mm`], ['stSnaps', `${d.slots}`]],
   },
   winder: {
     cat: 'accessories', label: 'shWinder', title: 'shWinderT', icon: 'M3 4h18M7 4v14H4M17 4v14h3M5 9c3 2 11 2 14 0M5 13c3 2 11 2 14 0',
-    groups: [g('winder', 'winder', ['winderCells', 'winderArm', 'winderPocket', 'winderThick', 'winderLip', 'winderDepth', 'winderSlots', 'slotPos', 'slotPosMm', 'winderCable'])],
+    groups: [g('winder', 'winder', ['winderCells', 'winderArm', 'winderPocket', 'winderThick', 'winderLip', 'winderDepth', 'winderSlots', 'winderCable'])],
     stats: (q, d, r, f, t) => [sizeRow(r, f), ['stCapacity', `≈ ${f(d.capacity / 1000)} m (${d.turns} ${t('stTurns')})`],
       ['stPocket', `${f(d.pocket[0])} × ${f(d.pocket[1])} mm`], ['stSnaps', `${d.slots}`]],
   },

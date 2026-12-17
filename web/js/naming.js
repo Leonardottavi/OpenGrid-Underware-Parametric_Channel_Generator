@@ -9,6 +9,7 @@ export function fileName(params, ext) {
   if (q.shape === 'winder') {
     parts = ['underware', 'winder', `${q.winderCells}W`, `arm${+q.winderArm.toFixed(1)}`, `p${+q.winderPocket.toFixed(1)}`, `${q.winderDepth}d`];
     if (q.winderSlots.includes('0')) parts.push(`s${q.winderSlots}`);
+    if (q.snapMap) parts.push(`g${q.snapMap}`);
     if (q.winderThick !== DEFAULTS.winderThick) parts.push(`t${q.winderThick}`);
     if (q.winderLip !== DEFAULTS.winderLip) parts.push(`lip${q.winderLip}`);
     return parts.join('-') + '.' + ext;
@@ -19,6 +20,7 @@ export function fileName(params, ext) {
     if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
     if (!q.holderWindow) parts.push('solid');
     if (q.holderSlots.includes('0')) parts.push(`s${q.holderSlots}`);
+    if (q.snapMap) parts.push(`g${q.snapMap}`);
     if (q.holderClear !== DEFAULTS.holderClear) parts.push(`c${q.holderClear}`);
     if (q.holderWall !== DEFAULTS.holderWall) parts.push(`t${q.holderWall}`);
     return parts.join('-') + '.' + ext;

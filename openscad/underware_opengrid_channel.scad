@@ -171,11 +171,16 @@ winder_depth = 1; // [1:1:3]
 winder_slots = "";
 
 /* [Snap slots] */
-// Hook, holder and winder deeper than one cell: where the snap stops along the depth.
+// Hook deeper than one cell: where the snap stops along the depth.
 // Bottom and top: standard-length slot open at that end. Centre / mm: the slot opens towards the nearest end (longer).
 slot_position = "top"; // [bottom:Bottom, center:Centre, top:Top, mm:mm]
 // Snap centre from the bottom (mm), with slot_position = mm
 slot_position_mm = 14; // [0:0.5:112]
+// Holder and winder: snap seats on the openGrid grid. One row per cell from the open end (top as printed),
+// rows separated by "-", one 1/0 per column from left to right, e.g. "101-000-101" (corners of a 3-cell holder).
+// The row at the open end is the usual slot; the others get a wider entry pocket: put every snap in its pocket,
+// then slide the part 14 mm. Empty = only the row at the open end, with holder_slots / winder_slots.
+snap_map = "";
 
 /* [Hidden] */
 BASE_H = 18.6;     // wall height of the original channels
@@ -195,6 +200,18 @@ function clampi(v, lo, hi) = max(lo, min(hi, round(v)));
 function clampf(v, lo, hi) = max(lo, min(hi, v));
 // snap slots of hook, holder and winder: stop position along the depth (snap centre) and open end (1 = far end, -1 = z 0)
 SLOT_END_MIN = SLOT_WB + 2;
+SLOT_KEY_R = SLOT_WB + 0.25; SLOT_KEY_SLIDE = 14; // entry pocket of the seats away from the open end
+// snap grid of holders and winders: rows half a cell from the open end, then one per cell (stop keeps 2 mm)
+function grid_rows(Dz) = let(z0 = max(Dz - S / 2, Dz / 2), n = max(1, floor((z0 - SLOT_END_MIN) / S + 1e-9) + 1))
+  [for (j = [0 : n - 1]) z0 - j * S];
+// snap_map with m columns: well formed (rows of m 0/1 separated by "-")?
+function map_ok(m) = len(snap_map) >= m && (len(snap_map) + 1) % (m + 1) == 0
+  && len([for (k = [0 : len(snap_map) - 1]) if (k % (m + 1) == m ? snap_map[k] != "-" : snap_map[k] != "0" && snap_map[k] != "1") 1]) == 0;
+function map_seat(m, i, j) = j < (len(snap_map) + 1) / (m + 1) && snap_map[j * (m + 1) + i] == "1";
+// seats [x, z] in use: snap_map when valid and not empty within the rows that fit, otherwise row 0 from mask
+function grid_seats(m, n, mask, W, zs) =
+  let(own = map_ok(m) && len([for (j = [0 : n - 1], i = [0 : m - 1]) if (map_seat(m, i, j)) 1]) > 0)
+  [for (j = [0 : n - 1], i = [0 : m - 1]) if (own ? map_seat(m, i, j) : j == 0 && mask[i]) [W / 2 + (i - (m - 1) / 2) * S, zs[j]]];
 function slot_range(Dz) = Dz >= 2 * SLOT_END_MIN ? [SLOT_END_MIN, Dz - SLOT_END_MIN] : [Dz / 2, Dz / 2];
 function slot_zc(Dz) =
   slot_position == "bottom" ? min(S / 2, Dz / 2) :
@@ -761,6 +778,20 @@ ho_sh = clampf(holder_stop_height, 1, ho_Hi);
 ho_th = clampf(holder_stop_thick, 1, min(10, ho_Dz / 2 - 1));
 
 // open = 1: slot from the stop to the far end (z = Dz); -1: to z = 0
+// seats of holders and winders: dovetail with a round stop at z, towards the far end; half a cell from that end
+// it runs out of the part, further in it ends in an entry pocket SLOT_KEY_SLIDE towards it
+module snap_seats(seats, Yt, Dz) {
+  Ys = Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = Yt - SLOT_T;
+  for (s = seats) {
+    x = s[0]; z = s[1]; ze = z + SLOT_KEY_SLIDE; out = ze >= Dz - 1e-6;
+    translate([x, 0, z]) rotate([-90, 0, 0]) rotate_extrude($fn = 96)
+      polygon([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]);
+    prismZ([[x - SLOT_WB, Ys], [x + SLOT_WB, Ys], [x + SLOT_WB, y1], [x + SLOT_WT, y2], [x + SLOT_WT, Yt + 1],
+      [x - SLOT_WT, Yt + 1], [x - SLOT_WT, y2], [x - SLOT_WB, y1]], z, out ? Dz + 1 : ze);
+    if (!out) translate([x, 0, ze]) rotate([-90, 0, 0]) rotate_extrude($fn = 96)
+      polygon([[0, Ys], [SLOT_KEY_R, Ys], [SLOT_KEY_R, Yt + 1], [0, Yt + 1]]);
+  }
+}
 module snap_slots(xs, Yt, Dz, zc, open = 1) {
   Ys = Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = Yt - SLOT_T;
   for (xc = xs) {
@@ -812,7 +843,7 @@ module holder_part() {
     }
     // slots on the grid of the full set (never at half-pitch positions); standard length:
     // round stop half a cell from the open far end, whatever the depth
-    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, slot_zc(Dz), slot_open(Dz));
+    snap_seats(grid_seats(ho_max, len(grid_rows(Dz)), ho_mask, ho_W, grid_rows(Dz)), ho_Yt, Dz);
     if (holder_window && wx >= 10 - 1e-9 && wz > 6)
       translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
         translate([xw + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
@@ -852,7 +883,7 @@ module winder_part() {
       for (i = [0 : 2]) for (z = [i * 0.2, Dz - (i + 1) * 0.2])
         translate([0, 0, z]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) winder_profile();
     }
-    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, slot_zc(Dz), slot_open(Dz));
+    snap_seats(grid_seats(wi_max, len(grid_rows(Dz)), wi_mask, wi_W, grid_rows(Dz)), wi_Yt, Dz);
   }
 }
 

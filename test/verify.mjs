@@ -1,6 +1,6 @@
 // Compares generated parts with the original Underware models (volume + bounding box).
 import Module from '../web/vendor/manifold.js';
-import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams, partDz, slotZ, slotZRange } from '../web/geometry.js';
+import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams, partDz, slotZ, slotZRange, snapRowZs, snapPlan } from '../web/geometry.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -176,7 +176,7 @@ check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).
 {
   const slotVol = (p) => buildChannel(wasm, p).volume;
   const near = (a, b) => Math.abs(a - b) < 0.05;
-  for (const base of [{ shape: 'hook', hookDepth: 2 }, { shape: 'winder', winderDepth: 3 }, { shape: 'holder', holderDepth: 3 }]) {
+  for (const base of [{ shape: 'hook', hookDepth: 2 }]) {
     const top = slotVol(base), bottom = slotVol({ ...base, slotPos: 'bottom' }), center = slotVol({ ...base, slotPos: 'center' });
     check(`slots ${base.shape}: bottom = top, centre longer`, near(top, bottom) && center < top - 10,
       `top ${top.toFixed(1)} bottom ${bottom.toFixed(1)} centre ${center.toFixed(1)}`);
@@ -188,8 +188,38 @@ check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).
   }
   check('slots: one-cell parts ignore the position', near(slotVol({ shape: 'hook', slotPos: 'center' }), slotVol({ shape: 'hook' }))
     && near(slotVol({ shape: 'hook', slotPos: 'bottom' }), slotVol({ shape: 'hook' })));
-  const sz = slotZ(clampParams({ shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70, slotPos: 'mm', slotPosMm: 30 }));
+  const sz = slotZ(clampParams({ shape: 'hook', hookDepth: 3, slotPos: 'mm', slotPosMm: 30 }));
   check('slots: mm opens towards the nearest end', sz.zc === 30 && sz.open === -1);
+}
+// snap grid of holders and winders: rows one cell apart from the open end, every seat on the grid with its
+// own dovetail lips under the stop and (away from the open end) an entry pocket half a cell towards it
+{
+  const { Manifold, Mesh } = wasm;
+  const zsOf = (p) => snapRowZs(clampParams(p));
+  check('grid: rows from the open end, one per cell', JSON.stringify(zsOf({ shape: 'holder', holderDepth: 3 })) === '[70,42,14]'
+    && zsOf({ shape: 'holder' }).length === 1 && zsOf({ shape: 'holder', holderDepth: 9 }).length === 9
+    && JSON.stringify(zsOf({ shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70 })) === '[56,28]', JSON.stringify(zsOf({ shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70 })));
+  check('grid: default = one row at the open end (same part as before)',
+    clampParams({ shape: 'holder', holderDepth: 3 }).snapMap === '' && clampParams({ shape: 'holder', holderDepth: 3, snapMap: '111-000-000' }).snapMap === ''
+    && describe({ shape: 'holder', holderDepth: 3 }).slots === 3);
+  check('grid: snap count and fallbacks', describe({ shape: 'holder', holderDepth: 3, snapMap: '101-000-101' }).slots === 4
+    && clampParams({ shape: 'holder', holderDepth: 3, snapMap: '10-01' }).snapMap === ''          // wrong column count
+    && clampParams({ shape: 'holder', holderDepth: 3, snapMap: '000-000-000' }).snapMap === ''    // nothing chosen
+    && clampParams({ shape: 'holder', holderDepth: 3, snapMap: '101-010' }).snapMap === '101-010-000');
+  for (const p of [{ shape: 'holder', holderDepth: 3, snapMap: '101-000-101' }, { shape: 'winder', winderDepth: 3, snapMap: '010-111-010' }]) {
+    const q = clampParams(p), r = buildChannel(wasm, q), plan = snapPlan(q);
+    const part = new Manifold(new Mesh({ numProp: r.mesh.numProp, vertProperties: r.mesh.vertProperties, triVerts: r.mesh.triVerts }));
+    const solidAt = (x, y, z) => part.intersect(Manifold.cube([0.4, 0.2, 0.4], true).translate([x, y, z])).volume() > 1e-4;
+    const y = plan.Yt - 0.2, ok = [];
+    plan.rows.forEach((row, j) => [...row].forEach((b, i) => {
+      if (b !== '1') return;
+      const x = plan.xs[i], z = plan.zs[j], ze = z + plan.slide;
+      ok.push(solidAt(x - 8.9, y, z) && solidAt(x + 8.9, y, z) && !solidAt(x, plan.Yt - 4, z));   // lips at the stop, seat cut
+      if (ze < plan.Dz) ok.push(!solidAt(x + 8.9, y, ze) && !solidAt(x - 8.9, y, ze));             // entry pocket
+    }));
+    check(`grid ${p.shape}: every seat has its lips and entry`, ok.length > 0 && ok.every(Boolean) && r.status === 'NoError', `${ok.length} checks`);
+    part.delete();
+  }
 }
 // regression: every preset and OpenSCAD case still matches the recorded baseline
 {
