@@ -1,0 +1,227 @@
+// Underware Parametrico – application entry: wires state, panel, worker, 3D view, gallery and print list.
+import { DEFAULTS, transformMesh } from '../geometry.js';
+import * as state from './state.js';
+import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
+import { createPanel } from './controls.js';
+import { createViewer } from './viewer.js';
+import { exitGeom, toggleExit, toggleOpen } from './exits.js';
+import { build } from './builder.js';
+import { createGallery, clearPictures } from './gallery.js';
+import { createPrintList } from './printlist.js';
+import { fileName } from './naming.js';
+import { meshToSTL, meshTo3MF } from './export.js';
+import { t, setLang, getLang, detectLang } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const PLA_DENSITY = 1.24; // g/cm³
+let last = null;          // last build result
+const isLinear = (s) => s === 'straight' || s === 'ramp';
+const fmt = (x, d = 1) => (+(+x).toFixed(d)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
+
+// ---------------- language and theme ----------------
+const urlLang = new URLSearchParams(location.search).get('lang');
+setLang(urlLang || detectLang(), !!urlLang);
+try { const th = localStorage.getItem('uw-theme'); if (th) document.documentElement.dataset.theme = th; } catch { /* storage unavailable */ }
+const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes('dark');
+function themeIcon() { $('themeBtn').querySelector('use').setAttribute('href', isDark() ? '#i-sun' : '#i-moon'); }
+$('themeBtn').addEventListener('click', () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('uw-theme', next); } catch { /* ignore */ }
+  onTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme);
+function onTheme() { themeIcon(); viewer.applyTheme(); clearPictures(); }
+
+// ---------------- toast ----------------
+let toastTimer = 0;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+}
+
+// ---------------- 3D view ----------------
+function jointAt(p) {
+  const q = last?.params;
+  if (!p || !q || !isLinear(q.shape)) return null;
+  const { Xi, joints, cells } = exitGeom(q);
+  if (Math.abs(p.x) < Xi - 1.5) return null; // must be on (or near) a wall
+  const side = p.x < 0 ? 'L' : 'R';
+  const i = joints.findIndex((yc) => Math.abs(p.y - yc) <= 8);
+  if (i >= 0) return { i, side };
+  const j = Math.floor(p.y / q.pitch);
+  return j >= 0 && j < cells ? { i: j, side, cell: true } : null;
+}
+function marker(i, side, cell = false) {
+  const q = last?.params;
+  if (i == null || !q || !isLinear(q.shape)) { viewer.marker(null); return; }
+  const { Xo, Xi, y0, y1, joints } = exitGeom(q);
+  const yc = cell ? (i + 0.5) * q.pitch : joints[i];
+  const Hmax = Math.max(q.H0, q.H1);
+  const H = q.H0 + (q.H1 - q.H0) * (yc - y0) / (y1 - y0);
+  const zBot = (Hmax - H) + q.floorThickness + q.openHeight, zTop = Hmax + 3.6;
+  viewer.marker({
+    scale: [Xo - Xi + 1.2, cell ? q.pitch - 16 : 13, zTop - zBot],
+    pos: [(side === 'L' ? -1 : 1) * (Xo - (Xo - Xi) / 2), yc, (zBot + zTop) / 2],
+  });
+}
+const viewer = createViewer($('canvasWrap'), {
+  onHover(p) { const j = jointAt(p); marker(j?.i, j?.side, j?.cell); return !!j; },
+  onPick(p) {
+    const j = jointAt(p);
+    if (j) state.set((j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
+  },
+});
+themeIcon();
+
+// x of an openGrid cell line, so the drawn grid matches where the part sits on the board
+function gridOx(r) {
+  const q = r.params, P = q.pitch;
+  if (q.shape === 'holder') return ((r.size[0] - q.holderSlots.length * P) / 2 % P + P) % P;
+  if (q.shape === 'hook' || q.shape === 'winder') return 0;
+  return (q.widthUnits * P / 2) % P;
+}
+
+// ---------------- panel ----------------
+const panel = createPanel($('controls'), { set: (patch) => state.set(patch), hover: marker });
+
+// id of the preset the current settings match exactly, if any
+function currentPreset() {
+  const hsh = state.toHash();
+  return PRESETS.find((p) => state.toHash({ ...DEFAULTS, ...p.params }) === hsh)?.id ?? null;
+}
+
+function partHeader(q) {
+  const s = SHAPES[q.shape];
+  const pid = currentPreset();
+  const preset = PRESETS.find((p) => p.id === pid);
+  $('partIcon').setAttribute('d', s.icon);
+  $('partCat').textContent = t(CATEGORIES.find((c) => c.id === (preset?.cat ?? s.cat)).label);
+  $('partName').textContent = preset ? t(preset.label) : `${t(s.label)} · ${t('customPart').toLowerCase()}`;
+}
+
+function renderStats() {
+  if (!last) return;
+  const q = last.params, d = last.info, s = SHAPES[q.shape];
+  const rows = s.stats(q, d, last, fmt, t);
+  rows.push(['stVolume', `${fmt(last.volume / 1000)} cm³`], ['stWeight', `≈ ${fmt((last.volume / 1000) * PLA_DENSITY)} g`]);
+  const wide = rows.filter((r) => r[2]);
+  const main = rows.filter((r) => !r[2]);
+  $('stats').innerHTML = [...main, ...wide].map(([k, v, w]) => `<div class="stat${w ? ' wide' : ''}"><span>${t(k)}</span><b title="${v}">${v}</b></div>`).join('')
+    + `<small>${last.numTri.toLocaleString()} ${t('triangles')} · ${Math.round(last.ms)} ms</small>`;
+}
+
+function syncUI() {
+  const q = state.getClamped();
+  panel.update(q);
+  partHeader(q);
+  $('undo').disabled = !state.canUndo();
+  $('redo').disabled = !state.canRedo();
+  for (const b of $('lang').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === getLang()));
+  for (const b of $('viewMode').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === viewer.getMode()));
+}
+
+// ---------------- build ----------------
+let busyTimer = 0;
+async function rebuild() {
+  clearTimeout(busyTimer);
+  busyTimer = setTimeout(() => { $('busy').hidden = false; }, 150);
+  try {
+    const r = await build(state.getParams());
+    if (!r) return; // replaced by a newer request
+    last = r;
+    $('err').hidden = true;
+    viewer.show(r, gridOx(r));
+    renderStats();
+    state.writeHash();
+  } catch (e) {
+    console.error(e);
+    $('err').textContent = (e.fatal ? t('errWasm') : t('errBuild')) + (e.message || e);
+    $('err').hidden = false;
+  } finally {
+    clearTimeout(busyTimer);
+    $('busy').hidden = true;
+  }
+}
+state.onChange(() => { syncUI(); rebuild(); });
+
+// ---------------- export ----------------
+function download(bytes, name, mime) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const printMesh = () => transformMesh(last.mesh, last.printTransform);
+$('dlstl').addEventListener('click', () => last && download(meshToSTL(printMesh()), fileName(last.params, 'stl'), 'model/stl'));
+$('dl3mf').addEventListener('click', () => last && download(meshTo3MF(printMesh(), fileName(last.params, '').slice(0, -1)), fileName(last.params, '3mf'), 'model/3mf'));
+$('share').addEventListener('click', async () => {
+  state.writeHash();
+  try { await navigator.clipboard.writeText(location.href); toast(t('copied')); } catch { toast(t('copyFail')); }
+});
+const partLabel = () => $('partName').textContent;
+
+// ---------------- favourites, print list, gallery ----------------
+const gallery = createGallery($('gallery'), { onPick: (p) => state.load(p), currentPreset });
+const list = createPrintList($('listDlg'), { onEdit: (hash) => state.load(state.fromHash(hash)), download, toast });
+$('partBtn').addEventListener('click', () => gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat));
+$('listBtn').addEventListener('click', () => list.open());
+$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel()), qty: 1 }); list.render(); toast(t('listAdded')); });
+$('favBtn').addEventListener('click', () => {
+  const name = prompt(t('favName'), partLabel());
+  if (!name) return;
+  state.favourites.add(state.snapshot(name.trim()));
+  toast(t('favSaved'));
+});
+
+// ---------------- view toolbar ----------------
+for (const b of $('viewMode').querySelectorAll('button')) b.addEventListener('click', () => { viewer.setMode(b.dataset.v); syncUI(); });
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => viewer.frame(b.dataset.view, true));
+function toggleBtn(id, fn) {
+  $(id).addEventListener('click', () => {
+    const on = $(id).getAttribute('aria-pressed') !== 'true';
+    $(id).setAttribute('aria-pressed', String(on));
+    fn(on);
+  });
+}
+toggleBtn('gridBtn', (on) => viewer.setGrid(on));
+toggleBtn('dimsBtn', (on) => viewer.setDims(on));
+$('shotBtn').addEventListener('click', () => {
+  const a = Object.assign(document.createElement('a'), { href: viewer.screenshot(), download: fileName(state.getParams(), 'png') });
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+// ---------------- history and keyboard ----------------
+$('undo').addEventListener('click', state.undo);
+$('redo').addEventListener('click', state.redo);
+document.addEventListener('keydown', (e) => {
+  const typing = e.target.closest?.('input[type=number], input[type=text], textarea');
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey && !typing) { e.preventDefault(); state.undo(); }
+    else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !typing) { e.preventDefault(); state.redo(); }
+    return;
+  }
+  if (typing || e.altKey || document.querySelector('dialog[open]')) return;
+  if (e.key === 'g' || e.key === 'G') $('partBtn').click();
+  else if (e.key === '1') viewer.frame('iso', true);
+  else if (e.key === '2') viewer.frame('front', true);
+  else if (e.key === '3') viewer.frame('top', true);
+});
+
+// ---------------- language ----------------
+for (const b of $('lang').querySelectorAll('button')) {
+  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); });
+}
+
+// ---------------- start ----------------
+// pasted/edited links: apply the settings in the new hash
+window.addEventListener('hashchange', () => {
+  if (location.hash.slice(1) !== state.toHash()) state.load(state.fromHash(location.hash), 'link');
+});
+state.load(state.fromHash(location.hash), 'start');
+// pictures of the gallery, built after the first part
+setTimeout(() => gallery.warm(), 1500);

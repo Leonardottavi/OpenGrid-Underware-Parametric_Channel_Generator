@@ -2,452 +2,117 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Underware Parametrico</title>
-  <meta name="description" content="Generatore parametrico di canali Underware compatibili con openGrid / Parametric generator for openGrid-compatible Underware channels: STL and 3MF export.">
-  <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "./vendor/three.module.min.js" } }
-  </script>
+  <meta name="description" content="Parametric generator for Underware for openGrid: channels, junctions, bridges, hooks, holders and cable winders. Export 3MF/STL.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f8a5f'/%3E%3Cpath d='M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></symbol>
+    <symbol id="i-front" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+    <symbol id="i-top" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M5 12h14M12 5v14"/></symbol>
+  </svg>
+
   <header class="top">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10 L4 24 Q4 26 6 26 L26 26 Q28 26 28 24 L28 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M2 9h5M25 9h5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-      <div>
-        <h1 data-i18n="appTitle">Underware Parametrico</h1>
-        <p data-i18n="appSub">Canali per openGrid · passo 28 mm</p>
+    <a class="brand" href="./" aria-label="Underware" data-i18n-title="shortcuts">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9"/></svg>
+      <span><b data-i18n="appTitle">Underware Parametrico</b><small data-i18n="appSub"></small></span>
+    </a>
+    <button id="partBtn" class="partbtn" type="button" data-i18n-title="changePart">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path id="partIcon"/></svg>
+      <span><small id="partCat"></small><b id="partName"></b></span>
+      <span class="swap"><svg class="ico"><use href="#i-swap"/></svg><span data-i18n="changePart">Cambia pezzo</span></span>
+    </button>
+    <div class="tools">
+      <button id="undo" class="icon" type="button" data-i18n-title="undo"><svg class="ico"><use href="#i-undo"/></svg></button>
+      <button id="redo" class="icon" type="button" data-i18n-title="redo"><svg class="ico"><use href="#i-redo"/></svg></button>
+      <span class="sep"></span>
+      <button id="favBtn" class="icon" type="button" data-i18n-title="favSave"><svg class="ico"><use href="#i-star"/></svg></button>
+      <button id="listBtn" class="icon" type="button" data-i18n-title="list"><svg class="ico"><use href="#i-list"/></svg><span id="listCount" class="badge" hidden></span></button>
+      <span class="sep"></span>
+      <div class="seg lang" id="lang" role="radiogroup" aria-label="Lingua / Language">
+        <button type="button" data-v="it" role="radio">IT</button><button type="button" data-v="en" role="radio">EN</button>
       </div>
-    </div>
-    <div class="topbtns">
-      <div class="seg small lang" id="lang" role="radiogroup" aria-label="Lingua / Language">
-        <button data-v="it" role="radio" title="Italiano">IT</button>
-        <button data-v="en" role="radio" title="English">EN</button>
-      </div>
-      <button id="themeBtn" class="ghost" data-i18n-title="theme" data-i18n-aria="theme" title="Cambia tema" aria-label="Cambia tema">◐</button>
+      <button id="themeBtn" class="icon" type="button" data-i18n-title="theme"><svg class="ico"><use href="#i-moon"/></svg></button>
     </div>
   </header>
 
   <main>
     <aside class="panel">
-      <section>
-        <label class="field">
-          <span data-i18n="preset">Preset</span>
-          <select id="preset">
-            <option value="" data-i18n="pCustom">— personalizzato —</option>
-            <optgroup data-i18n-label="gChannels" label="Canali">
-              <option value="ch1" data-i18n="pCh1">Canale 1x</option>
-              <option value="ch2" data-i18n="pCh2" selected>Canale 2x</option>
-              <option value="ch4" data-i18n="pCh4">Canale 4x</option>
-              <option value="ch8" data-i18n="pCh8">Canale 8x</option>
-              <option value="open4" data-i18n="pOpen4">Canale aperto 4x</option>
-              <option value="end1" data-i18n="pEnd1">Terminale 1x</option>
-              <option value="end2" data-i18n="pEnd2">Terminale 2x</option>
-              <option value="deep" data-i18n="pDeep">Canale profondo 2x (30 mm)</option>
-              <option value="wide" data-i18n="pWide">Canale largo 2 celle, 4x</option>
-              <option value="ramp12" data-i18n="pRamp12">Rampa 1× → 2× altezza</option>
-            </optgroup>
-            <optgroup data-i18n-label="gJunctions" label="Curve e raccordi">
-              <option value="l1" data-i18n="pL1">Curva 1L</option>
-              <option value="l2" data-i18n="pL2">Curva 2L</option>
-              <option value="lsharp" data-i18n="pSharp">Angolo vivo</option>
-              <option value="t" data-i18n="pT">Raccordo a T</option>
-              <option value="x" data-i18n="pX">Incrocio a X</option>
-              <option value="s" data-i18n="pS">S sinistra (curva)</option>
-              <option value="z" data-i18n="pZ">Z sinistra (diagonale)</option>
-              <option value="y1" data-i18n="pY1">Y curva, 1 ramo</option>
-              <option value="y1s" data-i18n="pY1s">Y dritta, 1 ramo</option>
-              <option value="y2" data-i18n="pY2">Y curva, 2 rami</option>
-              <option value="y2s" data-i18n="pY2s">Y dritta, 2 rami</option>
-              <option value="hub" data-i18n="pHub">Incrocio X estremo (hub)</option>
-            </optgroup>
-            <optgroup data-i18n-label="gOpen" label="Pezzi aperti">
-              <option value="oT" data-i18n="pOT">T aperta</option>
-              <option value="oX" data-i18n="pOX">X aperta</option>
-              <option value="oY" data-i18n="pOY">Y aperta</option>
-              <option value="oL" data-i18n="pOL">L aperta</option>
-            </optgroup>
-            <optgroup data-i18n-label="gBridges" label="Ponti">
-              <option value="br1" data-i18n="pBr1">Ponte 1x</option>
-              <option value="br2" data-i18n="pBr2">Ponte 2x</option>
-              <option value="brHalf" data-i18n="pBrHalf">Mezzo ponte (aperto)</option>
-            </optgroup>
-            <optgroup data-i18n-label="gHooks" label="Ganci">
-              <option value="hk1" data-i18n="pHk1">Gancio singolo 1W</option>
-              <option value="hk2" data-i18n="pHk2">Gancio singolo 2W</option>
-              <option value="hkd2" data-i18n="pHkd2">Gancio doppio 2W</option>
-              <option value="hkd2g" data-i18n="pHkd2g">Gancio doppio 2W, 4 scanalature</option>
-              <option value="hkd4g" data-i18n="pHkd4g">Gancio doppio 4W, 4 scanalature</option>
-            </optgroup>
-            <optgroup data-i18n-label="gHolders" label="Supporti">
-              <option value="psuFlexi" data-i18n="pPsuFlexi">Alimentatore Flexispot (90 × 40 mm)</option>
-              <option value="wind3" data-i18n="pWind3">Avvolgicavo 3 celle</option>
-              <option value="wind5" data-i18n="pWind5">Avvolgicavo 5 celle, grande</option>
-            </optgroup>
-          </select>
-        </label>
-      </section>
-
-      <section>
-        <h2 data-i18n="shape">Forma</h2>
-        <div class="seg shapes" role="radiogroup" id="shape">
-          <button data-v="straight" role="radio" data-i18n-title="shStraightT" title="Canale dritto">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/></svg><span data-i18n="shStraight">Dritto</span></button>
-          <button data-v="ramp" role="radio" data-i18n-title="shRampT" title="Rampa: da un'altezza all'altra">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18V7z"/></svg><span data-i18n="shRamp">Rampa</span></button>
-          <button data-v="L" role="radio" data-i18n-title="shLT" title="Curva o angolo">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21v-7a6 6 0 0 1 6-6h9"/></svg><span data-i18n="shL">Curva</span></button>
-          <button data-v="T" role="radio" data-i18n-title="shTT" title="Raccordo a T">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18M8 12h13"/></svg>T</button>
-          <button data-v="X" role="radio" data-i18n-title="shXT" title="Incrocio a X">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>X</button>
-          <button data-v="S" role="radio" data-i18n-title="shST" title="Spostamento laterale (S / Z)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21v-4c0-4 8-6 8-10V3"/></svg>S/Z</button>
-          <button data-v="Y" role="radio" data-i18n-title="shYT" title="Raccordo a Y">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 13c0-4-6-5-6-10M12 13c0-4 6-5 6-10"/></svg>Y</button>
-          <button data-v="hub" role="radio" data-i18n-title="shHubT" title="Incrocio X estremo: 4 canali nella stessa cella">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM12 3v4M12 17v4M3 12h4M17 12h4"/></svg>Hub</button>
-          <button data-v="bridge" role="radio" data-i18n-title="shBridgeT" title="Ponte: passa sotto altri canali">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h5l4 8h2l4-8h5"/></svg><span data-i18n="shBridge">Ponte</span></button>
-          <button data-v="hook" role="radio" data-i18n-title="shHookT" title="Gancio per cavi">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-4"/><path d="M14 4h6"/></svg><span data-i18n="shHook">Gancio</span></button>
-          <button data-v="holder" role="radio" data-i18n-title="shHolderT" title="Supporto: manicotto per alimentatori e scatole">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5"/><path d="M8 10h8v5H8z"/></svg><span data-i18n="shHolder">Supporto</span></button>
-          <button data-v="winder" role="radio" data-i18n-title="shWinderT" title="Avvolgicavo: raccoglie i cavi troppo lunghi">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M7 4v14H4M17 4v14h3"/><path d="M5 9c3 2 11 2 14 0M5 13c3 2 11 2 14 0"/></svg><span data-i18n="shWinder">Avvolgi</span></button>
+      <div class="panel-scroll" id="controls"></div>
+      <footer class="dock">
+        <div class="stats" id="stats"></div>
+        <div class="dock-actions">
+          <button id="dl3mf" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="dl3mf">Scarica 3MF</span></button>
+          <button id="dlstl" type="button" data-i18n="dlstl">Scarica STL</button>
+          <button id="addList" type="button" data-i18n-title="listAdd"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="listAdd">Aggiungi alla lista</span></button>
+          <button id="share" class="icon" type="button" data-i18n-title="share"><svg class="ico"><use href="#i-link"/></svg></button>
         </div>
-      </section>
-
-      <section id="secSize">
-        <h2 data-i18n="size">Dimensioni</h2>
-        <div class="field" id="rowWidth">
-          <span><span data-i18n="width">Larghezza</span> <em data-i18n="cellsOG">celle openGrid</em></span>
-          <div class="num"><input type="range" id="widthUnits" min="1" max="6" step="1"><output id="widthUnitsOut"></output></div>
-        </div>
-        <div class="field" id="rowRadius">
-          <span><span data-i18n="radius">Raggio curva</span> <em data-i18n="radiusHint">celle · 0 = angolo vivo</em></span>
-          <div class="num"><input type="range" id="radius" min="0" max="4" step="1"><output id="radiusOut"></output></div>
-        </div>
-        <div class="field" id="rowArmA">
-          <span><span id="lblArmA">Braccio iniziale</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="armA" min="0" max="8" step="1"><output id="armAOut"></output></div>
-        </div>
-        <div class="field" id="rowArmB">
-          <span><span id="lblArmB">Braccio destro</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="armB" min="0" max="8" step="1"><output id="armBOut"></output></div>
-        </div>
-        <div class="field" id="rowArmC">
-          <span><span data-i18n="armEnd">Braccio finale</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="armC" min="0" max="8" step="1"><output id="armCOut"></output></div>
-        </div>
-        <div class="field" id="rowArmD">
-          <span><span data-i18n="armLeft">Braccio sinistro</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="armD" min="1" max="8" step="1"><output id="armDOut"></output></div>
-        </div>
-        <div class="field" id="rowOffset">
-          <span><span data-i18n="offset">Spostamento laterale</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="offsetUnits" min="1" max="6" step="1"><output id="offsetUnitsOut"></output></div>
-        </div>
-        <div class="field" id="rowTrans">
-          <span><span data-i18n="trans">Lunghezza del tratto obliquo</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="transUnits" min="1" max="12" step="1"><output id="transUnitsOut"></output></div>
-        </div>
-        <div class="field" id="rowPathStyle">
-          <span data-i18n="pathStyle">Tracciato</span>
-          <div class="seg small" id="pathStyle">
-            <button data-v="round" data-i18n="styleRound">curvo (S)</button>
-            <button data-v="straight" data-i18n="styleStraight">diagonale (Z)</button>
-          </div>
-        </div>
-        <div class="field" id="rowOffsetDir">
-          <span data-i18n="offsetDir">Direzione</span>
-          <div class="seg small" id="offsetDir">
-            <button data-v="left" data-i18n="dirLeft">verso sinistra</button>
-            <button data-v="right" data-i18n="dirRight">verso destra</button>
-          </div>
-        </div>
-        <div class="field" id="rowYBranches">
-          <span data-i18n="yBranches">Rami</span>
-          <div class="seg small" id="yBranches">
-            <button data-v="left" data-i18n="sideLeft">Sinistra</button>
-            <button data-v="right" data-i18n="sideRight">Destra</button>
-            <button data-v="both" data-i18n="yBoth">Entrambi</button>
-          </div>
-        </div>
-        <label class="check" id="rowYMain"><input type="checkbox" id="yMain"> <span data-i18n="yMain">Il canale principale prosegue dritto</span></label>
-        <div class="field" id="rowBridgeCross">
-          <span><span data-i18n="bridgeCross">Canali scavalcati</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="bridgeCross" min="1" max="4" step="1"><output id="bridgeCrossOut"></output></div>
-        </div>
-        <div class="field" id="rowCrossHeight">
-          <span><span data-i18n="crossHeight">Altezza del canale scavalcato</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="crossHeight" min="8" max="60" step="0.1"><input type="number" id="crossHeightNum" min="8" max="60" step="0.1"></div>
-        </div>
-        <label class="check" id="rowBridgeHalf"><input type="checkbox" id="bridgeHalf"> <span data-i18n="bridgeHalf">Solo metà (lato aperto, da affiancare a un canale)</span></label>
-        <div class="field" id="rowLength">
-          <span data-i18n="length">Lunghezza</span>
-          <div class="seg small" id="lengthMode">
-            <button data-v="units" data-i18n="cells">celle</button>
-            <button data-v="mm" data-i18n="freeMm">mm liberi</button>
-          </div>
-        </div>
-        <div class="field" id="rowUnits">
-          <div class="num"><input type="range" id="lengthUnits" min="1" max="12" step="1"><output id="lengthUnitsOut"></output></div>
-        </div>
-        <div class="field" id="rowMm">
-          <div class="num"><input type="range" id="lengthMm" min="10" max="336" step="1"><input type="number" id="lengthMmNum" min="10" max="560" step="0.1"></div>
-          <small data-i18n="mmHint">I ganci vengono messi solo nelle celle complete.</small>
-        </div>
-        <div class="field" id="rowHeightMode">
-          <span data-i18n="wallHeight">Altezza pareti</span>
-          <div class="seg small" id="heightMode">
-            <button data-v="mm">mm</button>
-            <button data-v="mult" data-i18n="heightMult">× altezza base</button>
-          </div>
-        </div>
-        <div class="field" id="rowH0">
-          <span><span id="lblH0">Altezza</span> <em id="unitH0">mm</em></span>
-          <div class="num" id="rowHmm"><input type="range" id="wallHeight" min="10" max="60" step="0.1"><input type="number" id="wallHeightNum" min="8" max="80" step="0.1"></div>
-          <div class="num" id="rowHmult"><input type="range" id="heightMult" min="0.5" max="4" step="0.25"><output id="heightMultOut" class="wide"></output></div>
-        </div>
-        <div class="field" id="rowHEnd">
-          <span><span data-i18n="heightEnd">Altezza finale</span> <em id="unitH1">mm</em></span>
-          <div class="num" id="rowHEndMm"><input type="range" id="wallHeightEnd" min="10" max="60" step="0.1"><input type="number" id="wallHeightEndNum" min="8" max="80" step="0.1"></div>
-          <div class="num" id="rowHEndMult"><input type="range" id="heightMultEnd" min="0.5" max="4" step="0.25"><output id="heightMultEndOut" class="wide"></output></div>
-        </div>
-        <small id="rampNote" data-i18n="rampNote">La parte con i ganci resta piana sulla griglia: è il fondo a inclinarsi. Si esporta con il fondo sul piatto.</small>
-      </section>
-
-      <section id="secHook">
-        <h2 data-i18n="hook">Gancio</h2>
-        <div class="field">
-          <span data-i18n="hookSides">Lati</span>
-          <div class="seg small" id="hookSides">
-            <button data-v="single" data-i18n="hookSingle">singolo</button>
-            <button data-v="double" data-i18n="hookDouble">doppio</button>
-          </div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookCells">Larghezza</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="hookCells" min="1" max="6" step="1"><output id="hookCellsOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookMount">Celle agganciate allo snap</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="hookMount" min="1" max="6" step="1"><output id="hookMountOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookGrooves">Scanalature per lato</span></span>
-          <div class="num"><input type="range" id="hookGrooves" min="1" max="4" step="1"><output id="hookGroovesOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookDepth">Profondità</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="hookDepth" min="1" max="3" step="1"><output id="hookDepthOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookInner">Altezza interna</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="hookInner" min="6" max="60" step="0.1"><input type="number" id="hookInnerNum" min="6" max="60" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookGap">Apertura per i cavi</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="hookGap" min="3" max="58" step="0.1"><input type="number" id="hookGapNum" min="3" max="58" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="hookWall">Spessore</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="hookWall" min="2" max="8" step="0.1"><input type="number" id="hookWallNum" min="2" max="8" step="0.1"></div>
-        </div>
-        <small data-i18n="hookHint">La piastra in alto ha le scanalature a coda di rondine che scorrono sullo snap Underware.</small>
-      </section>
-
-      <section id="secWinder">
-        <h2 data-i18n="winder">Avvolgicavo</h2>
-        <div class="field">
-          <span><span data-i18n="winderCells">Larghezza</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="winderCells" min="2" max="8" step="1"><output id="winderCellsOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="winderArm">Lunghezza bracci</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="winderArm" min="15" max="80" step="0.5"><input type="number" id="winderArmNum" min="15" max="80" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="winderPocket">Spazio per il cavo (per lato)</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="winderPocket" min="8" max="100" step="0.5"><input type="number" id="winderPocketNum" min="8" max="100" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="winderThick">Spessore bracci</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="winderThick" min="4" max="12" step="0.1"><input type="number" id="winderThickNum" min="4" max="12" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="winderLip">Dentino di ritenuta</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="winderLip" min="0" max="10" step="0.5"><input type="number" id="winderLipNum" min="0" max="10" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="holderDepth">Profondità</span> <em data-i18n="cells">celle</em></span>
-          <div class="num"><input type="range" id="winderDepth" min="1" max="3" step="1"><output id="winderDepthOut"></output></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="winderCable">Diametro del cavo (per la capacità)</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="winderCable" min="2" max="15" step="0.5"><input type="number" id="winderCableNum" min="2" max="15" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span data-i18n="holderMount">Agganci allo snap</span>
-          <div class="seg small slotpick" id="winderSlots" role="group"></div>
-        </div>
-        <small data-i18n="winderHint">Avvolgi il cavo in eccesso attorno ai due bracci: resta nello spazio ai lati, trattenuto dal dentino. L'ingombro è un numero intero di celle, così puoi montare altro subito accanto.</small>
-      </section>
-
-      <section id="secHolder">
-        <h2 data-i18n="holder">Supporto</h2>
-        <div class="field">
-          <span><span data-i18n="holderWidth">Larghezza dell'oggetto</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderWidth" min="20" max="250" step="0.5"><input type="number" id="holderWidthNum" min="20" max="250" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="holderHeight">Spessore dell'oggetto</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderHeight" min="5" max="120" step="0.5"><input type="number" id="holderHeightNum" min="5" max="120" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="holderClear">Gioco</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderClear" min="0" max="3" step="0.1"><input type="number" id="holderClearNum" min="0" max="3" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="holderWall">Spessore pareti</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderWall" min="2" max="6" step="0.1"><input type="number" id="holderWallNum" min="2" max="6" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span data-i18n="holderDepth">Profondità</span>
-          <div class="seg small" id="holderDepthMode">
-            <button data-v="cells" data-i18n="cells">celle</button>
-            <button data-v="mm" data-i18n="freeMm">mm liberi</button>
-          </div>
-        </div>
-        <div class="field" id="rowHolderCells">
-          <div class="num"><input type="range" id="holderDepth" min="1" max="4" step="1"><output id="holderDepthOut"></output></div>
-        </div>
-        <div class="field" id="rowHolderMm">
-          <div class="num"><input type="range" id="holderDepthMm" min="28" max="112" step="0.5"><input type="number" id="holderDepthMmNum" min="28" max="112" step="0.1"></div>
-          <small data-i18n="holderDepthHint">Gli slot degli snap restano di lunghezza standard, aperti sul lato finale.</small>
-        </div>
-        <div class="field">
-          <span data-i18n="holderMount">Agganci allo snap</span>
-          <div class="seg small slotpick" id="holderSlots" role="group"></div>
-          <small data-i18n="holderSlotsHint">Clicca le posizioni per attivarle o disattivarle (passo 28 mm, viste dall'alto).</small>
-        </div>
-        <label class="check"><input type="checkbox" id="holderWindow"> <span data-i18n="holderWindow">Finestra nel fondo (più leggero, ventilato)</span></label>
-        <div class="field">
-          <span data-i18n="holderStop">Battuta di fine corsa</span>
-          <div class="seg small" id="holderStop">
-            <button data-v="none" data-i18n="stopNone">nessuna</button>
-            <button data-v="start" data-i18n="stopStart">inizio</button>
-            <button data-v="end" data-i18n="stopEnd">fine</button>
-            <button data-v="both" data-i18n="stopBoth">entrambe</button>
-          </div>
-        </div>
-        <div class="field" id="rowStopFrom">
-          <span data-i18n="holderStopFrom">Battuta attaccata a</span>
-          <div class="seg small" id="holderStopFrom">
-            <button data-v="floor" data-i18n="stopFloor">fondo</button>
-            <button data-v="top" data-i18n="stopTop">piastra (lato board)</button>
-          </div>
-        </div>
-        <div class="field" id="rowStopHeight">
-          <span><span data-i18n="holderStopHeight">Altezza battuta</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderStopHeight" min="1" max="40" step="0.5"><input type="number" id="holderStopHeightNum" min="1" max="40" step="0.1"></div>
-        </div>
-        <div class="field" id="rowStopThick">
-          <span><span data-i18n="holderStopThick">Spessore battuta</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="holderStopThick" min="1" max="10" step="0.1"><input type="number" id="holderStopThickNum" min="1" max="10" step="0.1"></div>
-        </div>
-        <small data-i18n="holderHint">L'oggetto entra scorrendo nel manicotto. Per oggetti lunghi stampa più supporti e montali in fila. "Inizio" è il lato appoggiato sul piatto di stampa.</small>
-      </section>
-
-      <section id="secExits">
-        <h2 data-i18n="exits">Uscite laterali</h2>
-        <div class="seg small" id="exitQuick">
-          <button data-q="none" data-i18n="exitsNone">Nessuna</button>
-          <button data-q="all" data-i18n="exitsAll">Tutte</button>
-          <button data-q="left" data-i18n="exitsLeft">Solo sx</button>
-          <button data-q="right" data-i18n="exitsRight">Solo dx</button>
-        </div>
-        <div class="exitEditor">
-          <span class="side" data-i18n="sideLeft">Sinistra</span>
-          <svg id="exitSvg" role="group" aria-label="Uscite"></svg>
-          <span class="side" data-i18n="sideRight">Destra</span>
-        </div>
-        <small data-i18n="exitsHint">Clicca una giunzione qui sopra, oppure direttamente su una parete nell'anteprima 3D.</small>
-        <div id="rowOpens">
-          <h3 data-i18n="opens">Aperture a cella intera</h3>
-          <div class="seg small" id="opensQuick">
-            <button data-q="none" data-i18n="exitsNone">Nessuna</button>
-            <button data-q="mid" data-i18n="opensMid">Centrali</button>
-            <button data-q="all" data-i18n="exitsAll">Tutte</button>
-          </div>
-          <small data-i18n="opensHint">Clicca la parete al centro di una cella per aprirla del tutto (pezzi T, X, Y aperti).</small>
-          <div class="field">
-            <span data-i18n="cornerEnd">Ultima cella ad angolo aperto (L)</span>
-            <div class="seg small" id="cornerEnd">
-              <button data-v="none" data-i18n="exitsNone">Nessuna</button>
-              <button data-v="left" data-i18n="sideLeft">Sinistra</button>
-              <button data-v="right" data-i18n="sideRight">Destra</button>
-            </div>
-          </div>
-        </div>
-        <small id="noJoints" data-i18n="noJoints" hidden>Servono almeno 2 celle per avere giunzioni.</small>
-      </section>
-
-      <section id="secThick">
-        <h2 data-i18n="thickness">Spessori</h2>
-        <div class="field">
-          <span><span data-i18n="walls">Pareti</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="wallThickness" min="1.2" max="5" step="0.1"><input type="number" id="wallThicknessNum" min="1.2" max="5" step="0.1"></div>
-        </div>
-        <div class="field">
-          <span><span data-i18n="floor">Fondo</span> <em>mm</em></span>
-          <div class="num"><input type="range" id="floorThickness" min="1.2" max="5" step="0.1"><input type="number" id="floorThicknessNum" min="1.2" max="5" step="0.1"></div>
-        </div>
-        <small data-i18n="thickHint">La larghezza esterna resta fissa (aggancio allo snap): pareti più spesse riducono lo spazio interno.</small>
-      </section>
-
-      <section id="secEnds">
-        <h2 data-i18n="ends">Estremità e aperture</h2>
-        <div id="capOpts">
-          <label class="check"><input type="checkbox" id="capStart"> <span data-i18n="capStart">Chiuso all'inizio</span></label>
-          <label class="check"><input type="checkbox" id="capEnd"> <span data-i18n="capEnd">Chiuso alla fine</span></label>
-        </div>
-        <label class="check" id="rowLatches"><input type="checkbox" id="latches"> <span data-i18n="latches">Ganci di aggancio</span></label>
-      </section>
-
-      <section class="stats" id="stats"></section>
-
-      <section class="actions">
-        <button id="dl3mf" class="primary" data-i18n="dl3mf">Scarica 3MF</button>
-        <button id="dlstl" data-i18n="dlstl">Scarica STL</button>
-        <button id="share" class="ghost" data-i18n="share">Copia link</button>
-      </section>
-
-      <section>
-        <h2 data-i18n="snaps">Snap per openGrid</h2>
-        <p class="note" data-i18n="snapsNote">I canali e i ganci si agganciano agli snap inseriti nella griglia. Gli snap sono l'interfaccia fissa con openGrid: non cambiano con i parametri, per questo restano file da scaricare.</p>
-        <ul class="files">
-          <li><a href="assets/opengrid-underware-channel-base-snap.3mf" download>Base snap</a></li>
-          <li><a href="assets/opengrid-underware-channel-grip-snap.3mf" download>Grip snap</a></li>
-          <li><a href="assets/openGrid-Underware-Base-Compatibility-Snap.3mf" download>Compatibility snap</a></li>
-        </ul>
-      </section>
+      </footer>
     </aside>
 
     <section class="view">
       <div id="canvasWrap"></div>
-      <div class="viewbar">
-        <button data-view="iso" class="ghost">3D</button>
-        <button data-view="front" class="ghost" data-i18n="vSection">Sezione</button>
-        <button data-view="top" class="ghost" data-i18n="vTop">Alto</button>
-        <label class="check inline"><input type="checkbox" id="showGrid" checked> <span data-i18n="grid">Griglia</span></label>
+      <div class="vt vt-top">
+        <div class="seg" id="viewMode" role="radiogroup">
+          <button type="button" data-v="print" role="radio" data-i18n-title="viewPrintT"><span data-i18n="viewPrint">Stampa</span></button>
+          <button type="button" data-v="mount" role="radio" data-i18n-title="viewMountT"><span data-i18n="viewMount">Montato</span></button>
+        </div>
       </div>
-      <div id="busy" hidden data-i18n="busy">Generazione…</div>
-      <div id="err" hidden></div>
+      <div class="vt vt-bottom">
+        <button type="button" class="icon" data-view="iso" data-i18n-title="vIso"><svg class="ico"><use href="#i-cube"/></svg></button>
+        <button type="button" class="icon" data-view="front" data-i18n-title="vFront"><svg class="ico"><use href="#i-front"/></svg></button>
+        <button type="button" class="icon" data-view="top" data-i18n-title="vTop"><svg class="ico"><use href="#i-top"/></svg></button>
+        <span class="sep"></span>
+        <button type="button" class="icon toggle" id="gridBtn" aria-pressed="true" data-i18n-title="grid"><svg class="ico"><use href="#i-grid"/></svg></button>
+        <button type="button" class="icon toggle" id="dimsBtn" aria-pressed="false" data-i18n-title="dims"><svg class="ico"><use href="#i-ruler"/></svg></button>
+        <button type="button" class="icon" id="shotBtn" data-i18n-title="shot"><svg class="ico"><use href="#i-camera"/></svg></button>
+      </div>
+      <div id="busy" class="pill" hidden><span class="spin"></span><span id="busyText" data-i18n="busy">Generazione…</span></div>
+      <div id="err" class="pill err" hidden></div>
     </section>
   </main>
 
-  <script type="module" src="app.js"></script>
+  <dialog id="gallery" class="sheet">
+    <header>
+      <div><h2 data-i18n="gallery">Scegli un pezzo</h2><p data-i18n="galleryHint"></p></div>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <nav class="tabs" id="galleryTabs" role="tablist"></nav>
+    <div class="gallery-body" id="galleryBody"></div>
+  </dialog>
+
+  <dialog id="listDlg" class="sheet side">
+    <header>
+      <div><h2 data-i18n="list">Lista di stampa</h2><p id="listSummary"></p></div>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="list-body" id="listBody"></div>
+    <footer class="list-foot">
+      <button id="listClear" type="button" data-i18n="listClear">Svuota</button>
+      <button id="listDownload" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="listDownload">Scarica tutto (3MF)</span></button>
+    </footer>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

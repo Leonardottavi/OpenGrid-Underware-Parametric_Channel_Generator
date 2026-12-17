@@ -1,6 +1,6 @@
 // Compares generated parts with the original Underware models (volume + bounding box).
 import Module from '../web/vendor/manifold.js';
-import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams } from '../web/geometry.js';
+import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams, partDz, slotZ, slotZRange } from '../web/geometry.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -157,4 +157,38 @@ for (const p of [{}, { winderCells: 2, winderLip: 0 }, { winderCells: 8, winderA
 }
 check('winder: arms keep 10 mm apart', (() => { const q = clampParams({ shape: 'winder', winderCells: 2, winderPocket: 99 }); return 56 - 2 * (q.winderPocket + q.winderThick) >= 10 - 1e-9; })());
 check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).slots === 2);
+// snap slot position along the depth: bottom/top are the standard slot at either end, the middle opens
+// towards the nearest end (longer slot), mm positions are kept inside the part
+{
+  const slotVol = (p) => buildChannel(wasm, p).volume;
+  const near = (a, b) => Math.abs(a - b) < 0.05;
+  for (const base of [{ shape: 'hook', hookDepth: 2 }, { shape: 'winder', winderDepth: 3 }, { shape: 'holder', holderDepth: 3 }]) {
+    const top = slotVol(base), bottom = slotVol({ ...base, slotPos: 'bottom' }), center = slotVol({ ...base, slotPos: 'center' });
+    check(`slots ${base.shape}: bottom = top, centre longer`, near(top, bottom) && center < top - 10,
+      `top ${top.toFixed(1)} bottom ${bottom.toFixed(1)} centre ${center.toFixed(1)}`);
+    check(`slots ${base.shape}: mm 14 = bottom`, near(slotVol({ ...base, slotPos: 'mm', slotPosMm: 14 }), bottom));
+    const Dz = partDz(clampParams(base));
+    check(`slots ${base.shape}: mm at Dz-14 = top`, near(slotVol({ ...base, slotPos: 'mm', slotPosMm: Dz - 14 }), top));
+    const r = buildChannel(wasm, { ...base, slotPos: 'mm', slotPosMm: 1 });
+    check(`slots ${base.shape}: mm clamped`, r.params.slotPosMm === slotZRange(r.params)[0] && r.genus === buildChannel(wasm, base).genus && r.status === 'NoError');
+  }
+  check('slots: one-cell parts ignore the position', near(slotVol({ shape: 'hook', slotPos: 'center' }), slotVol({ shape: 'hook' }))
+    && near(slotVol({ shape: 'hook', slotPos: 'bottom' }), slotVol({ shape: 'hook' })));
+  const sz = slotZ(clampParams({ shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70, slotPos: 'mm', slotPosMm: 30 }));
+  check('slots: mm opens towards the nearest end', sz.zc === 30 && sz.open === -1);
+}
+// regression: every preset and OpenSCAD case still matches the recorded baseline
+{
+  const { allCases, measure, loadBaseline } = await import('./baseline.mjs');
+  const base = loadBaseline();
+  let bad = 0, n = 0;
+  for (const [name, p] of allCases()) {
+    const m = measure(wasm, p), b = base[name];
+    n++;
+    if (!b || Math.abs(m.volume - b.volume) > 1e-3 * Math.max(1, b.volume / 1e4) || m.genus !== b.genus || m.size.some((v, i) => Math.abs(v - b.size[i]) > 1e-3)) {
+      bad++; console.log(`FAIL baseline ${name}: ${JSON.stringify(m)} vs ${JSON.stringify(b)}`);
+    }
+  }
+  check(`baseline: ${n} parts unchanged`, bad === 0);
+}
 process.exit(fail ? 1 : 0);

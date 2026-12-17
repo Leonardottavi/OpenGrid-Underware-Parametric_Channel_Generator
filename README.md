@@ -38,6 +38,7 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 | Gancio | singolo 1W | singolo o doppio, larghezza in celle, celle agganciate allo snap, scanalature per lato, apertura per i cavi, altezza interna, spessore, profondità |
 | Supporto | 90 × 40 mm | manicotto per alimentatori e scatole (es. Flexispot): larghezza e spessore dell'oggetto, gioco, spessore pareti, profondità in celle, numero di snap, finestra nel fondo, battuta di fine corsa. Per oggetti lunghi si stampano più supporti in fila |
 | Avvolgicavo | 3 celle | piastra sugli snap con due bracci attorno a cui avvolgere i cavi troppo lunghi. Ingombro a celle intere (28 mm) per montare altro accanto: larghezza, lunghezza e spessore dei bracci, spazio per il cavo, dentino di ritenuta, profondità, agganci a scelta. Mostra la capacità stimata in metri |
+| Posizione agganci snap | in alto | ganci, supporti e avvolgicavo più profondi di una cella: in basso, al centro, in alto o in mm dal basso. Lo snap entra dall'estremità più vicina: in basso e in alto la scanalatura ha la lunghezza standard, nelle posizioni intermedie è più lunga |
 | Uscite laterali | nessuna | dritti e rampe: si scelgono giunzione per giunzione, cliccando sulla pianta nel pannello o direttamente sulle pareti nell'anteprima 3D (scorciatoie: nessuna / tutte / solo sx / solo dx) |
 | Larghezza | 1 cella | in celle openGrid (28 mm). >1 cella: le pareti si agganciano agli snap esterni |
 | Lunghezza | 2 celle | dritti e rampe: in celle, oppure mm liberi (ganci solo nelle celle complete) |
@@ -49,6 +50,23 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 
 Gli **snap** (base, grip e compatibilità) restano file fissi da scaricare: sono l'interfaccia con openGrid
 e con i pezzi Underware, quindi non devono cambiare con i parametri. L'app li offre così come sono.
+
+## L'app
+
+- **Galleria** (pulsante al centro della barra, oppure tasto `G`): tutti i pezzi per categoria —
+  Canali, Curve e raccordi, Pezzi aperti, Ponti, Accessori — con anteprime 3D reali, più i tuoi
+  **preferiti** (☆ salva la configurazione attuale nel browser) e i file degli snap openGrid.
+- **Pannello** a gruppi richiudibili, generato dalla descrizione dei pezzi: cursori con campo numerico
+  e unità, pulsante ↺ per tornare al valore predefinito, note dove servono.
+- **Anteprima 3D** con due viste: *Stampa* (orientato come nel file esportato, sulla griglia del piatto)
+  e *Montato* (com'è appeso sotto il piano openGrid, mostrato in trasparenza). Quote dell'ingombro,
+  griglia, viste 3D/fronte/alto (tasti `1` `2` `3`), immagine PNG.
+- **Annulla / Ripeti** (`Ctrl+Z` / `Ctrl+Y`).
+- Barra in basso sempre visibile: ingombro, misure utili, volume e peso PLA stimato, **3MF**, **STL**,
+  aggiunta alla lista e link da condividere.
+- **Lista di stampa**: raccogli più pezzi (con quantità) e scaricali in **un solo 3MF**, già disposti sul piatto.
+- La geometria è calcolata in un Web Worker: l'interfaccia resta fluida anche con i pezzi pesanti.
+- Tema chiaro/scuro, italiano/inglese, impaginazione per smartphone.
 
 ## 1. App desktop (Windows)
 
@@ -90,11 +108,26 @@ Con il vecchio motore CGAL può comparire l'avviso "may not be a valid 2-manifol
 ## Struttura
 
 ```
-web/              sito statico (index.html, app.js, geometry.js, export.js, i18n.js, vendor/, assets/)
-openscad/         versione OpenSCAD per MakerWorld / OpenSCAD desktop
-server.js         server locale per la versione desktop
-test/verify.mjs   confronto con i modelli originali (npm test)
+web/
+  index.html, css/app.css      interfaccia
+  js/main.js                   avvio e collegamenti tra le parti
+  js/parts.js                  registro dei pezzi: categorie, controlli, statistiche, preset
+  js/controls.js, exits.js     pannello generato dal registro, editor delle uscite
+  js/viewer.js, thumbs.js      anteprima 3D e miniature della galleria
+  js/gallery.js, printlist.js  galleria/preferiti e lista di stampa
+  js/state.js                  parametri, annulla/ripeti, link, preferiti e lista (localStorage)
+  js/worker.js, builder.js     calcolo della geometria in un Web Worker
+  js/export.js, naming.js      3MF (anche a più oggetti) e STL, nomi dei file
+  js/i18n.js                   testi IT/EN
+  geometry/                    geometria (manifold-3d): params, kit, channels, accessories
+  vendor/, assets/             librerie e file degli snap
+openscad/                      versione OpenSCAD per MakerWorld / OpenSCAD desktop
+server.js                      server locale per la versione desktop
+test/                          verifiche (npm test, npm run test:scad)
 ```
+
+Per aggiungere un parametro: geometria (`web/geometry/`), controllo in `web/js/parts.js`, testi in
+`web/js/i18n.js` e lo stesso parametro nel file OpenSCAD. `npm test` controlla che testi e limiti siano coerenti.
 
 ## Verifica
 
@@ -102,7 +135,17 @@ test/verify.mjs   confronto con i modelli originali (npm test)
 npm test
 ```
 
-Confronta volume e ingombro dei pezzi generati con i 3MF originali.
+- confronta volume e ingombro dei pezzi generati con i 3MF originali e controlla le regole dei pezzi;
+- confronta 92 configurazioni con i valori salvati in `test/baseline.json` (eventuali cambi di geometria
+  non voluti); dopo una modifica voluta si aggiorna con `node test/baseline.mjs --write`;
+- controlla il registro dei pezzi: ogni testo esiste in italiano e inglese, limiti e preset sono coerenti.
+
+```powershell
+npm run test:scad
+```
+
+Genera con OpenSCAD (WebAssembly) le stesse configurazioni e confronta i volumi con l'app web.
+È lento (qualche minuto): si può limitare con un filtro, es. `npm run test:scad -- hook`.
 
 ## Note
 

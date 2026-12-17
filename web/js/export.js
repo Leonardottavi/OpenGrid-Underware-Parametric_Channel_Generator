@@ -26,22 +26,28 @@ export function meshToSTL(mesh) {
   return new Uint8Array(buf);
 }
 
-export function meshTo3MF(mesh, name = 'Underware') {
-  const { vertProperties: vp, triVerts: tv, numProp: np } = mesh;
-  const nV = vp.length / np;
+/** One or more objects in a 3MF. objects: [{ mesh, name, offset: [x, y, z] }] (offset = build placement). */
+export function meshesTo3MF(objects, title = 'Underware') {
   const parts = [];
   parts.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
-  parts.push(`<metadata name="Title">${esc(name)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric</metadata>\n`);
-  parts.push(`<resources>\n<object id="1" name="${esc(name)}" type="model">\n<mesh>\n<vertices>\n`);
-  for (let i = 0; i < nV; i++) {
-    const j = i * np;
-    parts.push(`<vertex x="${f(vp[j])}" y="${f(vp[j + 1])}" z="${f(vp[j + 2])}"/>\n`);
-  }
-  parts.push('</vertices>\n<triangles>\n');
-  for (let t = 0; t < tv.length; t += 3) {
-    parts.push(`<triangle v1="${tv[t]}" v2="${tv[t + 1]}" v3="${tv[t + 2]}"/>\n`);
-  }
-  parts.push('</triangles>\n</mesh>\n</object>\n</resources>\n<build>\n<item objectid="1"/>\n</build>\n</model>\n');
+  parts.push(`<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric</metadata>\n<resources>\n`);
+  objects.forEach(({ mesh, name }, o) => {
+    const { vertProperties: vp, triVerts: tv, numProp: np } = mesh;
+    parts.push(`<object id="${o + 1}" name="${esc(name)}" type="model">\n<mesh>\n<vertices>\n`);
+    for (let i = 0, n = vp.length / np; i < n; i++) {
+      const j = i * np;
+      parts.push(`<vertex x="${f(vp[j])}" y="${f(vp[j + 1])}" z="${f(vp[j + 2])}"/>\n`);
+    }
+    parts.push('</vertices>\n<triangles>\n');
+    for (let t = 0; t < tv.length; t += 3) parts.push(`<triangle v1="${tv[t]}" v2="${tv[t + 1]}" v3="${tv[t + 2]}"/>\n`);
+    parts.push('</triangles>\n</mesh>\n</object>\n');
+  });
+  parts.push('</resources>\n<build>\n');
+  objects.forEach(({ offset }, o) => {
+    const [x, y, z] = offset ?? [0, 0, 0];
+    parts.push(offset ? `<item objectid="${o + 1}" transform="1 0 0 0 1 0 0 0 1 ${f(x)} ${f(y)} ${f(z)}"/>\n` : `<item objectid="${o + 1}"/>\n`);
+  });
+  parts.push('</build>\n</model>\n');
 
   const enc = new TextEncoder();
   return zipStore([
@@ -49,6 +55,26 @@ export function meshTo3MF(mesh, name = 'Underware') {
     ['_rels/.rels', enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')],
     ['3D/3dmodel.model', enc.encode(parts.join(''))],
   ]);
+}
+export const meshTo3MF = (mesh, name = 'Underware') => meshesTo3MF([{ mesh, name }], name);
+
+/** Bounding box of a mesh: { min: [x,y,z], max: [x,y,z] } */
+export function meshBounds({ vertProperties: vp, numProp: np }) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < vp.length; i += np) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], vp[i + k]); max[k] = Math.max(max[k], vp[i + k]); }
+  return { min, max };
+}
+
+/** Lay parts out in rows on the print bed (gap in mm). Returns one build offset per part. */
+export function arrange(bounds, bed = 250, gap = 6) {
+  let x = 0, y = 0, row = 0;
+  return bounds.map(({ min, max }) => {
+    const w = max[0] - min[0], d = max[1] - min[1];
+    if (x > 0 && x + w > bed) { x = 0; y += row + gap; row = 0; }
+    const off = [x - min[0], y - min[1], -min[2]];
+    x += w + gap; row = Math.max(row, d);
+    return off;
+  });
 }
 
 const f = (x) => (Math.round(x * 1e5) / 1e5).toString();

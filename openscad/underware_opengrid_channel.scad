@@ -162,6 +162,13 @@ winder_depth = 1; // [1:1:3]
 // Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = all
 winder_slots = "";
 
+/* [Agganci snap / Snap slots] */
+// Hook, holder and winder deeper than one cell: where the snap stops along the depth.
+// Bottom and top: standard-length slot open at that end. Centre / mm: the slot opens towards the nearest end (longer).
+slot_position = "top"; // [bottom:In basso / Bottom, center:Al centro / Centre, top:In alto / Top, mm:mm]
+// Snap centre from the bottom (mm), with slot_position = mm
+slot_position_mm = 14; // [0:0.5:112]
+
 /* [Hidden] */
 BASE_H = 18.6;     // wall height of the original channels
 pitch = 28;        // openGrid pitch
@@ -178,6 +185,15 @@ ARC_EPS = 0.02;    // arcs overlap their neighbours by this angle (deg)
 
 function clampi(v, lo, hi) = max(lo, min(hi, round(v)));
 function clampf(v, lo, hi) = max(lo, min(hi, v));
+// snap slots of hook, holder and winder: stop position along the depth (snap centre) and open end (1 = far end, -1 = z 0)
+SLOT_END_MIN = SLOT_WB + 2;
+function slot_range(Dz) = Dz >= 2 * SLOT_END_MIN ? [SLOT_END_MIN, Dz - SLOT_END_MIN] : [Dz / 2, Dz / 2];
+function slot_zc(Dz) =
+  slot_position == "bottom" ? min(S / 2, Dz / 2) :
+  slot_position == "center" ? Dz / 2 :
+  slot_position == "mm" ? clampf(slot_position_mm, slot_range(Dz)[0], slot_range(Dz)[1]) :
+  max(Dz - S / 2, Dz / 2);
+function slot_open(Dz) = slot_position == "bottom" || (slot_position == "mm" && slot_zc(Dz) < Dz / 2 - 1e-9) ? -1 : 1;
 
 S = pitch;
 g = edge_gap;
@@ -701,7 +717,6 @@ module hook_profile() {
 }
 module hook_part() {
   Dz = h_depth * S;
-  Ys = h_Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = h_Yt - SLOT_T; zc = Dz - S / 2; // standard-length slots
   difference() {
     // body: profile extruded along Z, edges of both end faces chamfered (3 steps of 0.2 mm)
     union() {
@@ -709,14 +724,8 @@ module hook_part() {
       for (i = [0 : 2]) for (z = [i * 0.2, Dz - (i + 1) * 0.2])
         translate([0, 0, z]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) hook_profile();
     }
-    // snap slots: dovetail open at the far end, round stop at the middle of the first cell
-    for (i = [0 : h_mount - 1]) {
-      xc = h_xp0 + (i + 0.5) * S;
-      translate([xc, 0, zc]) rotate([-90, 0, 0]) rotate_extrude($fn = 96)
-        polygon([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, h_Yt + 1], [0, h_Yt + 1]]);
-      prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, h_Yt + 1],
-        [xc - SLOT_WT, h_Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], zc, Dz + 1);
-    }
+    // snap slots: dovetail with a round stop, one per mounted cell
+    snap_slots([for (i = [0 : h_mount - 1]) h_xp0 + (i + 0.5) * S], h_Yt, Dz, slot_zc(Dz), slot_open(Dz));
   }
 }
 
@@ -742,13 +751,14 @@ ho_s1 = ho_stop == "end" || ho_stop == "both";
 ho_sh = clampf(holder_stop_height, 1, ho_Hi);
 ho_th = clampf(holder_stop_thick, 1, min(10, ho_Dz / 2 - 1));
 
-module snap_slots(xs, Yt, Dz, zc) {
+// open = 1: slot from the stop to the far end (z = Dz); -1: to z = 0
+module snap_slots(xs, Yt, Dz, zc, open = 1) {
   Ys = Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = Yt - SLOT_T;
   for (xc = xs) {
     translate([xc, 0, zc]) rotate([-90, 0, 0]) rotate_extrude($fn = 96)
       polygon([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]);
     prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, Yt + 1],
-      [xc - SLOT_WT, Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], zc, Dz + 1);
+      [xc - SLOT_WT, Yt + 1], [xc - SLOT_WT, y2], [xc - SLOT_WB, y1]], open > 0 ? zc : -1, open > 0 ? Dz + 1 : zc);
   }
 }
 module holder_cavity() { offset(r = 1.5, $fn = 48) translate([ho_t + 1.5, ho_t + 1.5]) square([ho_Wi - 3, ho_Hi - 3]); }
@@ -784,7 +794,7 @@ module holder_part() {
     }
     // slots on the grid of the full set (never at half-pitch positions); standard length:
     // round stop half a cell from the open far end, whatever the depth
-    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, Dz - S / 2);
+    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, slot_zc(Dz), slot_open(Dz));
     if (holder_window && wx > 10 && wz > 6)
       translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
         translate([ho_t + HOLDER_RIM + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
@@ -824,7 +834,7 @@ module winder_part() {
       for (i = [0 : 2]) for (z = [i * 0.2, Dz - (i + 1) * 0.2])
         translate([0, 0, z]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) winder_profile();
     }
-    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, Dz - S / 2);
+    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, slot_zc(Dz), slot_open(Dz));
   }
 }
 

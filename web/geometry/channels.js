@@ -1,0 +1,437 @@
+// Channels: straight runs, ramps, curves/corners, T, X, S/Z, Y, open pieces, hub and bridge.
+// Channel shapes are composed of straight "runs" (local frame: along +Y, centred on X = 0,
+// optionally mitered) and circular arcs. Body = union(outers + latches) - union(cavities),
+// so junctions (T, X, Y, sharp corners) open up automatically.
+// The "ramp" is a straight run whose wall height changes linearly: the latch plane stays
+// flat (it sits on the grid) and the floor slopes; for printing it is rotated so the floor
+// lies on the bed (see result.printTransform).
+import { ARC_EPS, BRIDGE_CLEAR, CH, D2R, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
+import { finish, makeLatch } from './kit.js';
+
+// ---------------- layout: shape -> runs + arcs ----------------
+// run: { rot (deg about Z, local +Y -> world), tx, ty, y0, y1, capStart, capEnd,
+//        ext0, ext1 (cavity extension past open ends), grid (local Y of a grid line),
+//        ly0, ly1 (range for latches), cuts (world half-planes {n:[x,y], d}: keep n·p >= d),
+//        noLatch }
+// arc: { cx, cy, R, startDeg, sweepDeg }
+function layout(q) {
+  const S = q.pitch, hw = q.widthUnits * S / 2, g = q.edgeGap;
+  const runs = [], arcs = [], caps = [];
+  const run = (o) => runs.push({ rot: 0, tx: 0, ty: 0, capStart: false, capEnd: false, ext0: 1, ext1: 1, grid: 0, ...o });
+
+  if (linear(q.shape)) {
+    const { y0, y1 } = straightRange(q);
+    if (q.cornerEnd === 'none') run({ y0, y1, capStart: q.capStart, capEnd: q.capEnd });
+    else if ((q.lengthUnits - 1) * S > y0 + 1e-6) run({ y0, y1: (q.lengthUnits - 1) * S, capStart: q.capStart, ext1: 0 });
+  } else if (q.shape === 'L' && q.radius > 0) {
+    const R = hw + (q.radius - 1) * S, yA = q.armA * S;
+    run({ y0: 0, y1: yA, ext1: 0 });
+    arcs.push({ cx: R, cy: yA, R, startDeg: 90, sweepDeg: 90 });
+    if (q.armB > 0) run({ rot: -90, tx: R, ty: yA + R, y0: 0, y1: q.armB * S, ext0: 0 });
+  } else if (q.shape === 'L') { // sharp corner
+    const yc = q.armA * S + hw;
+    run({ y0: 0, y1: (q.armA + q.widthUnits) * S - g, capEnd: true });
+    if (q.armB > 0) run({ rot: -90, tx: 0, ty: yc, y0: 0, y1: hw + q.armB * S, ext0: 0, grid: hw });
+  } else if (q.shape === 'T' || q.shape === 'X') {
+    const yc = q.armA * S + hw;
+    run({ y0: 0, y1: (q.armA + q.widthUnits + q.armC) * S });
+    run({ rot: -90, tx: 0, ty: yc, y0: 0, y1: hw + q.armB * S, ext0: 0, grid: hw });
+    if (q.shape === 'X') run({ rot: 90, tx: 0, ty: yc, y0: 0, y1: hw + q.armD * S, ext0: 0, grid: hw });
+  } else if (pathShape(q.shape)) {
+    const Xo = hw - g;
+    const offsetPath = (sgn) => {
+      const o = offsetGeom(q);
+      const segs = [{ t: 'line', len: q.armA * S, h: 0 }];
+      if (q.pathStyle === 'round') {
+        segs.push({ t: 'arc', R: o.R, turn: sgn * o.theta / D2R }, { t: 'arc', R: o.R, turn: -sgn * o.theta / D2R });
+      } else {
+        segs.push({ t: 'line', len: o.len, h: sgn * o.phi / D2R });
+      }
+      segs.push({ t: 'line', len: q.armC * S, h: 0 });
+      return segs;
+    };
+    const paths = [];
+    if (q.shape === 'S') paths.push(offsetPath(q.offsetDir === 'left' ? 1 : -1));
+    else {
+      if (q.yMain || q.yBranches !== 'both') paths.push([{ t: 'line', len: (q.armA + q.transUnits + q.armC) * S, h: 0 }]);
+      if (q.yBranches !== 'right') paths.push(offsetPath(1));
+      if (q.yBranches !== 'left') paths.push(offsetPath(-1));
+    }
+    for (const segs of paths) walkPath(segs, runs, arcs, caps, 2 * Xo + 5);
+  }
+  return { runs, arcs, caps };
+}
+
+// heading h (deg): 0 = +Y, positive = turning left (towards -X)
+const headingDir = (h) => [-Math.sin(h * D2R), Math.cos(h * D2R)];
+
+// Turns a list of segments (lines with absolute heading, arcs with a turn angle) into
+// runs (mitered where two lines meet at an angle) and arcs. An arc at an open end of the
+// path gets a short straight cavity extension (cap), like the runs.
+function walkPath(segs, runs, arcs, caps, ext) {
+  let x = 0, y = 0, h = 0, prev = null;
+  for (const s of segs) {
+    if (s.t === 'line') {
+      if (s.len < 1e-6) continue;
+      const hh = s.h ?? h;
+      const d = headingDir(hh);
+      const r = {
+        rot: hh, tx: x, ty: y, y0: 0, y1: s.len, ly0: 0, ly1: s.len, capStart: false, capEnd: false,
+        ext0: prev === 'arc' ? 0 : 1, ext1: 1, grid: -(x * d[0] + y * d[1]), cuts: [],
+        noLatch: Math.abs(Math.round(hh / 90) * 90 - hh) > 1e-6,
+      };
+      if (prev && prev !== 'arc' && Math.abs(prev.rot - hh) > 1e-6) {
+        const dA = headingDir(prev.rot);
+        let n = [dA[0] + d[0], dA[1] + d[1]];
+        const l = Math.hypot(n[0], n[1]); n = [n[0] / l, n[1] / l];
+        const dd = n[0] * x + n[1] * y;
+        // tiny overlap so the two pieces always fuse
+        prev.cuts.push({ n: [-n[0], -n[1]], d: -dd - 1e-3 }); prev.y1 += ext;
+        r.cuts.push({ n, d: dd - 1e-3 }); r.y0 -= ext;
+      }
+      runs.push(r);
+      x += d[0] * s.len; y += d[1] * s.len; h = hh; prev = r;
+    } else {
+      const th = s.turn, R = s.R, a = h * D2R, x0 = x, y0 = y;
+      if (prev && prev !== 'arc') prev.ext1 = 0;
+      if (th > 0) { // left turn
+        const cx = x - R * Math.cos(a), cy = y - R * Math.sin(a);
+        arcs.push({ cx, cy, R, startDeg: h, sweepDeg: th });
+        x = cx + R * Math.cos(a + th * D2R); y = cy + R * Math.sin(a + th * D2R);
+      } else {      // right turn
+        const cx = x + R * Math.cos(a), cy = y + R * Math.sin(a);
+        arcs.push({ cx, cy, R, startDeg: h + 180 + th, sweepDeg: -th });
+        x = cx + R * Math.cos(a + Math.PI + th * D2R); y = cy + R * Math.sin(a + Math.PI + th * D2R);
+      }
+      if (prev === null) caps.push({ rot: h, tx: x0, ty: y0, y0: -1, y1: 0.01 });
+      h += th; prev = 'arc';
+    }
+  }
+  if (prev === 'arc') caps.push({ rot: h, tx: x, ty: y, y0: -0.01, y1: 1 });
+}
+
+// ---------------- channels ----------------
+function channelFrame(q) {
+  const H = Math.max(q.H0, q.H1); // build at the tallest height, the ramp lowers the floor
+  const tw = q.wallThickness, tf = q.floorThickness;
+  const Xo = (q.widthUnits * q.pitch) / 2 - q.edgeGap;
+  const Xi = Xo - tw;
+  const tc = (tw + tf) / 2;               // offset of the inner chamfer line
+  const ZT = H + 20;
+  const kLine = (Xo - CH) - tc * SQ2;     // inner chamfer: x - z = kLine
+  const xa = kLine + tf, zb = Xi - kLine; // inner chamfer end points
+  const chamferOk = xa < Xi && zb > tf;
+  const sideOuter = (c = 0, top = H) => [[c - Xo + CH, 0], [c + Xo - CH, 0], [c + Xo, CH], [c + Xo, top], [c - Xo, top], [c - Xo, CH]];
+  const sideInner = (c = 0, top = ZT) => (chamferOk
+    ? [[c - xa, tf], [c + xa, tf], [c + Xi, zb], [c + Xi, top], [c - Xi, top], [c - Xi, zb]]
+    : [[c - Xi, tf], [c + Xi, tf], [c + Xi, top], [c - Xi, top]]);
+  return { H, tw, tf, Xo, Xi, tc, ZT, xa, zb, chamferOk, sideOuter, sideInner, innerChamferTop: CH - tw + tc * SQ2 };
+}
+
+export function buildChannelPart(k, q) {
+  const { Manifold, keep, prismY, prismX, prismZ, place, half, box } = k;
+  const F = channelFrame(q);
+  const { H, tw, tf, Xo, Xi, tc, ZT, sideOuter, sideInner } = F;
+  const S = q.pitch, g = q.edgeGap;
+  const BIG = 1000;
+
+  const planRect = (x, ya, yb, c, capA, capB) => {
+    const pts = [];
+    if (capA) pts.push([-x + c, ya], [x - c, ya], [x, ya + c]); else pts.push([-x, ya], [x, ya]);
+    if (capB) pts.push([x, yb - c], [x - c, yb], [-x + c, yb], [-x, yb - c]); else pts.push([x, yb], [-x, yb]);
+    if (capA) pts.push([-x, ya + c]);
+    return pts;
+  };
+  const latch = makeLatch(k, H, tw, LATCH_HALF);
+
+  const { runs, arcs, caps } = layout(q);
+  const outers = [], cavities = [], latchParts = [];
+
+  // ---------- straight runs ----------
+  for (const r of runs) {
+    const { y0, y1, capStart, capEnd } = r;
+    const L = y1 - y0;
+    const endOuter = [];
+    if (capStart) endOuter.push([y0, CH], [y0 + CH, 0]); else endOuter.push([y0, 0]);
+    if (capEnd) endOuter.push([y1 - CH, 0], [y1, CH]); else endOuter.push([y1, 0]);
+    endOuter.push([y1, H], [y0, H]);
+    const outer = keep(Manifold.intersection([
+      prismY(sideOuter(), y0, y1),
+      prismX(endOuter, -Xo, Xo),
+      prismZ(planRect(Xo, y0, y1, CH, capStart, capEnd), 0, H),
+    ]));
+
+    const Yi0 = capStart ? y0 + tw : y0 - r.ext0;
+    const Yi1 = capEnd ? y1 - tw : y1 + r.ext1;
+    const ka = (L / 2 - CH) - tc * SQ2;
+    const ym = (y0 + y1) / 2;
+    const ya = ka + tf, zb = (L / 2 - tw) - ka;
+    const ok = ya < L / 2 - tw && zb > tf;
+    const endInner = [];
+    if (capStart && ok) endInner.push([Yi0, zb], [ym - ya, tf]); else endInner.push([Yi0, tf]);
+    if (capEnd && ok) endInner.push([ym + ya, tf], [Yi1, zb]); else endInner.push([Yi1, tf]);
+    endInner.push([Yi1, ZT], [Yi0, ZT]);
+    const ci = Math.max(0.01, CH - tw * (2 - SQ2)); // vertical inner corner chamfer
+    const cavity = keep(Manifold.intersection([
+      prismY(sideInner(), Yi0, Yi1),
+      prismX(endInner, -Xi - 1, Xi + 1),
+      prismZ(planRect(Xi, Yi0, Yi1, ci, capStart, capEnd), tf, ZT),
+    ]));
+    let o = place(outer, r.rot, r.tx, r.ty), c = place(cavity, r.rot, r.tx, r.ty);
+    for (const cut of r.cuts ?? []) {
+      o = half(o, [cut.n[0], cut.n[1], 0], cut.d);
+      c = half(c, [cut.n[0], cut.n[1], 0], cut.d);
+    }
+    outers.push(o);
+    cavities.push(c);
+
+    if (q.latches && !r.noLatch) {
+      const ly0 = r.ly0 ?? y0, ly1 = r.ly1 ?? y1;
+      const local = [];
+      const first = Math.ceil((ly0 - r.grid) / S - 1);
+      for (let i = first; ; i++) {
+        const c2 = r.grid + (i + 0.5) * S;
+        if (c2 + LATCH_HALF > ly1 + 1e-6) break;
+        if (c2 - LATCH_HALF < ly0 - 1e-6) continue;
+        local.push(place(latch, -90, Xo, c2), place(latch, 90, -Xo, c2));
+      }
+      for (let j = 0; j < q.widthUnits; j++) {
+        const c2 = -q.widthUnits * S / 2 + (j + 0.5) * S;
+        if (capEnd) local.push(place(latch, 0, c2, y1));
+        if (capStart) local.push(place(latch, 180, c2, y0));
+      }
+      for (const m of local) latchParts.push(place(m, r.rot, r.tx, r.ty));
+    }
+  }
+
+  // ---------- arcs (revolved profiles) ----------
+  for (const a of arcs) {
+    // full-circle segment count, multiple of 4 so quarter arcs end exactly on the joints
+    const full = 4 * Math.max(16, Math.ceil((2 * Math.PI * (a.R + Xo)) / 1.6 / 4));
+    // tiny overlap at both ends so the arc always fuses with its neighbours
+    const ring = (pts, eps) => place(keep(k.cs(pts).revolve(full, a.sweepDeg + 2 * eps)), a.startDeg - eps, a.cx, a.cy);
+    outers.push(ring(sideOuter(a.R), ARC_EPS));
+    cavities.push(ring(sideInner(a.R), ARC_EPS));
+  }
+
+  // cavity extensions at open arc ends (so the cavity never ends flush with the outside)
+  for (const c of caps) cavities.push(place(prismY(sideInner(), c.y0, c.y1), c.rot, c.tx, c.ty));
+
+  // ---------- open corner at the end (straight) ----------
+  const adds = [], subs = [];
+  const opening = []; // {s: side sign, a, b, flareA, flareB, capA, capB, ka, kb}
+  if (q.cornerEnd !== 'none') {
+    const s = q.cornerEnd === 'left' ? -1 : 1;
+    const a = (q.lengthUnits - 1) * S;
+    const cx = s * (Xo + g), Rw = 2 * Xo + g;
+    const full = 4 * Math.max(16, Math.ceil((2 * Math.PI * Rw) / 1.6 / 4));
+    const outerProf = [[0, 0], [Rw - CH, 0], [Rw, CH], [Rw, H], [0, H]];
+    const Ri = Rw - tw;
+    const innerProf = F.chamferOk
+      ? [[0, tf], [Ri - (Xi - F.xa), tf], [Ri, F.zb], [Ri, ZT], [0, ZT]]
+      : [[0, tf], [Ri, tf], [Ri, ZT], [0, ZT]];
+    outers.push(place(keep(k.cs(outerProf).revolve(full, 90)), s < 0 ? 0 : 90, cx, a));
+    cavities.push(place(keep(k.cs(innerProf).revolve(full, 100)), s < 0 ? 0 : 80, cx, a));
+    opening.push({ s, ka: q.lengthUnits - 1, kb: q.lengthUnits, a, b: a + S, corner: true, cx });
+  }
+
+  const cavityAll = keep(Manifold.union(cavities));
+  let shell = keep(keep(Manifold.union(outers)).subtract(cavityAll));
+
+  // ---------- ramp: lower the floor linearly, keep the latch plane flat ----------
+  // floor offset dz(y) = a + b*y  (0 where the part is tallest)
+  let shear = null;
+  if (q.shape === 'ramp' && Math.abs(q.H0 - q.H1) > 1e-6) {
+    const { y0, y1 } = runs[0];
+    const b = (q.H0 - q.H1) / (y1 - y0);
+    const a = (H - q.H0) - b * y0;
+    shear = { a, b, m: [1, 0, 0, 0, 0, 1, b, 0, 0, 0, 1, 0, 0, 0, a, 1] };
+    const zA = Math.max(CH, F.innerChamferTop) + 0.3;   // top of the floor zone
+    const W = Xo + 10, Y0 = y0 - 10, Y1 = y1 + 10;
+    const zbox = (z0, z1) => box(-W, Y0, z0, W, Y1, z1);
+    // floor zone (floor + chamfers), sheared down along the ramp
+    const floorZone = keep(keep(shell.intersect(zbox(-1, zA))).transform(shear.m));
+    // walls: everything above the sheared floor zone (0.5 mm overlap)
+    const above = keep(zbox(zA - 0.5, ZT + 10).transform(shear.m));
+    const walls = keep(shell.intersect(zbox(zA - 0.5, ZT + 10)).intersect(above));
+    shell = keep(Manifold.union([floorZone, walls]));
+  }
+
+  // latches over a junction opening are removed by the cavities (drop leftover crumbs)
+  let body = shell;
+  if (latchParts.length) {
+    const cut = keep(keep(Manifold.union(latchParts)).subtract(cavityAll));
+    const pieces = cut.decompose().map(keep).filter((m) => m.volume() > 2);
+    if (pieces.length) body = keep(Manifold.union([shell, ...pieces]));
+  }
+
+  // ---------- whole-cell side openings (straight) ----------
+  if (q.shape === 'straight' && q.lengthMode === 'units') {
+    const { y0, y1 } = straightRange(q);
+    for (const [s, bits] of [[-1, q.opensL], [1, q.opensR]]) {
+      for (let i = 0; i < bits.length; i++) {
+        if (bits[i] !== '1') continue;
+        let j = i; while (j + 1 < bits.length && bits[j + 1] === '1') j++;
+        const corner = q.cornerEnd !== 'none' && j === bits.length - 1 && (q.cornerEnd === 'left') === (s < 0);
+        if (corner) { // merges with the open corner on the same side
+          const op = opening.find((o) => o.corner);
+          op.ka = i; op.a = i * S;
+        } else {
+          opening.push({ s, ka: i, kb: j + 1, a: i * S, b: (j + 1) * S });
+        }
+        i = j;
+      }
+    }
+    for (const op of opening) {
+      const { s } = op;
+      const yA = op.a, yB = op.b;
+      const aCorner = (q.lengthUnits - 1) * S;  // start of the corner cell
+      const capA = op.ka === 0 && q.capStart, capB = !op.corner && op.kb === q.lengthUnits && q.capEnd;
+      // remove the wall (and the inner chamfer, the latches) above the floor
+      const ca = capA ? y0 + tw : (yA <= y0 + 1e-6 ? y0 - 1 : yA);
+      const cb = op.corner ? aCorner : (capB ? y1 - tw : (yB >= y1 - 1e-6 ? y1 + 1 : yB));
+      const xr = s < 0 ? [-Xo - 10, -F.xa + 0.01] : [F.xa - 0.01, Xo + 10];
+      if (cb > ca + 1e-6) subs.push(box(xr[0], ca, tf, xr[1], cb, ZT + 10));
+      // floor tongue matching the bottom of the channel that continues sideways
+      const Ya = yA + g, Yb = yB - g;
+      const tx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+      if (!op.corner) {
+        adds.push(prismX([[Ya + CH, 0], [Yb - CH, 0], [Yb - CH + tf, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
+      } else if (aCorner > yA + 1e-6) { // open cells before the corner: tongue runs into the corner floor
+        adds.push(prismX([[Ya + CH, 0], [aCorner + 1, 0], [aCorner + 1, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
+      } else { // corner alone: 45° chamfer where its floor meets the side channel
+        const u = op.cx;
+        subs.push(half(box(u - 6, yA, -1, u + 6, yA + 6, 6), [s, -1, -1], -(g + CH - s * u + yA)));
+      }
+      // rounded wall ends towards the side channel
+      // (quarter round wall end + floor corner, minus the cone where the channel bottoms meet)
+      // rf + 0.01 and the cone turned by half a facet: no surfaces that only touch (clean output also in OpenSCAD/CGAL)
+      const rf = tw + g + 0.01, rc = CH + g - 0.3; // (rc < rf + tf: the floor overlaps the wall end)
+      const flare = (yc, dir) => {
+        const cx2 = s * (Xo + g);
+        let m = keep(keep(k.CrossSection.circle(rf, 48).extrude(H)).translate([cx2, yc, 0]));
+        const xx = s < 0 ? [-Xo - g, -Xi] : [Xi, Xo + g];
+        m = keep(m.intersect(box(xx[0], dir > 0 ? yc : yc - rf, 0, xx[1], dir > 0 ? yc + rf : yc, H)));
+        const xf = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+        const fl = box(xf[0], dir > 0 ? yc : yc - rc, 0, xf[1], dir > 0 ? yc + rc : yc, tf);
+        const cone = keep(keep(keep(Manifold.cylinder(rc + 1, rc + 1, 0, 48)).rotate([0, 0, 3.75])).translate([cx2, yc, -1]));
+        return keep(Manifold.union([m, keep(fl.subtract(cone))]));
+      };
+      if (yA > y0 + 1e-6 && !capA) adds.push(flare(yA, 1));
+      if (!op.corner && yB < y1 - 1e-6 && !capB) adds.push(flare(yB, -1));
+      // end caps reach the side channel's wall
+      const capExt = (ya, yb, chamferAtStart) => {
+        const xx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+        const m = box(xx[0], ya, 0, xx[1], yb, H);
+        return chamferAtStart ? half(m, [0, 1, 1], ya + CH) : half(m, [0, -1, 1], -(yb - CH));
+      };
+      if (capA) adds.push(capExt(y0, y0 + tw, true));
+      if (capB) adds.push(capExt(y1 - tw, y1, false));
+    }
+  }
+  if (subs.length) body = keep(body.subtract(keep(Manifold.union(subs))));
+  if (adds.length) body = keep(Manifold.union([body, ...adds]));
+
+  // ---------- side exits (straight / ramp), chosen per joint ----------
+  if (linear(q.shape)) {
+    const joints = exitJoints(q);
+    const cuts = [];
+    const zc = tf + q.openHeight;
+    // 13 mm wide window with 45° chamfered lower corners (as in the originals)
+    const win = (yc) => [[yc - 4.5, zc], [yc + 4.5, zc], [yc + 6.5, zc + 2], [yc + 6.5, BIG], [yc - 6.5, BIG], [yc - 6.5, zc + 2]];
+    joints.forEach((yc, i) => {
+      if (q.exitsL[i] === '1') cuts.push(prismX(win(yc), -Xo - 5, -Xi + 2));
+      if (q.exitsR[i] === '1') cuts.push(prismX(win(yc), Xi - 2, Xo + 5));
+    });
+    if (cuts.length) {
+      let cut = keep(Manifold.union(cuts));
+      if (shear) cut = keep(cut.transform(shear.m));
+      body = keep(body.subtract(cut));
+    }
+  }
+
+  // drop zero-volume slivers left where coincident faces meet (e.g. Y without a start arm)
+  const pieces = body.decompose().map(keep);
+  if (pieces.length > 1) body = keep(Manifold.union(pieces.filter((m) => m.volume() > 1)));
+
+  // print orientation: ramp floor flat on the bed
+  let printTransform = null;
+  if (shear) {
+    const rotX = -Math.atan(shear.b) * 180 / Math.PI;
+    const r = keep(body.rotate([rotX, 0, 0]));
+    printTransform = { rotX, dz: -r.boundingBox().min[2] };
+  }
+  return finish(k, body, q, printTransform);
+}
+
+// ---------------- hub: one cell open on all four sides ----------------
+export function buildHub(k, q) {
+  const { Manifold, CrossSection, keep, box, half, place } = k;
+  const F = channelFrame(q);
+  const { H, tw, tf } = F;
+  const L = q.widthUnits * q.pitch, h = L / 2, g = q.edgeGap;
+  const Rp = tw + 2.3;              // corner post radius
+  const Rc = CH + g;                // conical chamfer where four channel bottoms meet
+  const legs = (HUB_LATCH_DIST + tw + 0.3) * SQ2;
+  const parts = [box(-h, -h, 0, h, h, tf)];
+  const subs = [];
+  const latch = q.latches ? makeLatch(k, H, tw, HUB_LATCH_HALF) : null;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const px = sx * h, py = sy * h;
+    const inCell = (m) => keep(m.intersect(box(-h, -h, -1, h, h, H + 10)));
+    parts.push(inCell(keep(keep(CrossSection.circle(Rp, 48).extrude(H)).translate([px, py, 0]))));
+    // corbel under the latch: from the post up to a triangle at the wall top
+    const disc = keep(keep(CrossSection.circle(Rp, 48).extrude(0.01)).translate([px, py, H - 5]));
+    const tri = keep(keep(k.cs([[px, py], [px - sx * legs, py], [px, py - sy * legs]]).extrude(0.01)).translate([0, 0, H - 0.01]));
+    parts.push(inCell(keep(Manifold.hull([inCell(disc), tri]))));
+    subs.push(keep(keep(Manifold.cylinder(Rc + 1, Rc + 1, 0, 48)).translate([px, py, -1])));
+    subs.push(k.prismZ([[px, py], [px - sx * 0.8, py], [px, py - sy * 0.8]], -1, H + 10));
+    if (latch) {
+      const rot = Math.atan2(-sx, sy) / D2R;
+      const dl = HUB_LATCH_DIST / SQ2;
+      parts.push(place(latch, rot, px - sx * dl, py - sy * dl));
+    }
+  }
+  let body = keep(Manifold.union(parts));
+  body = keep(body.subtract(keep(Manifold.union(subs))));
+  return half(body, [0, 0, 1], 0);
+}
+
+// ---------------- bridge: dips under crossing channels ----------------
+export function buildBridge(k, q) {
+  const { Manifold, CrossSection, keep, prismY, prismX, place, box, half } = k;
+  const F = channelFrame(q);
+  const { H, tw, Xo, sideOuter, sideInner } = F;
+  const S = q.pitch, g = q.edgeGap, N = q.bridgeCross;
+  const Lt = S * (N + 2), D = q.crossHeight;
+  const BIG = 400;
+  // the channel profile swept along floor line: down 45°, flat, up 45° (convex -> intersection)
+  const segs = [[-45, 0, 0], [0, D, -D], [45, Lt - D, -D]];
+  const sweep = (prof) => keep(Manifold.intersection(segs.map(([ang, ys, zs]) =>
+    keep(keep(prismY(prof, -BIG, BIG).rotate([ang, 0, 0])).translate([0, ys, zs])))));
+  const outer = sweep(sideOuter(0, BIG));
+  const cavity = sweep(sideInner(0, BIG));
+  // wall tops: full height at the ends, lowered under the crossed channels
+  const zc = H - D; // bottom of the crossed channels
+  let top = keep(CrossSection.ofPolygons([[[-1, -BIG], [Lt + 1, -BIG], [Lt + 1, H], [-1, H]]]));
+  const cuts = [];
+  for (let j = 0; j < N; j++) {
+    const l = S * (1 + j) + g, r = S * (2 + j) - g;
+    const ch = keep(CrossSection.ofPolygons([[[l, zc + CH], [l + CH, zc], [r - CH, zc], [r, zc + CH], [r, BIG], [l, BIG]]]));
+    cuts.push(keep(ch.offset(BRIDGE_CLEAR, 'Miter', 4)));
+  }
+  const capZ = zc + CH - BRIDGE_CLEAR * SQ2 - 0.3;
+  cuts.push(keep(CrossSection.ofPolygons([[[S + g - BRIDGE_CLEAR, capZ], [Lt - S - g + BRIDGE_CLEAR, capZ],
+    [Lt - S - g + BRIDGE_CLEAR, BIG], [S + g - BRIDGE_CLEAR, BIG]]])));
+  top = keep(top.subtract(keep(CrossSection.union(cuts))));
+  const yEnd = q.bridgeHalf ? Lt / 2 : Lt;
+  let body = keep(Manifold.intersection([outer, prismX(top, -Xo - 1, Xo + 1), box(-Xo - 1, 0, -BIG, Xo + 1, yEnd, BIG)]));
+  body = keep(body.subtract(cavity));
+  if (q.latches) {
+    const latch = makeLatch(k, H, tw, LATCH_HALF);
+    const ls = [];
+    for (const c of q.bridgeHalf ? [S / 2] : [S / 2, Lt - S / 2]) ls.push(place(latch, -90, Xo, c), place(latch, 90, -Xo, c));
+    body = keep(Manifold.union([body, ...ls]));
+  }
+  return body;
+}

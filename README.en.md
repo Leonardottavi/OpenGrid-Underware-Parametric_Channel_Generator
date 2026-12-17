@@ -39,6 +39,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Hook | single 1W | single or double, width in cells, cells mounted on a snap, grooves per side, cable opening, inner height, thickness, depth |
 | Holder | 90 × 40 mm | sleeve for power supplies and boxes (e.g. Flexispot): object width and thickness, clearance, wall thickness, depth in cells, number of snaps, floor window, end stop. For long objects print several holders in a row |
 | Winder | 3 cells | plate on the snaps with two arms to wind cables that are too long. Footprint in whole cells (28 mm) so other parts fit next to it: width, arm length and thickness, cable space, retaining tip, depth, chosen slots. Shows the estimated capacity in metres |
+| Snap slot position | top | hooks, holders and winders deeper than one cell: bottom, centre, top or mm from the bottom. The snap slides in from the nearest end: at the bottom and top the slot has the standard length, in between it is longer |
 | Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right) |
 | Width | 1 cell | in openGrid cells (28 mm). >1 cell: each wall clips onto the outer snaps |
 | Length | 2 cells | straight and ramp: in cells, or free mm (latches only in complete cells) |
@@ -51,6 +52,23 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 The **snaps** (base, grip and compatibility) stay as fixed downloads: they are the interface with
 openGrid and with the Underware parts, so they must not change with the parameters. The app offers
 them as they are.
+
+## The app
+
+- **Gallery** (button in the middle of the top bar, or key `G`): every part by category —
+  Channels, Curves and junctions, Open pieces, Bridges, Accessories — with real 3D pictures, plus your
+  **favourites** (☆ saves the current configuration in the browser) and the openGrid snap files.
+- **Panel** with collapsible groups, generated from the part description: sliders with a number field
+  and unit, a ↺ button to go back to the default value, notes where useful.
+- **3D preview** with two views: *Print* (oriented as in the exported file, on the bed grid)
+  and *Mounted* (as it hangs under the openGrid board, shown see-through). Size dimensions,
+  grid, 3D/front/top views (keys `1` `2` `3`), PNG picture.
+- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`).
+- Bottom bar always visible: size, useful measures, volume and estimated PLA weight, **3MF**, **STL**,
+  add to the list and a link to share.
+- **Print list**: collect several parts (with quantities) and download them as **one 3MF**, already laid out on the bed.
+- Geometry is computed in a Web Worker: the interface stays smooth even with heavy parts.
+- Light/dark theme, Italian/English, phone layout.
 
 ## 1. Desktop app (Windows)
 
@@ -92,11 +110,26 @@ With the old CGAL backend the warning "may not be a valid 2-manifold" can appear
 ## Structure
 
 ```
-web/              static site (index.html, app.js, geometry.js, export.js, i18n.js, vendor/, assets/)
-openscad/         OpenSCAD version for MakerWorld / OpenSCAD desktop
-server.js         local server for the desktop version
-test/verify.mjs   comparison with the original models (npm test)
+web/
+  index.html, css/app.css      interface
+  js/main.js                   start-up and wiring
+  js/parts.js                  part registry: categories, controls, statistics, presets
+  js/controls.js, exits.js     panel generated from the registry, side exit editor
+  js/viewer.js, thumbs.js      3D preview and gallery pictures
+  js/gallery.js, printlist.js  gallery/favourites and print list
+  js/state.js                  parameters, undo/redo, link, favourites and list (localStorage)
+  js/worker.js, builder.js     geometry computed in a Web Worker
+  js/export.js, naming.js      3MF (also multi-object) and STL, file names
+  js/i18n.js                   IT/EN texts
+  geometry/                    geometry (manifold-3d): params, kit, channels, accessories
+  vendor/, assets/             libraries and snap files
+openscad/                      OpenSCAD version for MakerWorld / OpenSCAD desktop
+server.js                      local server for the desktop version
+test/                          checks (npm test, npm run test:scad)
 ```
+
+To add a parameter: geometry (`web/geometry/`), control in `web/js/parts.js`, texts in
+`web/js/i18n.js` and the same parameter in the OpenSCAD file. `npm test` checks that texts and limits are consistent.
 
 ## Verification
 
@@ -104,7 +137,17 @@ test/verify.mjs   comparison with the original models (npm test)
 npm test
 ```
 
-Compares volume and bounding box of the generated parts with the original 3MF files.
+- compares volume and size of the generated parts with the original 3MF files and checks the part rules;
+- compares 92 configurations with the values stored in `test/baseline.json` (unwanted geometry changes);
+  after an intended change, update it with `node test/baseline.mjs --write`;
+- checks the part registry: every text exists in Italian and English, limits and presets are consistent.
+
+```powershell
+npm run test:scad
+```
+
+Renders the same configurations with OpenSCAD (WebAssembly) and compares the volumes with the web app.
+It is slow (a few minutes): narrow it with a filter, e.g. `npm run test:scad -- hook`.
 
 ## Notes
 
