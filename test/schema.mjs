@@ -88,7 +88,8 @@ for (const p of PRESETS) {
   for (const c of SHAPES[q.shape].groups.flatMap((gr) => gr.controls)) {
     if ((c.type !== 'cells' && c.type !== 'mm') || !(c.show?.(q) ?? true)) continue;
     const lo = val(c.numMin ?? c.min, q), hi = val(c.numMax ?? c.max, q);
-    check(q[c.key] >= lo - 1e-9 && q[c.key] <= hi + 1e-9, `preset ${p.id}: ${c.key}=${q[c.key]} outside ${lo}..${hi}`);
+    const v = c.get ? c.get(q) : q[c.key]; // the value the slider shows
+    check(v >= lo - 1e-9 && v <= hi + 1e-9, `preset ${p.id}: ${c.key}=${v} outside ${lo}..${hi}`);
   }
 }
 

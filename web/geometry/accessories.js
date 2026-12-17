@@ -1,7 +1,7 @@
 // Accessories that slide onto the Underware snaps: cable hook, holder (sleeve for a power
 // supply or other box) and cable winder. All share one frame: profile in XY (Y towards the
 // board, plate with the dovetail snap slots on top), extruded along Z.
-import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, SLOT_WB, holderDz, holderWi, holderSlotMask, holderMaxSlots, maxSlots, partDz, slotMask, slotXs, slotZ } from './params.js';
+import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, SLOT_WB, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, HOLDER_WIN_MIN, holderSlotMask, holderMaxSlots, maxSlots, partDz, slotMask, slotXs, slotZ } from './params.js';
 import { chamferedExtrude, snapSlots } from './kit.js';
 
 // ---------------- hook ----------------
@@ -115,17 +115,17 @@ export function buildHolder(k, q) {
   // floor opening, open at the far end (the top when printed): no edge to bridge, so no supports.
   // It starts above the bottom rim (or a thicker floor lip at the start); a floor lip at the far end keeps
   // its band, so there the opening stops below it.
-  const fl = q.holderStopFrom === 'floor';
-  const w0 = Math.max(HOLDER_RIM_Z, fl && stopAt.includes('start') ? th : 0);
-  const endLip = fl && stopAt.includes('end');
-  const wx = L.Wi - 2 * HOLDER_RIM;
+  // Its length is counted down from that open end (holderWindowL).
+  const span = holderWindowSpan(q), endLip = span.endLip;
+  const w0 = span.end - holderWindowL(q);
+  const wx = holderWindowW(q), xw = t + (L.Wi - wx) / 2; // centred across the floor
   const r = Math.min(5, wx / 2 - 0.1);
-  const w1 = endLip ? Dz - Math.max(HOLDER_RIM_Z, th) : Dz + r + 1;
+  const w1 = endLip ? span.end : Dz + r + 1;
   const wz = w1 - w0;
-  if (q.holderWindow && wx > 10 && wz > 6) {
+  if (q.holderWindow && wx >= HOLDER_WIN_MIN - 1e-9 && wz > 6) {
     // rounded opening in the floor (drawn in the XZ plane); with endLip the corners at both ends are rounded
     const rr = Math.min(r, wz / 2 - 0.1);
-    const wcs = keep(keep(keep(CrossSection.square([wx - 2 * rr, wz - 2 * rr])).translate([t + HOLDER_RIM + rr, w0 + rr])).offset(rr, 'Round', 2, 48));
+    const wcs = keep(keep(keep(CrossSection.square([wx - 2 * rr, wz - 2 * rr])).translate([xw + rr, w0 + rr])).offset(rr, 'Round', 2, 48));
     cuts.push(keep(keep(keep(wcs.extrude(t + 2)).rotate([90, 0, 0])).translate([0, t + 1, 0])));
   }
   return keep(body.subtract(keep(Manifold.union(cuts))));

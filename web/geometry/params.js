@@ -59,6 +59,8 @@ export const DEFAULTS = Object.freeze({
   holderMount: 0,        // holder: snap slots (0 = as many as fit), the most central ones; used when holderSlots is empty
   holderSlots: '',       // holder: which slot positions are used, one 0/1 per position ('' = from holderMount)
   holderWindow: true,    // holder: floor opened up to the far end (lighter, ventilated, printable without supports)
+  holderWindowW: 0,      // holder: width of the floor opening (mm), 0 = automatic (HOLDER_RIM on each side)
+  holderWindowL: 0,      // holder: length of the floor opening from its open end (mm), 0 = as long as possible
   holderStop: 'none',    // holder: end stop lip: 'none' | 'start' (z = 0) | 'end' (far end) | 'both'
   holderStopFrom: 'floor', // holder: the lip rises from the 'floor' or hangs from the 'top' plate
   holderStopHeight: 8,   // holder: lip height into the cavity (mm)
@@ -90,6 +92,8 @@ export const SLOT_DEPTH = 4.15, SLOT_WB = 10.15, SLOT_WT = 7.65, SLOT_B = 1.212,
 export const HOOK_CHAMFER = 0.6;
 // holder: stop lip height, floor window margins
 export const HOLDER_RIM = 10, HOLDER_RIM_Z = 6;
+// floor opening width: at least HOLDER_WIN_MIN, leaving at least HOLDER_RIM_MIN of floor on each side
+export const HOLDER_WIN_MIN = 10, HOLDER_RIM_MIN = 3;
 // bridge: clearance under the crossed channel
 export const BRIDGE_CLEAR = 0.2;
 // hub: corner posts
@@ -232,6 +236,7 @@ export function clampParams(p) {
   q.holderMount = int(q.holderMount, 0, holderMaxSlots(q));
   q.holderSlots = holderSlotMask(q);
   q.holderWindow = q.holderWindow === true || q.holderWindow === 'true';
+  q.holderWindowW = +q.holderWindowW > 0 ? num(q.holderWindowW, HOLDER_WIN_MIN, holderWindowMax(q), 0) : 0;
   // legacy boolean (true = lip at the far end)
   if (q.holderStop === true || q.holderStop === 'true') q.holderStop = 'end';
   if (q.holderStop === false || q.holderStop === 'false') q.holderStop = 'none';
@@ -239,6 +244,7 @@ export function clampParams(p) {
   q.holderStopFrom = pick(q.holderStopFrom, ['floor', 'top']);
   q.holderStopHeight = num(q.holderStopHeight, 1, q.holderHeight + q.holderClear, 8);
   q.holderStopThick = num(q.holderStopThick, 1, Math.min(10, holderDz(q) / 2 - 1), 3);
+  q.holderWindowL = +q.holderWindowL > 0 ? num(q.holderWindowL, Math.min(HOLDER_WIN_MIN, holderWindowSpan(q).max), holderWindowSpan(q).max, 0) : 0;
   q.winderCells = int(q.winderCells, 2, 8);
   q.winderArm = num(q.winderArm, 15, 80, 45);
   q.winderThick = num(q.winderThick, 4, 12, 6);
@@ -297,6 +303,19 @@ export function holderDz(q) { return q.holderDepthMode === 'mm' ? q.holderDepthM
 export function holderWi(q) {
   return q.holderWidthMode === 'cells' ? q.holderWidthCells * q.pitch - 2 * q.holderWall : q.holderWidth + 2 * q.holderClear;
 }
+/** Floor opening width: holderWindowW, or automatic (HOLDER_RIM on each side). */
+export function holderWindowW(q) { return q.holderWindowW > 0 ? q.holderWindowW : holderWi(q) - 2 * HOLDER_RIM; }
+/** Floor opening along the depth: it ends at `end` (the open top end, or below a floor lip there) and
+ *  can start as low as `start` (bottom rim or a floor lip at the start); max = longest opening. */
+export function holderWindowSpan(q) {
+  const Dz = holderDz(q), fl = q.holderStopFrom === 'floor', th = q.holderStopThick;
+  const s0 = q.holderStop === 'start' || q.holderStop === 'both', s1 = q.holderStop === 'end' || q.holderStop === 'both';
+  const start = Math.max(HOLDER_RIM_Z, fl && s0 ? th : 0), end = fl && s1 ? Dz - Math.max(HOLDER_RIM_Z, th) : Dz;
+  return { start, end, endLip: fl && s1, max: +Math.max(0, end - start).toFixed(2) };
+}
+/** Floor opening length: holderWindowL, or as long as possible. */
+export function holderWindowL(q) { const s = holderWindowSpan(q); return q.holderWindowL > 0 ? Math.min(q.holderWindowL, s.max) : s.max; }
+export function holderWindowMax(q) { return +(holderWi(q) - 2 * HOLDER_RIM_MIN).toFixed(2); }
 function holderOuter(q) { return holderWi(q) + 2 * q.holderWall; }
 /** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
  *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */

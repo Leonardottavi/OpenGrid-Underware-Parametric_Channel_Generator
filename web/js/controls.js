@@ -51,13 +51,14 @@ export function createPanel(root, { set, hover }) {
       update = (q) => {
         const min = val(c.min, q), max = val(c.max, q), step = c.step ?? 1;
         range.min = min; range.max = max; range.step = step;
-        range.value = q[c.key];
-        range.style.setProperty('--p', `${max > min ? ((q[c.key] - min) / (max - min)) * 100 : 0}%`);
+        const v = c.get ? c.get(q) : q[c.key]; // shown value (e.g. an automatic one)
+        range.value = v;
+        range.style.setProperty('--p', `${max > min ? ((v - min) / (max - min)) * 100 : 0}%`);
         if (field) {
           field.min = c.numMin ?? min; field.max = c.numMax ?? max; field.step = Math.min(step, 0.1);
-          if (document.activeElement !== field) field.value = +(+q[c.key]).toFixed(2);
+          if (document.activeElement !== field) field.value = +(+v).toFixed(2);
         }
-        if (out) out.textContent = c.fmt ? tr(c.fmt(q, q[c.key])) : `${q[c.key]}×`;
+        if (out) out.textContent = c.fmt ? tr(c.fmt(q, v)) : `${v}×`;
       };
     } else if (c.type === 'seg') {
       const seg = h('div', { class: 'seg', role: 'radiogroup' });

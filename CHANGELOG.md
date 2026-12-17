@@ -10,7 +10,8 @@
   agganci scelti posizione per posizione sempre sulla griglia di 28 mm, battuta di fine corsa configurabile
   (lato, dal fondo o dalla piastra, altezza, spessore) raccordata al profilo.
 - **Fondo aperto** del supporto: l'apertura arriva fino al bordo superiore di stampa, quindi niente ponti e
-  niente supporti di stampa.
+  niente supporti di stampa. Larghezza e lunghezza dell'apertura si regolano con due cursori (larghezza
+  automatica: 10 mm di fondo per lato, minimo 3 mm; lunghezza misurata dal bordo aperto, di base la massima).
 - **Avvolgicavo**: ingombro a celle intere (2–8 × 28 mm) per montare altro accanto, due bracci con
   dentino di ritenuta, stima della capacità in metri.
 
@@ -56,7 +57,8 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
   snap slots chosen position by position, always on the 28 mm grid, configurable end stop
   (side, from the floor or the plate, height, thickness) blended into the profile.
 - **Open floor** on the holder: the opening runs up to the top edge as printed, so nothing to bridge
-  and no print supports.
+  and no print supports. Opening width and length have their own sliders (width automatic: 10 mm of
+  floor on each side, at least 3 mm; length measured from the open edge, longest by default).
 - **Cable winder**: whole-cell footprint (2–8 × 28 mm) so other parts fit next to it, two arms with a
   retaining tip, capacity estimate in metres.
 

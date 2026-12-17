@@ -141,6 +141,10 @@ holder_mount = 0; // [0:1:9]
 holder_slots = "";
 // Floor opened up to the top end (lighter, ventilated, prints without supports)
 holder_window = true;
+// Width of the floor opening, centred (mm); 0 = automatic (10 mm of floor on each side), at least 3 mm each side
+holder_window_width = 0; // [0:0.5:250]
+// Length of the floor opening, from its open end (top as printed) downwards (mm); 0 = as long as possible
+holder_window_length = 0; // [0:0.5:256]
 // End stop: lip at the start (side on the print bed), at the end, or both
 holder_stop = "none"; // [none:None, start:Start, end:End, both:Both]
 // The stop rises from the floor or hangs from the top plate (board side)
@@ -785,10 +789,14 @@ module holder_part() {
   // It starts above the bottom rim (or a thicker floor lip at the start); a floor lip at the far end
   // keeps its band, so there the opening stops below it.
   fl = holder_stop_from != "top";
-  z0 = max(HOLDER_RIM_Z, fl && ho_s0 ? ho_th : 0);
-  wx = ho_Wi - 2 * HOLDER_RIM;
+  zmin = max(HOLDER_RIM_Z, fl && ho_s0 ? ho_th : 0);
+  zend = fl && ho_s1 ? Dz - max(HOLDER_RIM_Z, ho_th) : Dz; // the opening ends here (open end or below a floor lip)
+  lmax = max(0, zend - zmin);
+  z0 = zend - (holder_window_length > 0 ? clampf(holder_window_length, min(10, lmax), lmax) : lmax);
+  wx = holder_window_width > 0 ? clampf(holder_window_width, 10, ho_Wi - 6) : ho_Wi - 2 * HOLDER_RIM;
+  xw = ho_t + (ho_Wi - wx) / 2; // centred across the floor
   r0 = min(5, wx / 2 - 0.1);
-  z1 = fl && ho_s1 ? Dz - max(HOLDER_RIM_Z, ho_th) : Dz + r0 + 1;
+  z1 = fl && ho_s1 ? zend : Dz + r0 + 1;
   wz = z1 - z0;
   r = min(r0, wz / 2 - 0.1);
   zs = ho_s0 ? ho_th : HOOK_CHAMFER; ze = ho_s1 ? Dz - ho_th : Dz - HOOK_CHAMFER;
@@ -805,9 +813,9 @@ module holder_part() {
     // slots on the grid of the full set (never at half-pitch positions); standard length:
     // round stop half a cell from the open far end, whatever the depth
     snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, slot_zc(Dz), slot_open(Dz));
-    if (holder_window && wx > 10 && wz > 6)
+    if (holder_window && wx >= 10 - 1e-9 && wz > 6)
       translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
-        translate([ho_t + HOLDER_RIM + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
+        translate([xw + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
   }
 }
 

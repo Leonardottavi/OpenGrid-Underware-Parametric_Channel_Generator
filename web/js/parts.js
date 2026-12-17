@@ -10,7 +10,7 @@
 // (number field limits when wider than the slider), show(q), hint, fmt(q, value), patch (extra values set
 // together with the control, e.g. the legacy holderMount when the slot mask is edited).
 
-import { BASE_HEIGHT, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
+import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
 
 const linear = (q) => q.shape === 'straight' || q.shape === 'ramp';
 const pathShape = (q) => q.shape === 'S' || q.shape === 'Y';
@@ -94,6 +94,8 @@ const C = {
   holderWall: { type: 'mm', label: 'holderWall', min: 2, max: 6, step: 0.1 },
   holderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint', patch: { holderMount: 0 } },
   holderWindow: { type: 'check', label: 'holderWindow', hint: 'holderWindowHint' },
+  holderWindowW: { type: 'mm', label: 'holderWindowW', min: HOLDER_WIN_MIN, max: holderWindowMax, step: 0.5, get: holderWindowW, show: (q) => q.holderWindow, hint: 'holderWindowWHint' },
+  holderWindowL: { type: 'mm', label: 'holderWindowL', min: (q) => Math.min(HOLDER_WIN_MIN, holderWindowSpan(q).max), max: (q) => holderWindowSpan(q).max, step: 0.5, get: holderWindowL, show: (q) => q.holderWindow && holderWindowSpan(q).max > HOLDER_WIN_MIN, hint: 'holderWindowLHint' },
   holderStop: { type: 'seg', label: 'holderStop', options: [['none', 'stopNone'], ['start', 'stopStart'], ['end', 'stopEnd'], ['both', 'stopBoth']] },
   holderStopFrom: { type: 'seg', label: 'holderStopFrom', show: (q) => q.holderStop !== 'none', options: [['floor', 'stopFloor'], ['top', 'stopTop']] },
   holderStopHeight: { type: 'mm', label: 'holderStopHeight', min: 1, max: (q) => +(q.holderHeight + q.holderClear).toFixed(1), step: 0.5, show: (q) => q.holderStop !== 'none' },
@@ -170,7 +172,7 @@ export const SHAPES = {
     cat: 'accessories', label: 'shHolder', title: 'shHolderT', icon: 'M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5M8 10h8v5H8z',
     groups: [
       g('object', 'holderObject', ['holderWidthMode', 'holderWidth', 'holderWidthCells', 'holderDepthMode', 'holderDepth', 'holderDepthMm', 'holderHeight', 'holderClear', 'holderWall']),
-      g('mount', 'holderMounting', ['holderSlots', 'slotPos', 'slotPosMm', 'holderWindow']),
+      g('mount', 'holderMounting', ['holderSlots', 'slotPos', 'slotPosMm', 'holderWindow', 'holderWindowW', 'holderWindowL']),
       g('stop', 'holderStop', ['holderStop', 'holderStopFrom', 'holderStopHeight', 'holderStopThick']),
     ],
     stats: (q, d, r, f) => [sizeRow(r, f), ['stHolderIn', `${f(d.inner[0])} × ${f(d.inner[1])} mm`], ['stSnaps', `${d.slots}`]],

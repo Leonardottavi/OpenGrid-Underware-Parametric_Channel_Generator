@@ -123,6 +123,15 @@ for (const [p, size, slots, genus] of [
   const all = holderLayout(clampParams({ shape: 'holder' })).slots;
   const ok = [1, 2, 3].every((n) => holderLayout(clampParams({ shape: 'holder', holderMount: n })).slots.every((x) => all.some((a) => Math.abs(a - x) < 1e-9)));
   check('holder: fewer slots stay on the full-set grid', ok, all.map((x) => x.toFixed(1)).join(', '));
+  // floor opening width: wider opening = less material, same outer size; automatic = 10 mm rim each side
+  {
+    const vol = (w) => buildChannel(wasm, clampParams({ shape: 'holder', holderWindowW: w })).volume;
+    const v0 = vol(0), vAuto = vol(71.6), v20 = vol(20), v80 = vol(80);
+    check('holder: opening width (auto = 71.6 mm, wider = lighter)', Math.abs(v0 - vAuto) < 1e-6 && v20 > v0 && v80 < v0, [v20, v0, v80].map((v) => v.toFixed(0)).join(' > '));
+    const vl = (l) => buildChannel(wasm, clampParams({ shape: 'holder', holderDepth: 3, holderWindowL: l })).volume;
+    const l0 = vl(0), lMax = vl(78), l20 = vl(20);
+    check('holder: opening length (auto = longest, shorter = heavier)', Math.abs(l0 - lMax) < 1e-6 && l20 > l0, [l20, l0].map((v) => v.toFixed(0)).join(' > '));
+  }
   // width in cells: outer width = cells × pitch, slots centred on the cells
   const wc = [1, 2, 4, 9].map((n) => { const L = holderLayout(clampParams({ shape: 'holder', holderWidthMode: 'cells', holderWidthCells: n })); return { n, L }; });
   check('holder: width in cells = cells × 28 mm, slots on cell centres',
