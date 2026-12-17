@@ -127,6 +127,10 @@ holder_clear = 0.8; // [0:0.1:3]
 holder_wall = 3; // [2:0.1:6]
 // Depth along the snap (cells); for long objects print several holders
 holder_depth = 1; // [1:1:4]
+// Use a free depth in mm instead of cells (the snap slots keep the standard length)
+holder_use_free_depth = false;
+// Free depth (mm)
+holder_depth_mm = 28; // [28:0.1:112]
 // Snap slots (0 = as many as fit)
 holder_mount = 0; // [0:1:9]
 // Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = use holder_mount
@@ -697,7 +701,7 @@ module hook_profile() {
 }
 module hook_part() {
   Dz = h_depth * S;
-  Ys = h_Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = h_Yt - SLOT_T; zc = S / 2;
+  Ys = h_Yt - SLOT_DEPTH; y1 = Ys + SLOT_B; y2 = h_Yt - SLOT_T; zc = Dz - S / 2; // standard-length slots
   difference() {
     // body: profile extruded along Z, edges of both end faces chamfered (3 steps of 0.2 mm)
     union() {
@@ -731,7 +735,7 @@ ho_n = clampi(holder_mount, 0, ho_max) == 0 ? ho_max : clampi(holder_mount, 0, h
 ho_i0 = floor((ho_max - ho_n) / 2);
 ho_user = [for (i = [0 : ho_max - 1]) i < len(holder_slots) && holder_slots[i] == "1"];
 ho_mask = len([for (b = ho_user) if (b) 1]) > 0 ? ho_user : [for (i = [0 : ho_max - 1]) i >= ho_i0 && i < ho_i0 + ho_n];
-ho_Dz = clampi(holder_depth, 1, 4) * S;
+ho_Dz = holder_use_free_depth ? clampf(holder_depth_mm, 28, 112) : clampi(holder_depth, 1, 4) * S;
 ho_stop = holder_stop == true ? "end" : holder_stop == false ? "none" : holder_stop;
 ho_s0 = ho_stop == "start" || ho_stop == "both";
 ho_s1 = ho_stop == "end" || ho_stop == "both";
@@ -778,8 +782,9 @@ module holder_part() {
         translate([0, 0, Dz - (i + 1) * 0.2]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) holder_profile(ho_s1);
       }
     }
-    // slots on the grid of the full set (never at half-pitch positions)
-    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, S / 2);
+    // slots on the grid of the full set (never at half-pitch positions); standard length:
+    // round stop half a cell from the open far end, whatever the depth
+    snap_slots([for (i = [0 : ho_max - 1]) if (ho_mask[i]) ho_W / 2 + (i - (ho_max - 1) / 2) * S], ho_Yt, Dz, Dz - S / 2);
     if (holder_window && wx > 10 && wz > 6)
       translate([0, ho_t + 1, 0]) rotate([90, 0, 0]) linear_extrude(ho_t + 2)
         translate([ho_t + HOLDER_RIM + r, z0 + r]) offset(r = r, $fn = 48) square([wx - 2 * r, wz - 2 * r]);
@@ -819,7 +824,7 @@ module winder_part() {
       for (i = [0 : 2]) for (z = [i * 0.2, Dz - (i + 1) * 0.2])
         translate([0, 0, z]) linear_extrude(0.2) offset(r = -(HOOK_CHAMFER - (i + 0.5) * 0.2), $fn = 48) winder_profile();
     }
-    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, S / 2);
+    snap_slots([for (i = [0 : wi_max - 1]) if (wi_mask[i]) wi_W / 2 + (i - (wi_max - 1) / 2) * S], wi_Yt, Dz, Dz - S / 2);
   }
 }
 

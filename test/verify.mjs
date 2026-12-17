@@ -132,6 +132,14 @@ for (const [p, size, slots, genus] of [
   check('holder: wide holder, slots at both ends', wide.slots.length === 2 && Math.abs(wide.slots[1] - wide.slots[0] - 6 * 28) < 1e-9);
   check('holder: empty mask falls back to holderMount', holderLayout(clampParams({ shape: 'holder', holderSlots: '000', holderMount: 1 })).slots[0] === all[1]);
 }
+{
+  const r = buildChannel(wasm, { shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 45 });
+  check('holder: free depth 45 mm', r.status === 'NoError' && Math.abs(r.size[2] - 45) < 1e-6, r.size.map((v) => v.toFixed(1)).join(' x '));
+  // standard slots: one extra cell of depth adds exactly a full solid cell of profile (no longer slot)
+  const v1 = vol({ shape: 'holder', holderWindow: false }), v2 = vol({ shape: 'holder', holderWindow: false, holderDepth: 2 });
+  const v3 = vol({ shape: 'holder', holderWindow: false, holderDepth: 3 });
+  check('holder: slot length does not grow with depth', Math.abs((v3 - v2) - (v2 - v1)) < 0.5, `${(v2 - v1).toFixed(1)} vs ${(v3 - v2).toFixed(1)}`);
+}
 check('holder window removes material', vol({ shape: 'holder' }) < vol({ shape: 'holder', holderWindow: false }) - 500);
 check('holder stop adds material', vol({ shape: 'holder', holderStop: 'end' }) > vol({ shape: 'holder' }) + 500);
 check('holder stop start = end (mirror)', Math.abs(vol({ shape: 'holder', holderStop: 'start' }) - vol({ shape: 'holder', holderStop: 'end' })) < 0.01);

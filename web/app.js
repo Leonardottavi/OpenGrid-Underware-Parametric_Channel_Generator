@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import Module from './vendor/manifold.js';
-import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh } from './geometry.js';
+import { DEFAULTS, BASE_HEIGHT, buildPart, clampParams, describe, exitJoints, openCells, transformMesh, holderDz } from './geometry.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 
@@ -342,13 +342,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 const sliders = ['widthUnits', 'lengthUnits', 'lengthMm', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd',
   'wallThickness', 'floorThickness', 'radius', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
   'bridgeCross', 'crossHeight', 'hookCells', 'hookMount', 'hookGrooves', 'hookDepth', 'hookInner', 'hookGap', 'hookWall',
-  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderStopHeight', 'holderStopThick',
+  'holderWidth', 'holderHeight', 'holderClear', 'holderWall', 'holderDepth', 'holderDepthMm', 'holderStopHeight', 'holderStopThick',
   'winderCells', 'winderArm', 'winderThick', 'winderPocket', 'winderLip', 'winderDepth', 'winderCable'];
 const countSliders = new Set(['widthUnits', 'lengthUnits', 'armA', 'armB', 'armC', 'armD', 'offsetUnits', 'transUnits',
   'bridgeCross', 'hookCells', 'hookMount', 'hookDepth', 'holderDepth', 'winderCells', 'winderDepth']);
 const SEGS = [['shape', 'shape'], ['heightMode', 'heightMode'], ['lengthMode', 'lengthMode'], ['pathStyle', 'pathStyle'],
   ['offsetDir', 'offsetDir'], ['yBranches', 'yBranches'], ['hookSides', 'hookSides'], ['cornerEnd', 'cornerEnd'],
-  ['holderStop', 'holderStop'], ['holderStopFrom', 'holderStopFrom']];
+  ['holderStop', 'holderStop'], ['holderStopFrom', 'holderStopFrom'], ['holderDepthMode', 'holderDepthMode']];
 const checks = ['capStart', 'capEnd', 'latches', 'yMain', 'bridgeHalf', 'holderWindow'];
 const hide = (id, h) => { $(id).hidden = h; };
 const fmt = (x, d = 1) => (+x.toFixed(d)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
@@ -359,7 +359,7 @@ function syncUI() {
   $('widthUnits').max = q.shape === 'hub' ? 3 : 6;
   $('hookMount').max = q.hookCells;
   $('holderStopHeight').max = $('holderStopHeightNum').max = +(q.holderHeight + q.holderClear).toFixed(1);
-  $('holderStopThick').max = $('holderStopThickNum').max = +Math.min(10, q.holderDepth * q.pitch / 2 - 1).toFixed(1);
+  $('holderStopThick').max = $('holderStopThickNum').max = +Math.min(10, holderDz(q) / 2 - 1).toFixed(1);
   $('winderPocket').max = $('winderPocketNum').max = +Math.max(8, (q.winderCells * q.pitch - 10) / 2 - q.winderThick).toFixed(1);
   $('hookGap').max = $('hookGapNum').max = q.hookInner - 2;
   $('crossHeight').max = $('crossHeightNum').max = +Math.min(60, (q.bridgeCross + 2) * q.pitch / 2 - 2).toFixed(1);
@@ -384,6 +384,7 @@ function syncUI() {
   hide('secSize', acc); hide('secThick', acc); hide('secEnds', acc); hide('secHook', !hook); hide('secHolder', !holder); hide('secWinder', !winder);
   renderSlotPicker(q, 'holderSlots', { holderMount: 0 });
   renderSlotPicker(q, 'winderSlots');
+  hide('rowHolderCells', q.holderDepthMode === 'mm'); hide('rowHolderMm', q.holderDepthMode !== 'mm');
   for (const id of ['rowStopFrom', 'rowStopHeight', 'rowStopThick']) hide(id, q.holderStop === 'none');
   hide('rowOffset', !path); hide('rowTrans', !path); hide('rowPathStyle', !path);
   hide('rowOffsetDir', sh !== 'S'); hide('rowYBranches', sh !== 'Y'); hide('rowYMain', sh !== 'Y');
@@ -569,7 +570,8 @@ function fileName(ext) {
     return parts.join('-') + '.' + ext;
   }
   if (q.shape === 'holder') {
-    parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`, `${q.holderDepth}d`];
+    parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`,
+      q.holderDepthMode === 'mm' ? `${+q.holderDepthMm.toFixed(1)}mm` : `${q.holderDepth}d`];
     if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
     if (!q.holderWindow) parts.push('solid');
     if (q.holderSlots.includes('0')) parts.push(`s${q.holderSlots}`);

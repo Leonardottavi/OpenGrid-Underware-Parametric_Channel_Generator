@@ -69,6 +69,8 @@ export const DEFAULTS = Object.freeze({
   holderClear: 0.8,      // holder: clearance around the object (mm)
   holderWall: 3,         // holder: wall / floor thickness (mm)
   holderDepth: 1,        // holder: depth along the snap (cells)
+  holderDepthMode: 'cells', // holder: depth in 'cells' (holderDepth) or free 'mm' (holderDepthMm)
+  holderDepthMm: 28,     // holder: free depth (mm)
   holderMount: 0,        // holder: snap slots (0 = as many as fit), the most central ones; used when holderSlots is empty
   holderSlots: '',       // holder: which slot positions are used, one 0/1 per position ('' = from holderMount)
   holderWindow: true,    // holder: opening in the floor (lighter, ventilated)
@@ -236,6 +238,8 @@ export function clampParams(p) {
   q.holderClear = num(q.holderClear, 0, 3, 0.8);
   q.holderWall = num(q.holderWall, 2, 6, 3);
   q.holderDepth = int(q.holderDepth, 1, 4);
+  q.holderDepthMode = pick(q.holderDepthMode, ['cells', 'mm']);
+  q.holderDepthMm = num(q.holderDepthMm, 28, 112, 28);
   q.holderMount = int(q.holderMount, 0, holderMaxSlots(q));
   q.holderSlots = holderSlotMask(q);
   q.holderWindow = q.holderWindow === true || q.holderWindow === 'true';
@@ -245,7 +249,7 @@ export function clampParams(p) {
   q.holderStop = pick(q.holderStop, ['none', 'start', 'end', 'both']);
   q.holderStopFrom = pick(q.holderStopFrom, ['floor', 'top']);
   q.holderStopHeight = num(q.holderStopHeight, 1, q.holderHeight + q.holderClear, 8);
-  q.holderStopThick = num(q.holderStopThick, 1, Math.min(10, q.holderDepth * q.pitch / 2 - 1), 3);
+  q.holderStopThick = num(q.holderStopThick, 1, Math.min(10, holderDz(q) / 2 - 1), 3);
   q.winderCells = int(q.winderCells, 2, 8);
   q.winderArm = num(q.winderArm, 15, 80, 45);
   q.winderThick = num(q.winderThick, 4, 12, 6);
@@ -267,6 +271,8 @@ export function clampParams(p) {
 }
 
 // holder: outer width and the number of snap slots that fit on its top plate
+// holder depth along the snap (mm)
+export function holderDz(q) { return q.holderDepthMode === 'mm' ? q.holderDepthMm : q.holderDepth * q.pitch; }
 function holderOuter(q) { return q.holderWidth + 2 * q.holderClear + 2 * q.holderWall; }
 /** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
  *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */
@@ -902,7 +908,7 @@ function buildHook(k, q) {
     layers.push(prismZ(inset, i * 0.2, (i + 1) * 0.2), prismZ(inset, Dz - (i + 1) * 0.2, Dz - i * 0.2));
   }
   let body = keep(Manifold.union(layers));
-  body = keep(body.subtract(snapSlots(k, L.slots, L.Yt, Dz, q.pitch / 2)));
+  body = keep(body.subtract(snapSlots(k, L.slots, L.Yt, Dz, Dz - q.pitch / 2)));
   return body;
 }
 
@@ -937,7 +943,7 @@ function buildHolder(k, q) {
   const { Manifold, CrossSection, keep, prismZ } = k;
   const L = holderLayout(q);
   const { t, W, Yp, Yt } = L;
-  const Dz = q.holderDepth * q.pitch;
+  const Dz = holderDz(q);
   const rect = (x0, y0, x1, y1) => keep(keep(CrossSection.square([x1 - x0, y1 - y0])).translate([x0, y0]));
   const rnd = (cs, r) => keep(keep(cs.offset(-r, 'Round', 2, 48)).offset(r, 'Round', 2, 48));
   // outer outline with rounded corners, cavity with small fillets
@@ -961,7 +967,8 @@ function buildHolder(k, q) {
       prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - (i + 1) * 0.2, Dz - i * 0.2));
   }
   const body = keep(Manifold.union(layers));
-  const cuts = [snapSlots(k, L.slots, Yt, Dz, q.pitch / 2)];
+  // slots of standard length: round stop half a cell from the open far end, whatever the depth
+  const cuts = [snapSlots(k, L.slots, Yt, Dz, Dz - q.pitch / 2)];
   // floor window: same size with or without stops; it only steps back when a floor lip is thicker than the rim
   const fl = q.holderStopFrom === 'floor';
   const w0 = Math.max(HOLDER_RIM_Z, fl && stopAt.includes('start') ? th : 0);
@@ -1014,7 +1021,7 @@ function buildWinder(k, q) {
     layers.push(prismZ(inset, i * 0.2, (i + 1) * 0.2), prismZ(inset, Dz - (i + 1) * 0.2, Dz - i * 0.2));
   }
   const body = keep(Manifold.union(layers));
-  return keep(body.subtract(snapSlots(k, L.slots, Yt, Dz, q.pitch / 2)));
+  return keep(body.subtract(snapSlots(k, L.slots, Yt, Dz, Dz - q.pitch / 2))); // standard-length slots
 }
 
 /** Apply a print transform ({rotX deg, dz}) to a mesh, returning a plain mesh object. */
