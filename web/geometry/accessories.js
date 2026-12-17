@@ -1,8 +1,8 @@
 // Accessories that slide onto the Underware snaps: cable hook, holder (sleeve for a power
 // supply or other box) and cable winder. All share one frame: profile in XY (Y towards the
 // board, plate with the dovetail snap slots on top), extruded along Z.
-import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, SLOT_WB, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, HOLDER_WIN_MIN, holderSlotMask, holderMaxSlots, maxSlots, partDz, slotMask, slotXs, slotZ, snapCols, snapRowZs, snapMapRows, snapSeatList, SLOT_KEY_R, SLOT_KEY_SLIDE } from './params.js';
-import { chamferedExtrude, snapSeats, snapSlots } from './kit.js';
+import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, SLOT_WB, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, HOLDER_WIN_MIN, holderSlotMask, holderMaxSlots, maxSlots, partDz, slotMask, slotXs, slotZ, snapCols, snapRowZs, snapRails, winderRailMask } from './params.js';
+import { chamferedExtrude, snapSlots } from './kit.js';
 
 // ---------------- hook ----------------
 // 2D profile in (x, y): y = 0 under the cables, y = top against the grid.
@@ -85,8 +85,8 @@ export function holderLayout(q) {
   const W = Wi + 2 * t, Yp = t + Hi, Yt = Yp + HOOK_PLATE;
   // slots always sit on the same pitch grid (the full set, centred on the plate);
   // fewer slots = the most central ones of that set, so they never move to half-pitch positions
-  const seats = snapSeatList(q, W), slots = seats.map((s) => s.x);
-  return { t, Wi, Hi, W, Yp, Yt, slots, seats };
+  const rails = snapRails(q, W);
+  return { t, Wi, Hi, W, Yp, Yt, rails, slots: rails.map((r) => r.x), snaps: rails.reduce((a, r) => a + r.n, 0) };
 }
 
 export function buildHolder(k, q) {
@@ -110,8 +110,8 @@ export function buildHolder(k, q) {
     p0: stopAt.includes('start') ? lipProf : null, z0: th,
     p1: stopAt.includes('end') ? lipProf : null, z1: Dz - th,
   });
-  // slots of standard length: round stop half a cell from the open far end, whatever the depth
-  const cuts = [snapSeats(k, L.seats, Yt, Dz)];
+  // one rail per chosen column, open at the far end, round stop at its innermost snap
+  const cuts = [railCuts(k, L.rails, Yt, Dz)];
   // floor opening, open at the far end (the top when printed): no edge to bridge, so no supports.
   // It starts above the bottom rim (or a thicker floor lip at the start); a floor lip at the far end keeps
   // its band, so there the opening stops below it.
@@ -144,8 +144,8 @@ export function winderLayout(q) {
   const d = q.winderCable;
   const turns = Math.floor((m - tw) / d) * Math.floor(h / d); // each turn passes through both pockets
   const turnLen = 2 * (W - 2 * m) + 2 * Dz + Math.PI * d;
-  const seats = snapSeatList(q, W), slots = seats.map((s) => s.x);
-  return { W, ta, m, La, Yt, Dz, tw, h, turns, turnLen, capacity: turns * turnLen, slots, seats };
+  const rails = snapRails(q, W);
+  return { W, ta, m, La, Yt, Dz, tw, h, turns, turnLen, capacity: turns * turnLen, rails, slots: rails.map((r) => r.x), snaps: rails.reduce((a, r) => a + r.n, 0) };
 }
 
 export function buildWinder(k, q) {
@@ -164,31 +164,37 @@ export function buildWinder(k, q) {
   prof = keep(keep(prof.offset(3, 'Round', 2, 48)).offset(-3, 'Round', 2, 48));
   prof = keep(keep(prof.offset(-1.5, 'Round', 2, 48)).offset(1.5, 'Round', 2, 48));
   const body = chamferedExtrude(k, prof, Dz);
-  return keep(body.subtract(snapSeats(k, L.seats, Yt, Dz)));
+  return keep(body.subtract(railCuts(k, L.rails, Yt, Dz)));
+}
+
+// rails: each a slot from the open far end down to the stop at its innermost snap
+function railCuts(k, rails, Yt, Dz) {
+  return k.keep(k.Manifold.union(rails.map((r) => snapSlots(k, [r.x], Yt, Dz, r.zc, 1))));
 }
 
 // ---------- snap plan (panel editor and 3D picking) ----------
-/** The snap grid of a holder or winder plate: columns xs across, rows zs along the depth (row 0 at the open
- *  end), seats in use (rows of 0/1), plate face Yt and the sizes the editor draws. */
+/** The snap rails of a holder or winder plate: columns xs across, snap rows zs along the depth (row 0 at the
+ *  open end), lens = snaps on each column's rail (0 = unused), plate face Yt and the sizes the editor draws. */
 export function snapPlan(q) {
-  let W, Yt;
-  if (q.shape === 'holder') ({ W, Yt } = holderLayout(q));
-  else if (q.shape === 'winder') ({ W, Yt } = winderLayout(q));
+  let W, Yt, mask;
+  if (q.shape === 'holder') { ({ W, Yt } = holderLayout(q)); mask = holderSlotMask(q); }
+  else if (q.shape === 'winder') { ({ W, Yt } = winderLayout(q)); mask = winderRailMask(q); }
   else return null;
   const m = snapCols(q), P = q.pitch;
   const xs = Array.from({ length: m }, (_, i) => W / 2 + (i - (m - 1) / 2) * P);
-  return { W, Dz: partDz(q), Yt, xs, zs: snapRowZs(q), rows: snapMapRows(q), pitch: P, slotHalf: SLOT_WB,
-    keyR: SLOT_KEY_R, slide: SLOT_KEY_SLIDE, plate: HOOK_PLATE };
+  return { W, Dz: partDz(q), Yt, xs, lens: [...mask].map(Number), zs: snapRowZs(q), pitch: P, slotHalf: SLOT_WB, plate: HOOK_PLATE };
 }
-/** Patch that sets the seats from a function (i column, j row) -> on; null if no seat would be left. */
-export function snapPatch(q, on) {
+/** Patch that sets the rails from a function (i column, plan) -> snaps on that rail; null if no rail would be left. */
+export function snapPatch(q, len) {
   const plan = snapPlan(q);
   if (!plan) return null;
-  const rows = plan.zs.map((_, j) => plan.xs.map((_, i) => (on(i, j, plan) ? '1' : '0')).join(''));
-  return rows.join('').includes('1') ? { snapMap: rows.join('-') } : null;
+  const bits = plan.xs.map((_, i) => Math.max(0, Math.min(plan.zs.length, len(i, plan)))).join('');
+  if (!/[1-9]/.test(bits)) return null;
+  return q.shape === 'holder' ? { holderSlots: bits, holderMount: 0 } : { winderSlots: bits };
 }
-/** Patch that turns seat (i, j) on or off (at least one seat stays on). */
+/** Patch for a click on snap (i column, j row): the rail of column i reaches down to that snap; clicking its
+ *  innermost snap shortens it by one (off when it was a single snap; at least one rail stays). */
 export function toggleSnap(q, i, j = 0) {
   const plan = snapPlan(q);
-  return plan && snapPatch(q, (a, b) => (a === i && b === j ? plan.rows[b][a] !== '1' : plan.rows[b][a] === '1'));
+  return plan && snapPatch(q, (a, p) => (a !== i ? p.lens[a] : p.lens[a] === j + 1 ? j : j + 1));
 }

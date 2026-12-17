@@ -57,7 +57,7 @@ export const canRedo = () => future.length > 0;
 export function toHash(p = params) {
   const q = clampParams(p);
   const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'))
-    || (/^(holder|winder)Slots$/.test(k) && !q[k].includes('0'));
+    || (/^(holder|winder)Slots$/.test(k) && /^1*$/.test(q[k])); // one snap on every column = default
   return Object.keys(DEFAULTS).filter((k) => !isDefault(k)).map((k) => `${k}=${encodeURIComponent(q[k])}`).join('&');
 }
 export function fromHash(hash) {

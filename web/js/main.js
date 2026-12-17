@@ -57,8 +57,8 @@ function jointAt(p) {
   const j = Math.floor(p.y / q.pitch);
   return j >= 0 && j < cells ? { i: j, side, cell: true } : null;
 }
-// snap seat of a holder / winder under the pointer: on the plate (either face or inside a seat), the grid cell
-// (column within half a pitch across, row by the cell along the depth) that holds the seat
+// snap of a holder / winder under the pointer: on the plate (either face or inside a rail), the grid cell
+// (column within half a pitch across, row by the cell along the depth; the first row reaches the open end)
 function snapAt(p) {
   const plan = last && snapPlan(last.params);
   if (!p || !plan) return null;

@@ -57,7 +57,7 @@ export const DEFAULTS = Object.freeze({
   holderDepthMode: 'cells', // holder: depth in 'cells' (holderDepth) or free 'mm' (holderDepthMm)
   holderDepthMm: 28,     // holder: free depth (mm)
   holderMount: 0,        // holder: snap slots (0 = as many as fit), the most central ones; used when holderSlots is empty
-  holderSlots: '',       // holder: which slot positions are used, one 0/1 per position ('' = from holderMount)
+  holderSlots: '',       // holder: snap rails, one digit per column = snaps on that rail from the open end (0 = unused; '' = from holderMount)
   holderWindow: true,    // holder: floor opened up to the far end (lighter, ventilated, printable without supports)
   holderWindowW: 0,      // holder: width of the floor opening (mm), 0 = automatic (HOLDER_RIM on each side)
   holderWindowL: 0,      // holder: length of the floor opening from its open end (mm), 0 = as long as possible
@@ -72,9 +72,7 @@ export const DEFAULTS = Object.freeze({
   winderLip: 3,          // winder: height of the retaining tip at the end of each ledge (mm)
   winderDepth: 1,        // winder: depth along the snap (cells)
   winderCable: 7,        // winder: cable diameter, only for the capacity estimate (mm)
-  winderSlots: '',       // winder: which slot positions are used ('' = all)
-  snapMap: '',           // holder/winder: snap seats on the grid, rows from the open end joined by '-', one 0/1 per column
-                         // ('' = only the row at the open end, with holderSlots / winderSlots)
+  winderSlots: '',       // winder: snap rails, one digit per column like holderSlots ('' = all, one snap each)
   slotPos: 'top',        // hook/holder/winder: where the snap stops along the depth: 'bottom' | 'center' | 'top' | 'mm'
   slotPosMm: 14,         // hook/holder/winder: snap centre from the bottom (z = 0) when slotPos = 'mm'
   pitch: 28,             // openGrid pitch – do not change for openGrid
@@ -91,8 +89,6 @@ export const D2R = Math.PI / 180;
 // hook snap slot (dovetail), measured on the original hooks
 export const HOOK_PLATE = 7.4;  // plate thickness above the inner cavity
 export const SLOT_DEPTH = 4.15, SLOT_WB = 10.15, SLOT_WT = 7.65, SLOT_B = 1.212, SLOT_T = 0.438;
-// snap seats away from the open end: entry pocket (snap radius + 0.25 mm) half a cell towards the open end
-export const SLOT_KEY_R = SLOT_WB + 0.25, SLOT_KEY_SLIDE = 14;
 export const HOOK_CHAMFER = 0.6;
 // holder: stop lip height, floor window margins
 export const HOLDER_RIM = 10, HOLDER_RIM_Z = 6;
@@ -257,10 +253,9 @@ export function clampParams(p) {
   q.winderLip = num(q.winderLip, 0, 10, 3);
   q.winderDepth = int(q.winderDepth, 1, 3);
   q.winderCable = num(q.winderCable, 2, 15, 7);
-  q.winderSlots = slotMask(q.winderSlots, 0, maxSlots(q.winderCells * q.pitch, q.pitch));
+  q.winderSlots = winderRailMask(q);
   q.slotPos = pick(q.slotPos, ['top', 'center', 'bottom', 'mm']);
   q.slotPosMm = num(q.slotPosMm, 0, 1000, 14);
-  q.snapMap = snapMapNorm(q);
   if (q.shape === 'hook' || q.shape === 'holder' || q.shape === 'winder') {
     const [lo, hi] = slotZRange(q);
     q.slotPosMm = Math.min(hi, Math.max(lo, q.slotPosMm));
@@ -302,10 +297,11 @@ export function slotZ(q) {
   }
   return { zc: Math.max(Dz - P / 2, Dz / 2), open: 1 };
 }
-// ---------- snap grid of holders and winders ----------
-// Columns: the slot positions across the plate (centred, one pitch apart). Rows: along the depth, the first
-// half a cell from the open far end (top as printed), then one per cell, while the round stop keeps 2 mm
-// of wall. Both follow the openGrid pitch, so every seat sits on a snap of the board.
+// ---------- snap rails of holders and winders ----------
+// Columns: the slot positions across the plate (centred, one pitch apart). Each chosen column is one continuous
+// rail from the open far end (top as printed) down to a round stop: all its snaps slide in from that end.
+// Snap rows sit half a cell from the open end, then one per cell, while the stop keeps 2 mm of wall; both
+// follow the openGrid pitch, so every snap of the rail sits on a snap of the board.
 export function snapCols(q) {
   return q.shape === 'holder' ? holderMaxSlots(q) : maxSlots(q.winderCells * q.pitch, q.pitch);
 }
@@ -314,33 +310,20 @@ export function snapRowZs(q) {
   const n = Math.max(1, Math.floor((z0 - SLOT_END_MIN) / P + 1e-9) + 1);
   return Array.from({ length: n }, (_, j) => +(z0 - j * P).toFixed(4));
 }
-// row at the open end from the column choice (holderSlots / winderSlots), the other rows empty
-function snapMapDefault(q) {
-  const m = snapCols(q), n = snapRowZs(q).length;
-  const row0 = q.shape === 'holder' ? holderSlotMask(q) : slotMask(q.winderSlots, 0, m);
-  return [row0, ...Array.from({ length: n - 1 }, () => '0'.repeat(m))];
+/** Rail mask: one digit per column = snaps on that rail (0 = unused), at most the rows that fit; with no rail
+ *  left, the `mount` most central columns get one snap each (0 = all). */
+export function railMask(s, mount, m, n) {
+  const d = Array.from({ length: m }, (_, i) => Math.min(n, +(/[0-9]/.test(String(s ?? '')[i]) ? String(s)[i] : 0)));
+  if (d.some((v) => v > 0)) return d.join('');
+  return slotMask('', mount, m);
 }
-/** Seats in use, one 0/1 string per row (row 0 at the open end). */
-export function snapMapRows(q) {
-  if (q.shape !== 'holder' && q.shape !== 'winder') return null;
-  const m = snapCols(q), n = snapRowZs(q).length;
-  const rows = String(q.snapMap || '').split('-').filter((r) => r.length);
-  // a different number of columns (width changed) or no seat left: back to the default
-  if (!rows.length || rows.some((r) => r.length !== m || /[^01]/.test(r))) return snapMapDefault(q);
-  const out = Array.from({ length: n }, (_, j) => rows[j] ?? '0'.repeat(m));
-  return out.join('').includes('1') ? out : snapMapDefault(q);
-}
-// stored form: '' when it is the default
-function snapMapNorm(q) {
-  if (q.shape !== 'holder' && q.shape !== 'winder') return String(q.snapMap || '').replace(/[^01-]/g, '');
-  const rows = snapMapRows(q).join('-');
-  return rows === snapMapDefault(q).join('-') ? '' : rows;
-}
-/** Seats in use: { x, z } on the plate. */
-export function snapSeatList(q, W) {
-  const m = snapCols(q), zs = snapRowZs(q), rows = snapMapRows(q), seats = [];
-  rows.forEach((r, j) => { for (let i = 0; i < m; i++) if (r[i] === '1') seats.push({ i, j, x: W / 2 + (i - (m - 1) / 2) * q.pitch, z: zs[j] }); });
-  return seats;
+// (rows counted for that shape, so the choice survives switching parts)
+export function winderRailMask(q) { const w = { ...q, shape: 'winder' }; return railMask(q.winderSlots, 0, snapCols(w), snapRowZs(w).length); }
+/** Rails of a holder / winder plate of width W: { i, x, n (snaps), zc (stop = centre of the innermost snap) }. */
+export function snapRails(q, W) {
+  const mask = q.shape === 'holder' ? holderSlotMask(q) : winderRailMask(q), m = mask.length, zs = snapRowZs(q), out = [];
+  for (let i = 0; i < m; i++) if (+mask[i] > 0) out.push({ i, x: W / 2 + (i - (m - 1) / 2) * q.pitch, n: +mask[i], zc: zs[+mask[i] - 1] });
+  return out;
 }
 export const HOLDER_MAX_CELLS = 9, HOLDER_MAX_LEN = 256; // up to a 256 mm print bed
 export function holderDz(q) { return q.holderDepthMode === 'mm' ? q.holderDepthMm : q.holderDepth * q.pitch; }
@@ -362,9 +345,9 @@ export function holderWindowSpan(q) {
 export function holderWindowL(q) { const s = holderWindowSpan(q); return q.holderWindowL > 0 ? Math.min(q.holderWindowL, s.max) : s.max; }
 export function holderWindowMax(q) { return +(holderWi(q) - 2 * HOLDER_RIM_MIN).toFixed(2); }
 function holderOuter(q) { return holderWi(q) + 2 * q.holderWall; }
-/** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
- *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */
-export function holderSlotMask(q) { return slotMask(q.holderSlots, q.holderMount, holderMaxSlots(q)); }
+/** Effective rail mask of a holder: one digit per position of the full set (centred, pitch apart) = snaps on
+ *  that rail. An explicit holderSlots with at least one rail wins; otherwise holderMount picks the most central ones. */
+export function holderSlotMask(q) { return railMask(q.holderSlots, q.holderMount, holderMaxSlots(q), snapRowZs({ ...q, shape: 'holder' }).length); }
 export function holderMaxSlots(q) { return maxSlots(holderOuter(q), q.pitch); }
 // snap slots that fit on a plate of width W (centred, pitch apart)
 export function maxSlots(W, pitch) { return Math.max(1, Math.floor((W - 2 * SLOT_WB - 2) / pitch) + 1); }

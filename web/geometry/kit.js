@@ -1,5 +1,5 @@
 // Shared helpers on top of manifold-3d: memory-tracked kit, latches, snap slots, result packaging.
-import { HOOK_CHAMFER, SLOT_B, SLOT_DEPTH, SLOT_KEY_R, SLOT_KEY_SLIDE, SLOT_T, SLOT_WB, SLOT_WT } from './params.js';
+import { HOOK_CHAMFER, SLOT_B, SLOT_DEPTH, SLOT_T, SLOT_WB, SLOT_WT } from './params.js';
 
 // ---------------- shared helpers ----------------
 export function makeKit(wasm) {
@@ -66,27 +66,6 @@ export function finish(k, body, q, printTransform = null) {
 
 // snap slots in a top plate at Y = Yt: dovetail along Z, open at the far end, round stop at zc
 // open = 1: the slot runs from the stop to the far end (z = Dz); -1: to z = 0
-// snap seats of holders and winders, each with its own dovetail and round stop at z, open towards the far
-// end (z = Dz). A seat half a cell from that end is the standard slot running out of the part; a seat further
-// in gets an entry pocket SLOT_KEY_SLIDE towards the far end: the snap goes straight in there, then the part
-// slides SLOT_KEY_SLIDE until every snap sits against its stop.
-export function snapSeats(k, seats, Yt, Dz) {
-  const { Manifold, CrossSection, keep, prismZ } = k;
-  const Ys = Yt - SLOT_DEPTH, y1 = Ys + SLOT_B, y2 = Yt - SLOT_T;
-  const disc = (prof) => keep(keep(keep(CrossSection.ofPolygons([prof])).revolve(96)).rotate([-90, 0, 0]));
-  const stop = disc([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]);
-  const entry = disc([[0, Ys], [SLOT_KEY_R, Ys], [SLOT_KEY_R, Yt + 1], [0, Yt + 1]]);
-  const cuts = [];
-  for (const { x, z } of seats) {
-    const ze = z + SLOT_KEY_SLIDE, out = ze >= Dz - 1e-6;
-    cuts.push(keep(stop.translate([x, 0, z])));
-    cuts.push(prismZ([[x - SLOT_WB, Ys], [x + SLOT_WB, Ys], [x + SLOT_WB, y1], [x + SLOT_WT, y2], [x + SLOT_WT, Yt + 1],
-      [x - SLOT_WT, Yt + 1], [x - SLOT_WT, y2], [x - SLOT_WB, y1]], z, out ? Dz + 1 : ze));
-    if (!out) cuts.push(keep(entry.translate([x, 0, ze])));
-  }
-  return keep(Manifold.union(cuts));
-}
-
 export function snapSlots(k, xs, Yt, Dz, zc, open = 1) {
   const { Manifold, CrossSection, keep, prismZ } = k;
   const Ys = Yt - SLOT_DEPTH, y1 = Ys + SLOT_B, y2 = Yt - SLOT_T;

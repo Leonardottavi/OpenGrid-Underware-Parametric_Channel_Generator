@@ -123,13 +123,14 @@ export const SCAD_CASES = [
   // snap slot position along the depth
   ['slot hook bot', ['shape="hook"', 'hook_depth=2', 'slot_position="bottom"'], { shape: 'hook', hookDepth: 2, slotPos: 'bottom' }],
   ['slot hook mm', ['shape="hook"', 'hook_depth=2', 'slot_position="mm"', 'slot_position_mm=1'], { shape: 'hook', hookDepth: 2, slotPos: 'mm', slotPosMm: 1 }],
-  // snap grid of holders and winders
-  ['grid corners', ['shape="holder"', 'holder_depth=3', 'snap_map="101-000-101"', 'holder_stop="start"'],
-    { shape: 'holder', holderDepth: 3, snapMap: '101-000-101', holderStop: 'start' }],
-  ['grid mm', ['shape="holder"', 'holder_use_free_depth=true', 'holder_depth_mm=70', 'snap_map="010-111"'],
-    { shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70, snapMap: '010-111' }],
-  ['grid long', ['shape="holder"', 'holder_depth=8', 'holder_use_cell_width=true', 'holder_width_cells=4', 'snap_map="1001-0000-0000-0110-0000-0000-0000-1001"'],
-    { shape: 'holder', holderDepth: 8, holderWidthMode: 'cells', holderWidthCells: 4, snapMap: '1001-0000-0000-0110-0000-0000-0000-1001' }],
-  ['grid winder', ['shape="winder"', 'winder_depth=3', 'snap_map="010-101"'], { shape: 'winder', winderDepth: 3, snapMap: '010-101' }],
-  ['grid bad map', ['shape="holder"', 'holder_depth=2', 'snap_map="10-01"', 'holder_slots="101"'], { shape: 'holder', holderDepth: 2, snapMap: '10-01', holderSlots: '101' }],
+  // snap rails of holders and winders: one digit per column = snaps on that rail
+  ['rail 303', ['shape="holder"', 'holder_depth=3', 'holder_slots="303"', 'holder_stop="start"'],
+    { shape: 'holder', holderDepth: 3, holderSlots: '303', holderStop: 'start' }],
+  ['rail mm', ['shape="holder"', 'holder_use_free_depth=true', 'holder_depth_mm=70', 'holder_slots="212"'],
+    { shape: 'holder', holderDepthMode: 'mm', holderDepthMm: 70, holderSlots: '212' }],
+  ['rail long', ['shape="holder"', 'holder_depth=8', 'holder_use_cell_width=true', 'holder_width_cells=4', 'holder_slots="8118"'],
+    { shape: 'holder', holderDepth: 8, holderWidthMode: 'cells', holderWidthCells: 4, holderSlots: '8118' }],
+  ['rail winder', ['shape="winder"', 'winder_depth=3', 'winder_slots="203"'], { shape: 'winder', winderDepth: 3, winderSlots: '203' }],
+  ['rail too long', ['shape="holder"', 'holder_depth=2', 'holder_slots="919"'], { shape: 'holder', holderDepth: 2, holderSlots: '919' }],
+  ['rail none', ['shape="holder"', 'holder_depth=2', 'holder_slots="000"', 'holder_mount=1'], { shape: 'holder', holderDepth: 2, holderSlots: '000', holderMount: 1 }],
 ];

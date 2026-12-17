@@ -103,9 +103,10 @@
   "case holder solid": {"volume":12974.385,"size":[38,23.4,28],"genus":1,"status":"NoError"},
   "case slot hook bot": {"volume":20712.416,"size":[28,27.4,56],"genus":0,"status":"NoError"},
   "case slot hook mm": {"volume":20852.655,"size":[28,27.4,56],"genus":0,"status":"NoError"},
-  "case grid corners": {"volume":82711.232,"size":[97.6,51.2,84],"genus":1,"status":"NoError"},
-  "case grid mm": {"volume":65429.329,"size":[97.6,51.2,70],"genus":1,"status":"NoError"},
-  "case grid long": {"volume":245395.079,"size":[112,51.2,224],"genus":1,"status":"NoError"},
-  "case grid winder": {"volume":112115.99,"size":[84,52.4,84],"genus":0,"status":"NoError"},
-  "case grid bad map": {"volume":56126.554,"size":[97.6,51.2,56],"genus":1,"status":"NoError"}
+  "case rail 303": {"volume":78934.915,"size":[97.6,51.2,84],"genus":1,"status":"NoError"},
+  "case rail mm": {"volume":64822.444,"size":[97.6,51.2,70],"genus":1,"status":"NoError"},
+  "case rail long": {"volume":221891.955,"size":[112,51.2,224],"genus":1,"status":"NoError"},
+  "case rail winder": {"volume":108854.588,"size":[84,52.4,84],"genus":0,"status":"NoError"},
+  "case rail too long": {"volume":50273.85,"size":[97.6,51.2,56],"genus":1,"status":"NoError"},
+  "case rail none": {"volume":57734.178,"size":[97.6,51.2,56],"genus":1,"status":"NoError"}
 }

@@ -187,10 +187,9 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .snaps .sn-slot { cursor: pointer; outline: none; }
 .snaps .sn-hit { fill: transparent; transition: fill .12s; }
 .snaps .sn-slot:hover .sn-hit, .snaps .sn-slot:focus-visible .sn-hit { fill: var(--accent-soft); }
-.snaps .sn-slot path { fill: var(--accent); stroke: var(--accent-strong); stroke-width: .6; }
+.snaps .sn-rail { fill: var(--accent); stroke: var(--accent-strong); stroke-width: .6; pointer-events: none; }
 .snaps .sn-free { fill: transparent; stroke: var(--faint); stroke-width: .6; stroke-dasharray: 2 1.2; }
 .snaps .sn-slot:hover .sn-free { stroke: var(--accent); }
-.snaps .sn-key { fill: var(--accent-soft); stroke: var(--accent); stroke-width: .6; }
 .snaps .sn-dot { fill: var(--faint); pointer-events: none; }
 .snaps .sn-slot.on .sn-dot { fill: var(--accent-ink); }
 .snaps .sn-cap { font-size: 3.6px; text-anchor: middle; fill: var(--faint); }

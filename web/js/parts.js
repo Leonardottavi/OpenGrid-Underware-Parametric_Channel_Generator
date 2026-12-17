@@ -172,7 +172,8 @@ export const SHAPES = {
     cat: 'accessories', label: 'shHolder', title: 'shHolderT', icon: 'M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5M8 10h8v5H8z',
     groups: [
       g('object', 'holderObject', ['holderWidthMode', 'holderWidth', 'holderWidthCells', 'holderDepthMode', 'holderDepth', 'holderDepthMm', 'holderHeight', 'holderClear', 'holderWall']),
-      g('mount', 'holderMounting', ['holderSlots', 'holderWindow', 'holderWindowW', 'holderWindowL']),
+      g('mount', 'holderMounting', ['holderSlots']),
+      g('floor', 'holderFloor', ['holderWindow', 'holderWindowW', 'holderWindowL']),
       g('stop', 'holderStop', ['holderStop', 'holderStopFrom', 'holderStopHeight', 'holderStopThick']),
     ],
     stats: (q, d, r, f) => [sizeRow(r, f), ['stHolderIn', `${f(d.inner[0])} × ${f(d.inner[1])} mm`], ['stSnaps', `${d.slots}`]],
