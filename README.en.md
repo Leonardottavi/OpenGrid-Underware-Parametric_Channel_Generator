@@ -1,6 +1,6 @@
 # Parametric Underware for openGrid
 
-🇮🇹 [Versione italiana](README.md)
+🇮🇹 [Versione italiana](README.md) · [What is new in 2.0](CHANGELOG.md#english)
 
 Parametric generator for every **Underware for openGrid** part — straight channels, ramps,
 curves/corners (L), T and X junctions, S/Z offsets, Y junctions, open pieces (open T/X/Y/L),

@@ -87,6 +87,10 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
 .brand svg rect { fill: var(--accent); }
 .brand svg path { fill: none; stroke: var(--accent-ink); stroke-width: 3; stroke-linecap: round; }
 .brand b { display: block; font-size: 15px; letter-spacing: -.01em; }
+.brand .ver {
+  font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent); background: var(--accent-soft);
+  padding: 1px 6px; border-radius: 999px; vertical-align: 2px; letter-spacing: .02em;
+}
 .brand small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .partbtn {
   margin: 0 auto; gap: 10px; padding: 6px 8px 6px 12px; min-height: 44px; border-radius: var(--radius);

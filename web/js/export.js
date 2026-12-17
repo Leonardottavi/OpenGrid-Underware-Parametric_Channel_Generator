@@ -1,4 +1,5 @@
 // STL (binary) and 3MF export for a manifold-3d Mesh ({vertProperties, triVerts, numProp}).
+import { VERSION } from './version.js';
 
 export function meshToSTL(mesh) {
   const { vertProperties: vp, triVerts: tv, numProp: np } = mesh;
@@ -30,7 +31,7 @@ export function meshToSTL(mesh) {
 export function meshesTo3MF(objects, title = 'Underware') {
   const parts = [];
   parts.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
-  parts.push(`<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric</metadata>\n<resources>\n`);
+  parts.push(`<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric ${VERSION}</metadata>\n<resources>\n`);
   objects.forEach(({ mesh, name }, o) => {
     const { vertProperties: vp, triVerts: tv, numProp: np } = mesh;
     parts.push(`<object id="${o + 1}" name="${esc(name)}" type="model">\n<mesh>\n<vertices>\n`);

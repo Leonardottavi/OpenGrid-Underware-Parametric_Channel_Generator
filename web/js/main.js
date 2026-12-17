@@ -11,8 +11,10 @@ import { createPrintList } from './printlist.js';
 import { fileName } from './naming.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
+import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
+$('appVersion').textContent = `v${VERSION}`;
 const PLA_DENSITY = 1.24; // g/cm³
 let last = null;          // last build result
 const isLinear = (s) => s === 'straight' || s === 'ramp';

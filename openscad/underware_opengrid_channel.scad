@@ -1,4 +1,4 @@
-// Underware for openGrid – parametric parts: straight channel, ramp (height transition),
+// Underware for openGrid – parametric parts, version 2.0.0: straight channel, ramp (height transition),
 // curve/corner (L), T, X, S/Z offset, Y junction, open T/X/Y/L pieces (whole-cell side
 // openings, open corner), extreme X hub, bridge, cable hook, holder (sleeve for a
 // power supply or other box) and cable winder (stores cables that are too long).

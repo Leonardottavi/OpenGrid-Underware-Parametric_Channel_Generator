@@ -104,6 +104,14 @@ for (const f of readdirSync(dir)) {
   for (const m of src.matchAll(/['"]([A-Za-z][A-Za-z0-9]+)['"]/g)) if (m[1] in it) used.add(m[1]);
 }
 
+// 5. one version everywhere
+{
+  const { VERSION } = await import('../web/js/version.js');
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const scad = readFileSync(new URL('../openscad/underware_opengrid_channel.scad', import.meta.url), 'utf8').match(/version (\d+\.\d+\.\d+)/)?.[1];
+  check(VERSION === pkg && scad === pkg, `version: package ${pkg}, web ${VERSION}, OpenSCAD ${scad}`);
+}
+
 const unused = Object.keys(it).filter((k) => !used.has(k));
 console.log(`schema: ${Object.keys(ALL_CONTROLS).length} controls, ${Object.keys(SHAPES).length} shapes, ${PRESETS.length} presets, ${Object.keys(it).length} texts`);
 if (unused.length) console.log(`note: ${unused.length} texts not referenced directly: ${unused.join(', ')}`);

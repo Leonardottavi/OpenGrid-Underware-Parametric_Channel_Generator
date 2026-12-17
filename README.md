@@ -1,6 +1,6 @@
 # Underware Parametrico per openGrid
 
-🇬🇧 [English version](README.en.md)
+🇬🇧 [English version](README.en.md) · [Novità della versione 2.0](CHANGELOG.md)
 
 Generatore parametrico di tutti i pezzi **Underware for openGrid** — canali dritti, rampe, curve/angoli (L),
 raccordi a T e X, spostamenti S/Z, raccordi a Y, pezzi aperti (T/X/Y/L aperti), incrocio X estremo (hub),
