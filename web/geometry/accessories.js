@@ -112,15 +112,20 @@ export function buildHolder(k, q) {
   });
   // slots of standard length: round stop half a cell from the open far end, whatever the depth
   const cuts = [snapSlots(k, L.slots, Yt, Dz, slotZ(q).zc, slotZ(q).open)];
-  // floor window: same size with or without stops; it only steps back when a floor lip is thicker than the rim
+  // floor opening, open at the far end (the top when printed): no edge to bridge, so no supports.
+  // It starts above the bottom rim (or a thicker floor lip at the start); a floor lip at the far end keeps
+  // its band, so there the opening stops below it.
   const fl = q.holderStopFrom === 'floor';
   const w0 = Math.max(HOLDER_RIM_Z, fl && stopAt.includes('start') ? th : 0);
-  const w1 = Dz - Math.max(HOLDER_RIM_Z, fl && stopAt.includes('end') ? th : 0);
-  const wx = L.Wi - 2 * HOLDER_RIM, wz = w1 - w0;
+  const endLip = fl && stopAt.includes('end');
+  const wx = L.Wi - 2 * HOLDER_RIM;
+  const r = Math.min(5, wx / 2 - 0.1);
+  const w1 = endLip ? Dz - Math.max(HOLDER_RIM_Z, th) : Dz + r + 1;
+  const wz = w1 - w0;
   if (q.holderWindow && wx > 10 && wz > 6) {
-    // rounded window in the floor (drawn in the XZ plane)
-    const r = Math.min(5, wz / 2 - 0.1, wx / 2 - 0.1);
-    const wcs = keep(keep(keep(CrossSection.square([wx - 2 * r, wz - 2 * r])).translate([t + HOLDER_RIM + r, w0 + r])).offset(r, 'Round', 2, 48));
+    // rounded opening in the floor (drawn in the XZ plane); with endLip the corners at both ends are rounded
+    const rr = Math.min(r, wz / 2 - 0.1);
+    const wcs = keep(keep(keep(CrossSection.square([wx - 2 * rr, wz - 2 * rr])).translate([t + HOLDER_RIM + rr, w0 + rr])).offset(rr, 'Round', 2, 48));
     cuts.push(keep(keep(keep(wcs.extrude(t + 2)).rotate([90, 0, 0])).translate([0, t + 1, 0])));
   }
   return keep(body.subtract(keep(Manifold.union(cuts))));

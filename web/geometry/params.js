@@ -56,7 +56,7 @@ export const DEFAULTS = Object.freeze({
   holderDepthMm: 28,     // holder: free depth (mm)
   holderMount: 0,        // holder: snap slots (0 = as many as fit), the most central ones; used when holderSlots is empty
   holderSlots: '',       // holder: which slot positions are used, one 0/1 per position ('' = from holderMount)
-  holderWindow: true,    // holder: opening in the floor (lighter, ventilated)
+  holderWindow: true,    // holder: floor opened up to the far end (lighter, ventilated, printable without supports)
   holderStop: 'none',    // holder: end stop lip: 'none' | 'start' (z = 0) | 'end' (far end) | 'both'
   holderStopFrom: 'floor', // holder: the lip rises from the 'floor' or hangs from the 'top' plate
   holderStopHeight: 8,   // holder: lip height into the cavity (mm)

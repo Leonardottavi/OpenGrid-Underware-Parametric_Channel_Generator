@@ -135,7 +135,7 @@ holder_depth_mm = 28; // [28:0.1:112]
 holder_mount = 0; // [0:1:9]
 // Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = use holder_mount
 holder_slots = "";
-// Window in the floor (lighter, ventilated)
+// Floor opened up to the top end (lighter, ventilated, prints without supports)
 holder_window = true;
 // End stop: lip at the start (side on the print bed), at the end, or both
 holder_stop = "none"; // [none:Nessuna / None, start:Inizio / Start, end:Fine / End, both:Entrambe / Both]
@@ -776,11 +776,16 @@ module holder_profile(lip = false) {
 }
 module holder_part() {
   Dz = ho_Dz;
-  // floor window: same size with or without stops; it only steps back when a floor lip is thicker than the rim
+  // floor opening, open at the far end (the top when printed): no edge to bridge, so no supports.
+  // It starts above the bottom rim (or a thicker floor lip at the start); a floor lip at the far end
+  // keeps its band, so there the opening stops below it.
   fl = holder_stop_from != "top";
-  z0 = max(HOLDER_RIM_Z, fl && ho_s0 ? ho_th : 0); z1 = Dz - max(HOLDER_RIM_Z, fl && ho_s1 ? ho_th : 0);
-  wx = ho_Wi - 2 * HOLDER_RIM; wz = z1 - z0;
-  r = min(5, wz / 2 - 0.1, wx / 2 - 0.1);
+  z0 = max(HOLDER_RIM_Z, fl && ho_s0 ? ho_th : 0);
+  wx = ho_Wi - 2 * HOLDER_RIM;
+  r0 = min(5, wx / 2 - 0.1);
+  z1 = fl && ho_s1 ? Dz - max(HOLDER_RIM_Z, ho_th) : Dz + r0 + 1;
+  wz = z1 - z0;
+  r = min(r0, wz / 2 - 0.1);
   zs = ho_s0 ? ho_th : HOOK_CHAMFER; ze = ho_s1 ? Dz - ho_th : Dz - HOOK_CHAMFER;
   difference() {
     union() {

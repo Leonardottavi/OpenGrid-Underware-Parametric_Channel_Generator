@@ -91,7 +91,7 @@ const C = {
   holderDepth: { type: 'cells', aria: 'holderDepth', min: 1, max: 4, show: (q) => q.holderDepthMode !== 'mm' },
   holderDepthMm: { type: 'mm', aria: 'holderDepth', min: 28, max: 112, step: 0.5, show: (q) => q.holderDepthMode === 'mm', hint: 'holderDepthHint' },
   holderSlots: { type: 'mask', label: 'holderMount', hint: 'holderSlotsHint', patch: { holderMount: 0 } },
-  holderWindow: { type: 'check', label: 'holderWindow' },
+  holderWindow: { type: 'check', label: 'holderWindow', hint: 'holderWindowHint' },
   holderStop: { type: 'seg', label: 'holderStop', options: [['none', 'stopNone'], ['start', 'stopStart'], ['end', 'stopEnd'], ['both', 'stopBoth']] },
   holderStopFrom: { type: 'seg', label: 'holderStopFrom', show: (q) => q.holderStop !== 'none', options: [['floor', 'stopFloor'], ['top', 'stopTop']] },
   holderStopHeight: { type: 'mm', label: 'holderStopHeight', min: 1, max: (q) => +(q.holderHeight + q.holderClear).toFixed(1), step: 0.5, show: (q) => q.holderStop !== 'none' },

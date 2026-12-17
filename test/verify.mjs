@@ -107,11 +107,11 @@ for (const p of [
 }
 // holder (sleeve for a power supply): size follows the object, slots fit on the plate
 for (const [p, size, slots, genus] of [
-  [{ shape: 'holder', holderWidth: 90, holderHeight: 40 }, [97.6, 51.2, 28], 3, 2],
-  [{ shape: 'holder', holderWidth: 90, holderHeight: 40, holderStop: 'end', holderDepth: 3, holderMount: 2 }, [97.6, 51.2, 84], 2, 2],
-  [{ shape: 'holder', holderStop: 'both', holderStopFrom: 'top', holderStopHeight: 12, holderStopThick: 5, holderDepth: 2 }, [97.6, 51.2, 56], 3, 2],
+  [{ shape: 'holder', holderWidth: 90, holderHeight: 40 }, [97.6, 51.2, 28], 3, 1], // floor opening open at the top: genus 1
+  [{ shape: 'holder', holderWidth: 90, holderHeight: 40, holderStop: 'end', holderDepth: 3, holderMount: 2 }, [97.6, 51.2, 84], 2, 2], // floor lip at the top keeps the opening closed
+  [{ shape: 'holder', holderStop: 'both', holderStopFrom: 'top', holderStopHeight: 12, holderStopThick: 5, holderDepth: 2 }, [97.6, 51.2, 56], 3, 1],
   [{ shape: 'holder', holderWidth: 30, holderHeight: 12, holderWindow: false, holderWall: 4, holderClear: 0 }, [38, 23.4, 28], 1, 1],
-  [{ shape: 'holder', holderWidth: 250, holderHeight: 120 }, [257.6, 131.2, 28], 9, 2],
+  [{ shape: 'holder', holderWidth: 250, holderHeight: 120 }, [257.6, 131.2, 28], 9, 1],
 ]) {
   const r = buildChannel(wasm, p);
   const s = r.size.map((v) => +v.toFixed(2));
@@ -142,7 +142,7 @@ for (const [p, size, slots, genus] of [
 }
 check('holder window removes material', vol({ shape: 'holder' }) < vol({ shape: 'holder', holderWindow: false }) - 500);
 check('holder stop adds material', vol({ shape: 'holder', holderStop: 'end' }) > vol({ shape: 'holder' }) + 500);
-check('holder stop start = end (mirror)', Math.abs(vol({ shape: 'holder', holderStop: 'start' }) - vol({ shape: 'holder', holderStop: 'end' })) < 0.01);
+check('holder stop start = end (mirror, no floor opening)', Math.abs(vol({ shape: 'holder', holderWindow: false, holderStop: 'start' }) - vol({ shape: 'holder', holderWindow: false, holderStop: 'end' })) < 0.01);
 check('holder legacy stop=true = end', Math.abs(vol({ shape: 'holder', holderStop: true }) - vol({ shape: 'holder', holderStop: 'end' })) < 1e-6);
 check('holder taller stop adds material', vol({ shape: 'holder', holderStop: 'end', holderStopHeight: 20 }) > vol({ shape: 'holder', holderStop: 'end' }) + 500);
 // cable winder: footprint is a whole number of cells, slots at the cell centres
