@@ -1,5 +1,5 @@
 // Underware Parametrico – application entry: wires state, panel, worker, 3D view, gallery and print list.
-import { DEFAULTS, transformMesh } from '../geometry.js';
+import { DEFAULTS, transformMesh, snapPlan, toggleSnap } from '../geometry.js';
 import * as state from './state.js';
 import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
 import { createPanel } from './controls.js';
@@ -57,7 +57,21 @@ function jointAt(p) {
   const j = Math.floor(p.y / q.pitch);
   return j >= 0 && j < cells ? { i: j, side, cell: true } : null;
 }
+// snap slot of a holder / winder under the pointer: on the plate (either face or inside a slot), within half a pitch
+function snapAt(p) {
+  const plan = last && snapPlan(last.params);
+  if (!p || !plan) return null;
+  if (p.y < plan.Yt - plan.plate - 0.5 || p.y > plan.Yt + 0.5) return null; // anywhere on the plate
+  const i = plan.xs.findIndex((x) => Math.abs(p.x - x) <= plan.pitch / 2);
+  return i >= 0 ? i : null;
+}
+function snapMarker(i) {
+  const plan = last && snapPlan(last.params);
+  if (i == null || !plan) { viewer.marker(null); return; }
+  viewer.marker({ scale: [2 * plan.slotHalf + 1, plan.plate + 1.2, plan.Dz + 1.2], pos: [plan.xs[i], plan.Yt - plan.plate / 2, plan.Dz / 2] });
+}
 function marker(i, side, cell = false) {
+  if (side === 'snap') { snapMarker(i); return; }
   const q = last?.params;
   if (i == null || !q || !isLinear(q.shape)) { viewer.marker(null); return; }
   const { Xo, Xi, y0, y1, joints } = exitGeom(q);
@@ -71,8 +85,14 @@ function marker(i, side, cell = false) {
   });
 }
 const viewer = createViewer($('canvasWrap'), {
-  onHover(p) { const j = jointAt(p); marker(j?.i, j?.side, j?.cell); return !!j; },
+  onHover(p) {
+    const si = snapAt(p);
+    if (si != null) { snapMarker(si); return true; }
+    const j = jointAt(p); marker(j?.i, j?.side, j?.cell); return !!j;
+  },
   onPick(p) {
+    const si = snapAt(p);
+    if (si != null) { const patch = toggleSnap(last.params, si); if (patch) state.set(patch); return; }
     const j = jointAt(p);
     if (j) state.set((j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
   },

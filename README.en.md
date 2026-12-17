@@ -37,7 +37,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Open corner | none | straight channels in cells: the last cell becomes an open corner to the left or right (open L) |
 | Bridge | 1 channel | passes under 1–4 side-by-side channels; height of the crossed channel; "half only" for the open bridge |
 | Hook | single 1W | single or double, width in cells, cells mounted on a snap, grooves per side, cable opening, inner height, thickness, depth |
-| Holder | 90 × 40 mm | sleeve for power supplies and boxes (e.g. Flexispot): object width and thickness, clearance, wall thickness, depth in cells, number of snaps, floor open up to the top edge (prints without supports), end stop. For long objects print several holders in a row |
+| Holder | 90 × 40 mm | sleeve for power supplies and boxes (e.g. Flexispot): width from the object in mm or in whole cells, length in cells (up to 9) or mm (up to 256), object thickness, clearance, wall thickness, slots picked on the plate, floor open up to the top edge (prints without supports), end stop. For long objects print several holders in a row |
 | Winder | 3 cells | plate on the snaps with two arms to wind cables that are too long. Footprint in whole cells (28 mm) so other parts fit next to it: width, arm length and thickness, cable space, retaining tip, depth, chosen slots. Shows the estimated capacity in metres |
 | Snap slot position | top | hooks, holders and winders deeper than one cell: bottom, centre, top or mm from the bottom. The snap slides in from the nearest end: at the bottom and top the slot has the standard length, in between it is longer |
 | Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right) |
@@ -96,7 +96,7 @@ follows the browser language; force it with `?lang=en` or `?lang=it` in the addr
 
 MakerWorld parametric models use OpenSCAD. The file
 **`openscad/underware_opengrid_channel.scad`** contains the same geometry as the web app,
-with bilingual parameters in the Customizer:
+with its parameters in the Customizer (the file is in English only):
 
 1. MakerWorld → *Upload* → *Parametric Model Maker* (or "Customizable model").
 2. Upload `underware_opengrid_channel.scad`.

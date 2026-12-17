@@ -14,7 +14,7 @@ export function fileName(params, ext) {
     return parts.join('-') + '.' + ext;
   }
   if (q.shape === 'holder') {
-    parts = ['underware', 'holder', `${+q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`,
+    parts = ['underware', 'holder', `${q.holderWidthMode === 'cells' ? `${q.holderWidthCells}w` : +q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`,
       q.holderDepthMode === 'mm' ? `${+q.holderDepthMm.toFixed(1)}mm` : `${q.holderDepth}d`];
     if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
     if (!q.holderWindow) parts.push('solid');

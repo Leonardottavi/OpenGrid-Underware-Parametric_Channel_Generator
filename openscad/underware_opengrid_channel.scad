@@ -8,11 +8,11 @@
 // openGrid tiles (pitch 28 mm). Channels are exported with the floor on the bed.
 // The snaps themselves are the fixed openGrid interface: they are not generated here.
 
-/* [Forma / Shape] */
+/* [Shape] */
 // Shape of the part
-shape = "straight"; // [straight:Dritto / Straight, ramp:Rampa / Ramp (height transition), L:Curva o angolo / Curve or corner, T:Raccordo a T / T junction, X:Incrocio a X / X junction, S:Spostamento S-Z / S-Z offset, Y:Raccordo a Y / Y junction, hub:Incrocio X estremo / Extreme X hub, bridge:Ponte / Bridge, hook:Gancio / Hook, holder:Supporto / Holder, winder:Avvolgicavo / Cable winder]
+shape = "straight"; // [straight:Straight, ramp:Ramp (height transition), L:Curve or corner, T:T junction, X:X junction, S:S-Z offset, Y:Y junction, hub:Extreme X hub, bridge:Bridge, hook:Hook, holder:Holder, winder:Cable winder]
 
-/* [Dimensioni / Size] */
+/* [Size] */
 // Width in openGrid cells (28 mm each; hub: max 3)
 width_units = 1; // [1:1:6]
 // Straight/ramp: length in openGrid cells
@@ -38,17 +38,17 @@ offset_units = 1; // [1:1:6]
 // Length of the offset part (cells; curved paths get longer if needed)
 trans_units = 1; // [1:1:12]
 // Path of the offset part: curved (S, round Y) or diagonal (Z, straight Y)
-path_style = "round"; // [round:Curvo / Curved (S), straight:Diagonale / Diagonal (Z)]
+path_style = "round"; // [round:Curved (S), straight:Diagonal (Z)]
 // S/Z: direction of the offset
-offset_dir = "left"; // [left:Sinistra / Left, right:Destra / Right]
+offset_dir = "left"; // [left:Left, right:Right]
 // Y: branches
-y_branches = "left"; // [left:Sinistra / Left, right:Destra / Right, both:Entrambi / Both]
+y_branches = "left"; // [left:Left, right:Right, both:Both]
 // Y: the main channel continues straight (with both branches)
 y_main = true;
 
-/* [Altezza / Height] */
+/* [Height] */
 // Height in mm, or as a multiple of the base height (18.6 mm)
-height_mode = "mm"; // [mm:mm, mult:Multipli / Multiples of 18.6 mm]
+height_mode = "mm"; // [mm:mm, mult:Multiples of 18.6 mm]
 // Wall height in mm (ramp: start height). Original = 18.6
 wall_height = 18.6; // [10:0.1:60]
 // Wall height as multiple of 18.6 mm (ramp: start height)
@@ -58,13 +58,13 @@ wall_height_end = 37.2; // [10:0.1:80]
 // Ramp: end height as multiple of 18.6 mm
 height_mult_end = 2; // [0.5:0.25:4]
 
-/* [Spessori / Thickness] */
+/* [Thickness] */
 // Wall thickness (mm). Outer width stays fixed, the inside gets narrower
 wall_thickness = 2; // [1.2:0.1:5]
 // Floor thickness (mm)
 floor_thickness = 2; // [1.2:0.1:5]
 
-/* [Estremità / Ends] */
+/* [Ends] */
 // Straight/ramp: closed end at the start
 cap_start = false;
 // Straight/ramp: closed end at the end
@@ -72,9 +72,9 @@ cap_end = false;
 // Latches that clip onto the snaps
 latches = true;
 
-/* [Uscite laterali / Side exits] */
+/* [Side exits] */
 // Straight/ramp: which joints get a side exit
-exits_preset = "custom"; // [custom:Personalizzate / Custom, none:Nessuna / None, all:Tutte / All, left:Solo sinistra / Left only, right:Solo destra / Right only]
+exits_preset = "custom"; // [custom:Custom, none:None, all:All, left:Left only, right:Right only]
 // Custom: one character per joint from the start, 1 = exit, 0 = wall. Left side (e.g. "0101")
 exits_left = "";
 // Custom: same for the right side
@@ -82,15 +82,15 @@ exits_right = "";
 // Wall stub left above the floor at the exits (mm)
 open_height = 2.6; // [0:0.1:10]
 
-/* [Pezzi aperti / Open pieces] */
+/* [Open pieces] */
 // Straight (length in cells): whole-cell side openings, one character per cell, 1 = open ("*" = all). Left side. Open T = "010"
 opens_left = "";
 // Same for the right side. Open X = "010" on both sides
 opens_right = "";
 // Straight (length in cells): the last cell turns into an open corner (open L)
-corner_end = "none"; // [none:Nessuno / None, left:Sinistra / Left, right:Destra / Right]
+corner_end = "none"; // [none:None, left:Left, right:Right]
 
-/* [Ponte / Bridge] */
+/* [Bridge] */
 // Number of crossed channels (cells)
 bridge_cross = 1; // [1:1:4]
 // Wall height of the crossed channel (mm)
@@ -98,9 +98,9 @@ cross_height = 18.6; // [8:0.1:60]
 // Only the first half (open side, to put next to a channel)
 bridge_half = false;
 
-/* [Gancio / Hook] */
+/* [Hook] */
 // Single or double-sided hook
-hook_sides = "single"; // [single:Singolo / Single, double:Doppio / Double]
+hook_sides = "single"; // [single:Single, double:Double]
 // Total width (cells; double: at least 2)
 hook_cells = 1; // [1:1:6]
 // Cells with a snap slot
@@ -116,9 +116,13 @@ hook_wall = 4; // [2:0.1:8]
 // Depth along the snap (cells)
 hook_depth = 1; // [1:1:3]
 
-/* [Supporto / Holder] */
+/* [Holder] */
 // Width of the held object, e.g. a power supply (mm)
 holder_width = 90; // [20:0.1:250]
+// Use a width in whole openGrid cells instead (outer width = cells x 28 mm)
+holder_use_cell_width = false;
+// Outer width in cells, with holder_use_cell_width
+holder_width_cells = 4; // [1:1:9]
 // Thickness of the held object (mm)
 holder_height = 40; // [5:0.1:120]
 // Clearance around the object (mm)
@@ -126,11 +130,11 @@ holder_clear = 0.8; // [0:0.1:3]
 // Wall and floor thickness (mm)
 holder_wall = 3; // [2:0.1:6]
 // Depth along the snap (cells); for long objects print several holders
-holder_depth = 1; // [1:1:4]
+holder_depth = 1; // [1:1:9]
 // Use a free depth in mm instead of cells (the snap slots keep the standard length)
 holder_use_free_depth = false;
 // Free depth (mm)
-holder_depth_mm = 28; // [28:0.1:112]
+holder_depth_mm = 28; // [28:0.1:256]
 // Snap slots (0 = as many as fit)
 holder_mount = 0; // [0:1:9]
 // Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = use holder_mount
@@ -138,15 +142,15 @@ holder_slots = "";
 // Floor opened up to the top end (lighter, ventilated, prints without supports)
 holder_window = true;
 // End stop: lip at the start (side on the print bed), at the end, or both
-holder_stop = "none"; // [none:Nessuna / None, start:Inizio / Start, end:Fine / End, both:Entrambe / Both]
+holder_stop = "none"; // [none:None, start:Start, end:End, both:Both]
 // The stop rises from the floor or hangs from the top plate (board side)
-holder_stop_from = "floor"; // [floor:Fondo / Floor, top:Piastra / Top plate]
+holder_stop_from = "floor"; // [floor:Floor, top:Top plate]
 // Stop height into the cavity (mm)
 holder_stop_height = 8; // [1:0.1:120]
 // Stop thickness along the sleeve (mm)
 holder_stop_thick = 3; // [1:0.1:10]
 
-/* [Avvolgicavo / Cable winder] */
+/* [Cable winder] */
 // Footprint width in openGrid cells (outer width = cells x 28 mm, other parts fit right next to it)
 winder_cells = 3; // [2:1:8]
 // Arm length below the plate (mm)
@@ -162,10 +166,10 @@ winder_depth = 1; // [1:1:3]
 // Which slot positions to use, one 1/0 per position from left to right (e.g. "101"); empty = all
 winder_slots = "";
 
-/* [Agganci snap / Snap slots] */
+/* [Snap slots] */
 // Hook, holder and winder deeper than one cell: where the snap stops along the depth.
 // Bottom and top: standard-length slot open at that end. Centre / mm: the slot opens towards the nearest end (longer).
-slot_position = "top"; // [bottom:In basso / Bottom, center:Al centro / Centre, top:In alto / Top, mm:mm]
+slot_position = "top"; // [bottom:Bottom, center:Centre, top:Top, mm:mm]
 // Snap centre from the bottom (mm), with slot_position = mm
 slot_position_mm = 14; // [0:0.5:112]
 
@@ -734,7 +738,8 @@ module hook_part() {
 // Closed sleeve: floor, two walls and the top plate with the snap slots; the object slides in along Z.
 HOLDER_RIM = 10; HOLDER_RIM_Z = 6;
 ho_t = clampf(holder_wall, 2, 6);
-ho_Wi = clampf(holder_width, 20, 250) + 2 * clampf(holder_clear, 0, 3);
+ho_Wi = holder_use_cell_width ? clampi(holder_width_cells, 1, 9) * S - 2 * ho_t
+  : clampf(holder_width, 20, 250) + 2 * clampf(holder_clear, 0, 3);
 ho_Hi = clampf(holder_height, 5, 120) + clampf(holder_clear, 0, 3);
 ho_W = ho_Wi + 2 * ho_t;
 ho_Yp = ho_t + ho_Hi;
@@ -744,7 +749,7 @@ ho_n = clampi(holder_mount, 0, ho_max) == 0 ? ho_max : clampi(holder_mount, 0, h
 ho_i0 = floor((ho_max - ho_n) / 2);
 ho_user = [for (i = [0 : ho_max - 1]) i < len(holder_slots) && holder_slots[i] == "1"];
 ho_mask = len([for (b = ho_user) if (b) 1]) > 0 ? ho_user : [for (i = [0 : ho_max - 1]) i >= ho_i0 && i < ho_i0 + ho_n];
-ho_Dz = holder_use_free_depth ? clampf(holder_depth_mm, 28, 112) : clampi(holder_depth, 1, 4) * S;
+ho_Dz = holder_use_free_depth ? clampf(holder_depth_mm, 28, 256) : clampi(holder_depth, 1, 9) * S;
 ho_stop = holder_stop == true ? "end" : holder_stop == false ? "none" : holder_stop;
 ho_s0 = ho_stop == "start" || ho_stop == "both";
 ho_s1 = ho_stop == "end" || ho_stop == "both";

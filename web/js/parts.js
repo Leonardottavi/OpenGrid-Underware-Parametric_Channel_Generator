@@ -10,7 +10,7 @@
 // (number field limits when wider than the slider), show(q), hint, fmt(q, value), patch (extra values set
 // together with the control, e.g. the legacy holderMount when the slot mask is edited).
 
-import { BASE_HEIGHT, holderDz, partDz, slotZ, slotZRange } from '../geometry.js';
+import { BASE_HEIGHT, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
 
 const linear = (q) => q.shape === 'straight' || q.shape === 'ramp';
 const pathShape = (q) => q.shape === 'S' || q.shape === 'Y';
@@ -83,28 +83,30 @@ const C = {
   hookGap: { type: 'mm', label: 'hookGap', min: 3, max: (q) => q.hookInner - 2, step: 0.1 },
   hookWall: { type: 'mm', label: 'hookWall', min: 2, max: 8, step: 0.1, hint: 'hookHint' },
 
-  holderWidth: { type: 'mm', label: 'holderWidth', min: 20, max: 250, step: 0.5 },
+  holderWidthMode: { type: 'seg', label: 'holderWidthLbl', options: [['cells', 'cells'], ['mm', 'objectMm']] },
+  holderWidth: { type: 'mm', aria: 'holderWidth', min: 20, max: 250, step: 0.5, show: (q) => q.holderWidthMode !== 'cells', patch: { holderWidthMode: 'mm' } },
+  holderWidthCells: { type: 'cells', aria: 'holderWidthLbl', unit: 'cellsOG', min: 1, max: HOLDER_MAX_CELLS, show: (q) => q.holderWidthMode === 'cells', hint: 'holderWidthCellsHint' },
+  holderDepthMode: { type: 'seg', label: 'holderDepth', options: [['cells', 'cells'], ['mm', 'freeMm']] },
+  holderDepth: { type: 'cells', aria: 'holderDepth', unit: 'cellsOG', min: 1, max: HOLDER_MAX_CELLS, show: (q) => q.holderDepthMode !== 'mm' },
+  holderDepthMm: { type: 'mm', aria: 'holderDepth', min: 28, max: HOLDER_MAX_LEN, step: 0.5, show: (q) => q.holderDepthMode === 'mm', hint: 'holderDepthHint' },
   holderHeight: { type: 'mm', label: 'holderHeight', min: 5, max: 120, step: 0.5 },
   holderClear: { type: 'mm', label: 'holderClear', min: 0, max: 3, step: 0.1 },
   holderWall: { type: 'mm', label: 'holderWall', min: 2, max: 6, step: 0.1 },
-  holderDepthMode: { type: 'seg', label: 'holderDepth', options: [['cells', 'cells'], ['mm', 'freeMm']] },
-  holderDepth: { type: 'cells', aria: 'holderDepth', min: 1, max: 4, show: (q) => q.holderDepthMode !== 'mm' },
-  holderDepthMm: { type: 'mm', aria: 'holderDepth', min: 28, max: 112, step: 0.5, show: (q) => q.holderDepthMode === 'mm', hint: 'holderDepthHint' },
-  holderSlots: { type: 'mask', label: 'holderMount', hint: 'holderSlotsHint', patch: { holderMount: 0 } },
+  holderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint', patch: { holderMount: 0 } },
   holderWindow: { type: 'check', label: 'holderWindow', hint: 'holderWindowHint' },
   holderStop: { type: 'seg', label: 'holderStop', options: [['none', 'stopNone'], ['start', 'stopStart'], ['end', 'stopEnd'], ['both', 'stopBoth']] },
   holderStopFrom: { type: 'seg', label: 'holderStopFrom', show: (q) => q.holderStop !== 'none', options: [['floor', 'stopFloor'], ['top', 'stopTop']] },
   holderStopHeight: { type: 'mm', label: 'holderStopHeight', min: 1, max: (q) => +(q.holderHeight + q.holderClear).toFixed(1), step: 0.5, show: (q) => q.holderStop !== 'none' },
   holderStopThick: { type: 'mm', label: 'holderStopThick', min: 1, max: (q) => +Math.min(10, holderDz(q) / 2 - 1).toFixed(1), step: 0.1, show: (q) => q.holderStop !== 'none', hint: 'holderHint' },
 
-  winderCells: { type: 'cells', label: 'winderCells', unit: 'cells', min: 2, max: 8 },
+  winderCells: { type: 'cells', label: 'winderCells', unit: 'cells', min: 2, max: 8, hint: 'winderHint' },
   winderArm: { type: 'mm', label: 'winderArm', min: 15, max: 80, step: 0.5 },
   winderPocket: { type: 'mm', label: 'winderPocket', min: 8, max: (q) => +Math.max(8, (q.winderCells * q.pitch - 10) / 2 - q.winderThick).toFixed(1), step: 0.5 },
   winderThick: { type: 'mm', label: 'winderThick', min: 4, max: 12, step: 0.1 },
   winderLip: { type: 'mm', label: 'winderLip', min: 0, max: 10, step: 0.5 },
   winderDepth: { type: 'cells', label: 'hookDepth', unit: 'cells', min: 1, max: 3 },
   winderCable: { type: 'mm', label: 'winderCable', min: 2, max: 15, step: 0.5 },
-  winderSlots: { type: 'mask', label: 'holderMount', hint: 'winderHint' },
+  winderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint' },
 
   // hook, holder, winder: where the snap stops along the depth (only when deeper than one cell)
   slotPos: {
@@ -167,8 +169,8 @@ export const SHAPES = {
   holder: {
     cat: 'accessories', label: 'shHolder', title: 'shHolderT', icon: 'M3 5h18M5 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5M8 10h8v5H8z',
     groups: [
-      g('object', 'holderObject', ['holderWidth', 'holderHeight', 'holderClear', 'holderWall']),
-      g('mount', 'holderMounting', ['holderDepthMode', 'holderDepth', 'holderDepthMm', 'holderSlots', 'slotPos', 'slotPosMm', 'holderWindow']),
+      g('object', 'holderObject', ['holderWidthMode', 'holderWidth', 'holderWidthCells', 'holderDepthMode', 'holderDepth', 'holderDepthMm', 'holderHeight', 'holderClear', 'holderWall']),
+      g('mount', 'holderMounting', ['holderSlots', 'slotPos', 'slotPosMm', 'holderWindow']),
       g('stop', 'holderStop', ['holderStop', 'holderStopFrom', 'holderStopHeight', 'holderStopThick']),
     ],
     stats: (q, d, r, f) => [sizeRow(r, f), ['stHolderIn', `${f(d.inner[0])} × ${f(d.inner[1])} mm`], ['stSnaps', `${d.slots}`]],

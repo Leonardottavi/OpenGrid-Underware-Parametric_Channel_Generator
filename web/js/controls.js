@@ -4,6 +4,7 @@ import { DEFAULTS } from '../geometry.js';
 import { SHAPES } from './parts.js';
 import { t, getLang } from './i18n.js';
 import { createExits } from './exits.js';
+import { createSnaps } from './snaps.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -28,6 +29,7 @@ export function createPanel(root, { set, hover }) {
   let items = [];   // { c, el, update(q) }
   let groups = [];  // { g, el, note }
   const exits = createExits({ set, hover });
+  const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
 
   function control(c) {
     const reset = h('button', { class: 'reset', type: 'button', onclick: () => set({ [c.key]: DEFAULTS[c.key] }) }, '↺');
@@ -76,26 +78,12 @@ export function createPanel(root, { set, hover }) {
       const box = h('input', { type: 'checkbox', onchange: (e) => set({ [c.key]: e.target.checked }) });
       el.append(h('label', { class: 'switch' }, box, h('span', { class: 'track' }), label));
       update = (q) => { box.checked = !!q[c.key]; };
-    } else if (c.type === 'mask') {
-      const seg = h('div', { class: 'seg mask', role: 'group' });
-      el.append(head, seg);
-      update = (q) => {
-        const mask = q[c.key];
-        if (seg.dataset.mask !== mask) {
-          seg.dataset.mask = mask;
-          seg.replaceChildren(...[...mask].map((bit, i) => h('button', {
-            type: 'button', 'aria-pressed': String(bit === '1'), title: t('slotPos', { n: i + 1 }),
-            onclick: () => {
-              const cur = current[c.key].split('');
-              cur[i] = cur[i] === '1' ? '0' : '1';
-              if (cur.includes('1')) set({ [c.key]: cur.join(''), ...c.patch });
-            },
-          }, `${i + 1}`)));
-        }
-      };
     } else if (c.type === 'exits') {
       el.append(exits.el);
       update = (q) => exits.update(q);
+    } else if (c.type === 'snaps') {
+      el.append(head, snaps.el);
+      update = (q) => snaps.update(q);
     }
     if (c.hint) el.append(h('small', { class: 'hint' }));
     const hint = el.querySelector('.hint');

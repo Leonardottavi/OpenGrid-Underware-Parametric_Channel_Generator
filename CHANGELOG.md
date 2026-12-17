@@ -5,7 +5,8 @@
 ## 2.0.0
 
 ### Nuovi pezzi
-- **Supporto** (manicotto per alimentatori e scatole, preset FlexiSpot 90 × 40 mm): profondità in celle o in mm,
+- **Supporto** (manicotto per alimentatori e scatole, preset FlexiSpot 90 × 40 mm): larghezza in mm dell'oggetto o in
+  celle intere, lunghezza in celle (fino a 9) o in mm (fino a 256 mm),
   agganci scelti posizione per posizione sempre sulla griglia di 28 mm, battuta di fine corsa configurabile
   (lato, dal fondo o dalla piastra, altezza, spessore) raccordata al profilo.
 - **Fondo aperto** del supporto: l'apertura arriva fino al bordo superiore di stampa, quindi niente ponti e
@@ -18,6 +19,9 @@
 - **Posizione degli agganci** lungo la profondità: in basso, al centro, in alto o in mm; lo snap entra
   dall'estremità più vicina.
 - Le posizioni restano sulla griglia openGrid anche quando si usano meno agganci.
+- **Editor visivo degli agganci** per supporto e avvolgicavo, come le uscite dei canali: la piastra vista
+  dal pannello con tutte le posizioni sulla griglia; clicchi un aggancio lì o direttamente sulla piastra
+  nell'anteprima 3D, con scorciatoie Tutti / Estremi / Centro.
 
 ### Nuova app web
 - Interfaccia rifatta: **galleria** per categorie con anteprime 3D reali, pannello a gruppi generato dal
@@ -33,7 +37,7 @@
 - Geometria divisa in moduli (`web/geometry/`), registro dei pezzi (`web/js/parts.js`).
 - Test: baseline di 97 configurazioni, controllo dello schema (testi IT/EN, limiti, preset, versione),
   parità con OpenSCAD (`npm run test:scad`, 60 casi).
-- File OpenSCAD per MakerWorld allineato a tutte le novità.
+- File OpenSCAD per MakerWorld allineato a tutte le novità, scritto solo in inglese.
 
 ## 1.0.0
 
@@ -47,7 +51,8 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 ## 2.0.0 (English)
 
 ### New parts
-- **Holder** (sleeve for power supplies and boxes, FlexiSpot 90 × 40 mm preset): depth in cells or mm,
+- **Holder** (sleeve for power supplies and boxes, FlexiSpot 90 × 40 mm preset): width from the object in mm or in
+  whole cells, length in cells (up to 9) or mm (up to 256 mm),
   snap slots chosen position by position, always on the 28 mm grid, configurable end stop
   (side, from the floor or the plate, height, thickness) blended into the profile.
 - **Open floor** on the holder: the opening runs up to the top edge as printed, so nothing to bridge
@@ -59,6 +64,9 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 - **Standard-length** slots on hooks, holders and winders, whatever the depth.
 - **Slot position** along the depth: bottom, centre, top or mm; the snap slides in from the nearest end.
 - Positions stay on the openGrid grid even with fewer slots.
+- **Visual snap slot editor** for holders and winders, like the channel side exits: the plate seen from
+  the board with every grid position; click a slot there or right on the plate in the 3D view, with
+  All / Ends / Centre shortcuts.
 
 ### New web app
 - Redesigned interface: **gallery** by category with real 3D pictures, grouped panel generated from the
@@ -74,7 +82,7 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 - Geometry split into modules (`web/geometry/`), part registry (`web/js/parts.js`).
 - Tests: 97-configuration baseline, schema check (IT/EN texts, limits, presets, version),
   OpenSCAD parity (`npm run test:scad`, 60 cases).
-- OpenSCAD file for MakerWorld updated with every change.
+- OpenSCAD file for MakerWorld updated with every change, written in English only.
 
 ## 1.0.0
 

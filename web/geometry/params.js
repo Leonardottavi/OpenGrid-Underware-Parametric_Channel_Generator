@@ -47,7 +47,9 @@ export const DEFAULTS = Object.freeze({
   hookInner: 16,         // hook: inner height (mm)
   hookWall: 4,           // hook: wall thickness (mm)
   hookDepth: 1,          // hook: depth along the snap (cells)
-  holderWidth: 90,       // holder: width of the held object (mm)
+  holderWidth: 90,       // holder: width of the held object (mm), with holderWidthMode = 'mm'
+  holderWidthMode: 'mm', // holder: width from the object ('mm') or as whole openGrid 'cells' (outer width)
+  holderWidthCells: 4,   // holder: outer width in cells (× pitch) with holderWidthMode = 'cells'
   holderHeight: 40,      // holder: thickness of the held object (mm)
   holderClear: 0.8,      // holder: clearance around the object (mm)
   holderWall: 3,         // holder: wall / floor thickness (mm)
@@ -222,9 +224,11 @@ export function clampParams(p) {
   q.holderHeight = num(q.holderHeight, 5, 120, 40);
   q.holderClear = num(q.holderClear, 0, 3, 0.8);
   q.holderWall = num(q.holderWall, 2, 6, 3);
-  q.holderDepth = int(q.holderDepth, 1, 4);
+  q.holderWidthMode = pick(q.holderWidthMode, ['mm', 'cells']);
+  q.holderWidthCells = int(q.holderWidthCells, 1, HOLDER_MAX_CELLS);
+  q.holderDepth = int(q.holderDepth, 1, HOLDER_MAX_CELLS);
   q.holderDepthMode = pick(q.holderDepthMode, ['cells', 'mm']);
-  q.holderDepthMm = num(q.holderDepthMm, 28, 112, 28);
+  q.holderDepthMm = num(q.holderDepthMm, 28, HOLDER_MAX_LEN, 28);
   q.holderMount = int(q.holderMount, 0, holderMaxSlots(q));
   q.holderSlots = holderSlotMask(q);
   q.holderWindow = q.holderWindow === true || q.holderWindow === 'true';
@@ -287,16 +291,21 @@ export function slotZ(q) {
   }
   return { zc: Math.max(Dz - P / 2, Dz / 2), open: 1 };
 }
+export const HOLDER_MAX_CELLS = 9, HOLDER_MAX_LEN = 256; // up to a 256 mm print bed
 export function holderDz(q) { return q.holderDepthMode === 'mm' ? q.holderDepthMm : q.holderDepth * q.pitch; }
-function holderOuter(q) { return q.holderWidth + 2 * q.holderClear + 2 * q.holderWall; }
+/** Inner width of the holder: object width + clearance, or what is left inside whole cells. */
+export function holderWi(q) {
+  return q.holderWidthMode === 'cells' ? q.holderWidthCells * q.pitch - 2 * q.holderWall : q.holderWidth + 2 * q.holderClear;
+}
+function holderOuter(q) { return holderWi(q) + 2 * q.holderWall; }
 /** Effective slot mask of a holder: one 0/1 per position of the full set (centred, pitch apart).
  *  An explicit holderSlots with at least one slot wins; otherwise holderMount picks the most central ones. */
 export function holderSlotMask(q) { return slotMask(q.holderSlots, q.holderMount, holderMaxSlots(q)); }
 export function holderMaxSlots(q) { return maxSlots(holderOuter(q), q.pitch); }
 // snap slots that fit on a plate of width W (centred, pitch apart)
-function maxSlots(W, pitch) { return Math.max(1, Math.floor((W - 2 * SLOT_WB - 2) / pitch) + 1); }
+export function maxSlots(W, pitch) { return Math.max(1, Math.floor((W - 2 * SLOT_WB - 2) / pitch) + 1); }
 // slot mask with at least one slot: explicit bits win, otherwise the `mount` most central ones (0 = all)
-function slotMask(bits, mount, m) {
+export function slotMask(bits, mount, m) {
   const s = normBits(bits, m);
   if (s.includes('1')) return s;
   const n = Math.min(m, mount || m), i0 = Math.floor((m - n) / 2);

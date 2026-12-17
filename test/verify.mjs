@@ -123,6 +123,11 @@ for (const [p, size, slots, genus] of [
   const all = holderLayout(clampParams({ shape: 'holder' })).slots;
   const ok = [1, 2, 3].every((n) => holderLayout(clampParams({ shape: 'holder', holderMount: n })).slots.every((x) => all.some((a) => Math.abs(a - x) < 1e-9)));
   check('holder: fewer slots stay on the full-set grid', ok, all.map((x) => x.toFixed(1)).join(', '));
+  // width in cells: outer width = cells × pitch, slots centred on the cells
+  const wc = [1, 2, 4, 9].map((n) => { const L = holderLayout(clampParams({ shape: 'holder', holderWidthMode: 'cells', holderWidthCells: n })); return { n, L }; });
+  check('holder: width in cells = cells × 28 mm, slots on cell centres',
+    wc.every(({ n, L }) => Math.abs(L.W - n * 28) < 1e-9 && L.slots.every((x) => Math.abs(((x - 14) / 28) - Math.round((x - 14) / 28)) < 1e-9)),
+    wc.map(({ L }) => L.W).join(', '));
 }
 {
   const all = holderLayout(clampParams({ shape: 'holder' })).slots;

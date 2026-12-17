@@ -1,7 +1,7 @@
 // Accessories that slide onto the Underware snaps: cable hook, holder (sleeve for a power
 // supply or other box) and cable winder. All share one frame: profile in XY (Y towards the
 // board, plate with the dovetail snap slots on top), extruded along Z.
-import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, holderDz, holderSlotMask, slotXs, slotZ } from './params.js';
+import { HOLDER_RIM, HOLDER_RIM_Z, HOOK_CHAMFER, HOOK_PLATE, SLOT_WB, holderDz, holderWi, holderSlotMask, holderMaxSlots, maxSlots, partDz, slotMask, slotXs, slotZ } from './params.js';
 import { chamferedExtrude, snapSlots } from './kit.js';
 
 // ---------------- hook ----------------
@@ -81,7 +81,7 @@ export function buildHook(k, q) {
 // Same frame as the hook: profile in XY (Y = towards the board, plate on top), extruded along Z.
 // A closed sleeve: floor, two walls and the top plate with the snap slots; the object slides in along Z.
 export function holderLayout(q) {
-  const t = q.holderWall, Wi = q.holderWidth + 2 * q.holderClear, Hi = q.holderHeight + q.holderClear;
+  const t = q.holderWall, Wi = holderWi(q), Hi = q.holderHeight + q.holderClear;
   const W = Wi + 2 * t, Yp = t + Hi, Yt = Yp + HOOK_PLATE;
   // slots always sit on the same pitch grid (the full set, centred on the plate);
   // fewer slots = the most central ones of that set, so they never move to half-pitch positions
@@ -165,4 +165,31 @@ export function buildWinder(k, q) {
   prof = keep(keep(prof.offset(-1.5, 'Round', 2, 48)).offset(1.5, 'Round', 2, 48));
   const body = chamferedExtrude(k, prof, Dz);
   return keep(body.subtract(snapSlots(k, L.slots, Yt, Dz, slotZ(q).zc, slotZ(q).open)));
+}
+
+// ---------- snap plan (panel editor and 3D picking) ----------
+/** Every snap slot position of a holder or winder plate (centred on the plate, one pitch apart, so always
+ *  on the openGrid grid), which ones are used, and where the slots run along the depth.
+ *  key: the parameter holding the 0/1 mask; Yt: plate face; zc / open: stop and open end (see slotZ). */
+export function snapPlan(q) {
+  const P = q.pitch;
+  let W, Yt, key, mask;
+  if (q.shape === 'holder') {
+    ({ W, Yt } = holderLayout(q)); key = 'holderSlots'; mask = holderSlotMask(q);
+  } else if (q.shape === 'winder') {
+    ({ W, Yt } = winderLayout(q)); key = 'winderSlots'; mask = slotMask(q.winderSlots, 0, maxSlots(W, P));
+  } else return null;
+  const m = mask.length;
+  const xs = Array.from({ length: m }, (_, i) => W / 2 + (i - (m - 1) / 2) * P);
+  const { zc, open } = slotZ(q);
+  return { W, Dz: partDz(q), Yt, key, mask, xs, zc, open, pitch: P, slotHalf: SLOT_WB, plate: HOOK_PLATE };
+}
+/** Patch that turns slot i on or off (at least one slot stays on). */
+export function toggleSnap(q, i) {
+  const plan = snapPlan(q);
+  if (!plan) return null;
+  const bits = plan.mask.split('');
+  bits[i] = bits[i] === '1' ? '0' : '1';
+  if (!bits.includes('1')) return null;
+  return { [plan.key]: bits.join(''), ...(q.shape === 'holder' ? { holderMount: 0 } : {}) };
 }
