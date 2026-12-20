@@ -43,6 +43,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Snap slot position | top | hooks deeper than one cell: bottom, centre, top or mm from the bottom. The snap slides in from the nearest end: at the bottom and top the slot has the standard length, in between it is longer |
 | Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right) |
 | Width | 1 cell | in openGrid cells (28 mm). >1 cell: each wall clips onto the outer snaps |
+| Arm widths (T, X) | same as the start arm | every arm can have its own width (`width_right`, `width_end`, `width_left`, 0 = same); the junction in the middle is as wide as the widest arms and is closed where an arm is narrower |
 | Length | 2 cells | straight and ramp: in cells, or free mm (latches only in complete cells) |
 | Wall height | 18.6 mm | in mm or as a multiple of the 18.6 mm base height (0.5× … 4×). Latches add 3.4 mm on top |
 | Wall thickness | 2 mm | the outer width stays fixed (it must match the snap) |

@@ -42,6 +42,7 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 | Posizione agganci snap | in alto | ganci più profondi di una cella: in basso, al centro, in alto o in mm dal basso. Lo snap entra dall'estremità più vicina: in basso e in alto la scanalatura ha la lunghezza standard, nelle posizioni intermedie è più lunga |
 | Uscite laterali | nessuna | dritti e rampe: si scelgono giunzione per giunzione, cliccando sulla pianta nel pannello o direttamente sulle pareti nell'anteprima 3D (scorciatoie: nessuna / tutte / solo sx / solo dx) |
 | Larghezza | 1 cella | in celle openGrid (28 mm). >1 cella: le pareti si agganciano agli snap esterni |
+| Larghezza dei bracci (T, X) | come il braccio iniziale | ogni braccio può avere la sua larghezza (`width_right`, `width_end`, `width_left`, 0 = uguale); l'incrocio al centro è largo quanto i bracci più larghi e si chiude dove un braccio è più stretto |
 | Lunghezza | 2 celle | dritti e rampe: in celle, oppure mm liberi (ganci solo nelle celle complete) |
 | Altezza pareti | 18,6 mm | in mm oppure come multiplo dell'altezza base 18,6 mm (0,5× … 4×). Ganci +3,4 mm sopra |
 | Spessore pareti | 2 mm | la larghezza esterna resta fissa (deve combaciare con lo snap) |
