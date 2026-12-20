@@ -4,7 +4,7 @@ import * as state from './state.js';
 import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
 import { createPanel } from './controls.js';
 import { createViewer } from './viewer.js';
-import { exitGeom, toggleExit, toggleOpen } from './exits.js';
+import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { build } from './builder.js';
 import { createGallery, clearPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
@@ -46,8 +46,19 @@ function toast(msg) {
 }
 
 // ---------------- 3D view ----------------
+// wall stretch of a curve / corner under the pointer: the cell of an arm, outer (L) or inner (R) wall
+function curveCellAt(p) {
+  const q = last?.params;
+  const G = curveGeom(q);
+  for (let j = 0; j < G.cells.length; j++) {
+    const c = G.cells[j], l = toLocal(c, p);
+    if (l.y >= c.yA && l.y <= c.yB && Math.abs(l.x) >= G.Xi - 1.5 && Math.abs(l.x) <= G.Xo + 8) return { i: j, side: l.x < 0 ? 'L' : 'R', cell: true };
+  }
+  return null;
+}
 function jointAt(p) {
   const q = last?.params;
+  if (p && q?.shape === 'L') return curveCellAt(p);
   if (!p || !q || !isLinear(q.shape)) return null;
   const { Xi, joints, cells } = exitGeom(q);
   if (Math.abs(p.x) < Xi - 1.5) return null; // must be on (or near) a wall
@@ -73,9 +84,18 @@ function snapMarker(s) {
   const z0 = Math.max(0, plan.zs[s.j] - plan.pitch / 2), z1 = Math.min(plan.Dz, plan.zs[s.j] + plan.pitch / 2);
   viewer.marker({ scale: [plan.pitch - 4, plan.plate + 1.2, z1 - z0 - 3], pos: [plan.xs[s.i], plan.Yt - plan.plate / 2, (z0 + z1) / 2] });
 }
+function curveMarker(q, j, side) {
+  const G = curveGeom(q), c = G.cells[j];
+  if (!c) { viewer.marker(null); return; }
+  const H = Math.max(q.H0, q.H1), zBot = q.floorThickness, zTop = H + 3.6;
+  const ctr = toWorld(c, (side === 'L' ? -1 : 1) * (G.Xo - (G.Xo - G.Xi) / 2), (c.yA + c.yB) / 2);
+  const along = q.pitch - 16, across = G.Xo - G.Xi + 1.2, alongY = c.rot === 0;
+  viewer.marker({ scale: [alongY ? across : along, alongY ? along : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
+}
 function marker(i, side, cell = false) {
   if (side === 'snap') { snapMarker(i); return; }
   const q = last?.params;
+  if (i != null && q?.shape === 'L') { curveMarker(q, i, side); return; }
   if (i == null || !q || !isLinear(q.shape)) { viewer.marker(null); return; }
   const { Xo, Xi, y0, y1, joints } = exitGeom(q);
   const yc = cell ? (i + 0.5) * q.pitch : joints[i];

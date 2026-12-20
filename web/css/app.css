@@ -196,6 +196,7 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .exits { display: grid; gap: 8px; }
 .exits .plan .side { display: block; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
 .exits svg { display: block; width: 100%; height: auto; max-height: 130px; margin: 2px 0; overflow: visible; }
+.exits svg.curve { max-height: 240px; }
 .exits .sub { display: block; font-weight: 600; margin-top: 8px; }
 .exits .opens { display: grid; gap: 6px; }
 .ex-floor { fill: var(--sunken); stroke: var(--line-strong); stroke-width: .4; }

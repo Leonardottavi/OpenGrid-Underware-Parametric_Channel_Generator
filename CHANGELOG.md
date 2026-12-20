@@ -15,6 +15,10 @@
 - **Avvolgicavo**: ingombro a celle intere (2–8 × 28 mm) per montare altro accanto, due bracci con
   dentino di ritenuta, stima della capacità in metri.
 
+- **Aperture a cella intera anche sulle curve** (L, anche ad angolo vivo): ogni cella dei due bracci ha un
+  tratto di parete sul lato esterno e uno su quello interno che si toglie con un clic, sulla pianta della
+  curva nel pannello o direttamente sulla parete nell'anteprima 3D.
+
 ### Agganci allo snap
 - Scanalature di **lunghezza standard** sui ganci, qualunque sia la profondità.
 - **Binari degli agganci** per supporto e avvolgicavo, come le uscite dei canali: la piastra vista dal
@@ -62,6 +66,10 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
   floor on each side, at least 3 mm; length measured from the open edge, longest by default).
 - **Cable winder**: whole-cell footprint (2–8 × 28 mm) so other parts fit next to it, two arms with a
   retaining tip, capacity estimate in metres.
+
+- **Whole-cell openings on curves too** (L, sharp corners included): every cell of both arms has a wall
+  stretch on the outer and on the inner side that one click removes, on the plan of the curve in the panel
+  or right on the wall in the 3D view.
 
 ### Snap slots
 - **Standard-length** slots on hooks, whatever the depth.

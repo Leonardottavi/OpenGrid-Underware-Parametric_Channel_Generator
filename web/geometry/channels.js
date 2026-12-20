@@ -265,68 +265,104 @@ export function buildChannelPart(k, q) {
     if (pieces.length) body = keep(Manifold.union([shell, ...pieces]));
   }
 
-  // ---------- whole-cell side openings (straight) ----------
+  // ---------- whole-cell side openings (straight, curve arms) ----------
+  // One opening = a wall stretch [yA, yB] of a straight run (local frame) on side s, with how each end meets
+  // the rest: an open channel end (cut through), an end cap, the open corner, or more wall (rounded wall end).
+  const wallOpening = (op, out) => {
+    const { s, yA, yB, y0, y1 } = op;
+    // remove the wall (and the inner chamfer, the latches) above the floor
+    const ca = op.capA ? y0 + tw : (op.openA ? y0 - 1 : yA);
+    const cb = op.corner ? op.aCorner : (op.capB ? y1 - tw : (op.openB ? y1 + 1 : yB));
+    const xr = s < 0 ? [-Xo - 10, -F.xa + 0.01] : [F.xa - 0.01, Xo + 10];
+    if (cb > ca + 1e-6) out.subs.push(box(xr[0], ca, tf, xr[1], cb, ZT + 10));
+    // floor tongue matching the bottom of the channel that continues sideways
+    const Ya = yA + g, Yb = yB - g;
+    const tx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+    if (!op.corner) {
+      out.adds.push(prismX([[Ya + CH, 0], [Yb - CH, 0], [Yb - CH + tf, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
+    } else if (op.aCorner > yA + 1e-6) { // open cells before the corner: tongue runs into the corner floor
+      out.adds.push(prismX([[Ya + CH, 0], [op.aCorner + 1, 0], [op.aCorner + 1, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
+    } else { // corner alone: 45° chamfer where its floor meets the side channel
+      const u = op.cx;
+      out.subs.push(half(box(u - 6, yA, -1, u + 6, yA + 6, 6), [s, -1, -1], -(g + CH - s * u + yA)));
+    }
+    // rounded wall ends towards the side channel
+    // (quarter round wall end + floor corner, minus the cone where the channel bottoms meet)
+    // rf + 0.01 and the cone turned by half a facet: no surfaces that only touch (clean output also in OpenSCAD/CGAL)
+    const rf = tw + g + 0.01, rc = CH + g - 0.3; // (rc < rf + tf: the floor overlaps the wall end)
+    const flare = (yc, dir) => {
+      const cx2 = s * (Xo + g);
+      let m = keep(keep(k.CrossSection.circle(rf, 48).extrude(H)).translate([cx2, yc, 0]));
+      const xx = s < 0 ? [-Xo - g, -Xi] : [Xi, Xo + g];
+      m = keep(m.intersect(box(xx[0], dir > 0 ? yc : yc - rf, 0, xx[1], dir > 0 ? yc + rf : yc, H)));
+      const xf = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+      const fl = box(xf[0], dir > 0 ? yc : yc - rc, 0, xf[1], dir > 0 ? yc + rc : yc, tf);
+      const cone = keep(keep(keep(Manifold.cylinder(rc + 1, rc + 1, 0, 48)).rotate([0, 0, 3.75])).translate([cx2, yc, -1]));
+      return keep(Manifold.union([m, keep(fl.subtract(cone))]));
+    };
+    // (plainA / plainB: square wall end, where the outer wall of a curve goes on)
+    if (!op.openA && !op.capA && !op.plainA) out.adds.push(flare(yA, 1));
+    if (!op.corner && !op.openB && !op.capB && !op.plainB) out.adds.push(flare(yB, -1));
+    // end caps reach the side channel's wall
+    const capExt = (ya, yb, chamferAtStart) => {
+      const m = box(tx[0], ya, 0, tx[1], yb, H);
+      return chamferAtStart ? half(m, [0, 1, 1], ya + CH) : half(m, [0, -1, 1], -(yb - CH));
+    };
+    if (op.capA) out.adds.push(capExt(y0, y0 + tw, true));
+    if (op.capB) out.adds.push(capExt(y1 - tw, y1, false));
+  };
+  // intervals [i, j) of consecutive open cells in a bit string
+  const intervals = (bits, from = 0, to = bits.length) => {
+    const out = [];
+    for (let i = from; i < to; i++) {
+      if (bits[i] !== '1') continue;
+      let j = i; while (j + 1 < to && bits[j + 1] === '1') j++;
+      out.push([i, j + 1]); i = j;
+    }
+    return out;
+  };
   if (q.shape === 'straight' && q.lengthMode === 'units') {
     const { y0, y1 } = straightRange(q);
+    const aCorner = (q.lengthUnits - 1) * S;  // start of the corner cell
     for (const [s, bits] of [[-1, q.opensL], [1, q.opensR]]) {
-      for (let i = 0; i < bits.length; i++) {
-        if (bits[i] !== '1') continue;
-        let j = i; while (j + 1 < bits.length && bits[j + 1] === '1') j++;
-        const corner = q.cornerEnd !== 'none' && j === bits.length - 1 && (q.cornerEnd === 'left') === (s < 0);
+      for (const [i, j] of intervals(bits)) {
+        const corner = q.cornerEnd !== 'none' && j === bits.length && (q.cornerEnd === 'left') === (s < 0);
         if (corner) { // merges with the open corner on the same side
           const op = opening.find((o) => o.corner);
           op.ka = i; op.a = i * S;
         } else {
-          opening.push({ s, ka: i, kb: j + 1, a: i * S, b: (j + 1) * S });
+          opening.push({ s, ka: i, kb: j, a: i * S, b: j * S });
         }
-        i = j;
       }
     }
     for (const op of opening) {
-      const { s } = op;
-      const yA = op.a, yB = op.b;
-      const aCorner = (q.lengthUnits - 1) * S;  // start of the corner cell
       const capA = op.ka === 0 && q.capStart, capB = !op.corner && op.kb === q.lengthUnits && q.capEnd;
-      // remove the wall (and the inner chamfer, the latches) above the floor
-      const ca = capA ? y0 + tw : (yA <= y0 + 1e-6 ? y0 - 1 : yA);
-      const cb = op.corner ? aCorner : (capB ? y1 - tw : (yB >= y1 - 1e-6 ? y1 + 1 : yB));
-      const xr = s < 0 ? [-Xo - 10, -F.xa + 0.01] : [F.xa - 0.01, Xo + 10];
-      if (cb > ca + 1e-6) subs.push(box(xr[0], ca, tf, xr[1], cb, ZT + 10));
-      // floor tongue matching the bottom of the channel that continues sideways
-      const Ya = yA + g, Yb = yB - g;
-      const tx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
-      if (!op.corner) {
-        adds.push(prismX([[Ya + CH, 0], [Yb - CH, 0], [Yb - CH + tf, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
-      } else if (aCorner > yA + 1e-6) { // open cells before the corner: tongue runs into the corner floor
-        adds.push(prismX([[Ya + CH, 0], [aCorner + 1, 0], [aCorner + 1, tf], [Ya + CH - tf, tf]], tx[0], tx[1]));
-      } else { // corner alone: 45° chamfer where its floor meets the side channel
-        const u = op.cx;
-        subs.push(half(box(u - 6, yA, -1, u + 6, yA + 6, 6), [s, -1, -1], -(g + CH - s * u + yA)));
+      wallOpening({
+        s: op.s, yA: op.a, yB: op.b, y0, y1, capA, capB, corner: !!op.corner, aCorner, cx: op.cx,
+        openA: !capA && op.a <= y0 + 1e-6, openB: !op.corner && !capB && op.b >= y1 - 1e-6,
+      }, { adds, subs });
+    }
+  } else if (q.shape === 'L') {
+    // curve / corner: cells of arm A (from its open end), then of arm B (from the curve); side L = left of travel
+    const nA = q.armA, nB = q.armB, hw = q.widthUnits * S / 2;
+    const arms = [
+      { from: 0, to: nA, rot: 0, tx: 0, ty: 0, c0: 0, y1: nA * S, openStart: true },
+      q.radius > 0
+        ? { from: nA, to: nA + nB, rot: -90, tx: hw + (q.radius - 1) * S, ty: nA * S + hw + (q.radius - 1) * S, c0: 0, y1: nB * S }
+        : { from: nA, to: nA + nB, rot: -90, tx: 0, ty: nA * S + hw, c0: hw, y1: hw + nB * S },
+    ];
+    for (const arm of arms) {
+      for (const [s, bits] of [[-1, q.opensL], [1, q.opensR]]) {
+        for (const [i, j] of intervals(bits, arm.from, arm.to)) {
+          const yA = arm.c0 + (i - arm.from) * S, yB = arm.c0 + (j - arm.from) * S;
+          const out = { adds: [], subs: [] };
+          const arc = q.radius > 0 && s < 0; // the outer wall of the curve continues past the arm
+          wallOpening({ s, yA, yB, y0: 0, y1: arm.y1, openA: !!arm.openStart && i === arm.from, openB: !arm.openStart && j === arm.to,
+            plainA: arc && !arm.openStart && i === arm.from, plainB: arc && arm.openStart && j === arm.to }, out);
+          for (const m of out.subs) subs.push(place(m, arm.rot, arm.tx, arm.ty));
+          for (const m of out.adds) adds.push(place(m, arm.rot, arm.tx, arm.ty));
+        }
       }
-      // rounded wall ends towards the side channel
-      // (quarter round wall end + floor corner, minus the cone where the channel bottoms meet)
-      // rf + 0.01 and the cone turned by half a facet: no surfaces that only touch (clean output also in OpenSCAD/CGAL)
-      const rf = tw + g + 0.01, rc = CH + g - 0.3; // (rc < rf + tf: the floor overlaps the wall end)
-      const flare = (yc, dir) => {
-        const cx2 = s * (Xo + g);
-        let m = keep(keep(k.CrossSection.circle(rf, 48).extrude(H)).translate([cx2, yc, 0]));
-        const xx = s < 0 ? [-Xo - g, -Xi] : [Xi, Xo + g];
-        m = keep(m.intersect(box(xx[0], dir > 0 ? yc : yc - rf, 0, xx[1], dir > 0 ? yc + rf : yc, H)));
-        const xf = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
-        const fl = box(xf[0], dir > 0 ? yc : yc - rc, 0, xf[1], dir > 0 ? yc + rc : yc, tf);
-        const cone = keep(keep(keep(Manifold.cylinder(rc + 1, rc + 1, 0, 48)).rotate([0, 0, 3.75])).translate([cx2, yc, -1]));
-        return keep(Manifold.union([m, keep(fl.subtract(cone))]));
-      };
-      if (yA > y0 + 1e-6 && !capA) adds.push(flare(yA, 1));
-      if (!op.corner && yB < y1 - 1e-6 && !capB) adds.push(flare(yB, -1));
-      // end caps reach the side channel's wall
-      const capExt = (ya, yb, chamferAtStart) => {
-        const xx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
-        const m = box(xx[0], ya, 0, xx[1], yb, H);
-        return chamferAtStart ? half(m, [0, 1, 1], ya + CH) : half(m, [0, -1, 1], -(yb - CH));
-      };
-      if (capA) adds.push(capExt(y0, y0 + tw, true));
-      if (capB) adds.push(capExt(y1 - tw, y1, false));
     }
   }
   if (subs.length) body = keep(body.subtract(keep(Manifold.union(subs))));

@@ -46,7 +46,8 @@ for (const [id, s] of Object.entries(SHAPES)) {
   use(s.label, `shape ${id}`); use(s.title, `shape ${id}`);
   check(CATEGORIES.some((c) => c.id === s.cat), `shape ${id}: unknown category ${s.cat}`);
   for (const gr of s.groups) {
-    use(gr.title, `group ${gr.id}`);
+    if (typeof gr.title === 'function') for (const q of configs.filter((x) => x.shape === id)) use(gr.title(q), `group ${gr.id}`);
+    else use(gr.title, `group ${gr.id}`);
     for (const q of configs.filter((x) => x.shape === id)) use(gr.note?.(q) ?? undefined, `group ${gr.id} note`);
     for (const c of gr.controls) check(c, `shape ${id} group ${gr.id}: unknown control`);
   }

@@ -67,7 +67,7 @@ const C = {
     type: 'cells', label: 'heightEnd', min: 0.5, max: 4, step: 0.25, show: (q) => q.shape === 'ramp' && q.heightMode === 'mult',
     fmt: (q, v) => `${v}× · ${+(v * BASE_HEIGHT).toFixed(1)} mm`,
   },
-  exits: { type: 'exits', show: linear },
+  exits: { type: 'exits', show: (q) => linear(q) || q.shape === 'L' },
   wallThickness: { type: 'mm', label: 'walls', min: 1.2, max: 5, step: 0.1 },
   floorThickness: { type: 'mm', label: 'floor', min: 1.2, max: 5, step: 0.1, hint: 'thickHint' },
   capStart: { type: 'check', label: 'capStart', show: linear },
@@ -130,7 +130,7 @@ const CHANNEL_GROUPS = [
   g('shape', 'size', ['widthUnits', 'radius', 'armA', 'armB', 'armC', 'armD', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
     'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm']),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd'], { note: (q) => (q.shape === 'ramp' ? 'rampNote' : null) }),
-  g('exits', 'exits', ['exits'], { show: linear }),
+  g('exits', (q) => (q.shape === 'L' ? 'opens' : 'exits'), ['exits'], { show: (q) => linear(q) || q.shape === 'L' }),
   g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
   g('ends', 'ends', ['capStart', 'capEnd', 'latches'], { closed: true }),
 ];

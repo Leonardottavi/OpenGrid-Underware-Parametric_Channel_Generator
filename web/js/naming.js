@@ -54,6 +54,7 @@ export function fileName(params, ext) {
     parts = ['underware', 'ramp', len, `${h(q.H0)}-to-${h(q.H1)}`];
   } else if (q.shape === 'L') {
     parts = ['underware', q.radius ? `${q.radius}L-curve` : 'corner', `${q.armA}-${q.armB}`];
+    if (q.opensL.includes('1') || q.opensR.includes('1')) parts.push(`open-${q.opensL}-${q.opensR}`);
     if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   } else {
     const arms = [q.armA, q.armB, q.armC].concat(q.shape === 'X' ? [q.armD] : []);

@@ -84,8 +84,9 @@ open_height = 2.6; // [0:0.1:10]
 
 /* [Open pieces] */
 // Straight (length in cells): whole-cell side openings, one character per cell, 1 = open ("*" = all). Left side. Open T = "010"
+// Curve / corner (L): the cells of arm A from its open end, then those of arm B from the curve; left = outer side
 opens_left = "";
-// Same for the right side. Open X = "010" on both sides
+// Same for the right side (curve / corner: inner side). Open X = "010" on both sides
 opens_right = "";
 // Straight (length in cells): the last cell turns into an open corner (open L)
 corner_end = "none"; // [none:None, left:Left, right:Right]
@@ -358,7 +359,7 @@ function exit_on(str, i, side) =
   : (i < len(str) && str[i] == "1");
 
 // whole-cell openings: intervals of open cells per side, merged with the open corner
-nc = (shape == "straight" && !use_free_length) ? LU - (corner != "none" ? 1 : 0) : 0;
+nc = (shape == "straight" && !use_free_length) ? LU - (corner != "none" ? 1 : 0) : shape == "L" ? A + B : 0;
 function bits(str, n) = [for (i = [0 : 1 : n - 1]) str == "*" || (i < len(str) && str[i] == "1")];
 function run_end(b, i) = (i + 1 < len(b) && b[i + 1]) ? run_end(b, i + 1) : i;
 function intervals(b, i = 0) = i >= len(b) ? [] : !b[i] ? intervals(b, i + 1)
@@ -371,7 +372,7 @@ merge = corner != "none" && len(iv_c) > 0 && iv_c[len(iv_c) - 1][1] == nc;
 function side_ops(s, iv) = [for (k = [0 : 1 : len(iv) - 1])
   if (!(merge && s == corner_s && k == len(iv) - 1)) [s, iv[k][0], iv[k][1], false]];
 // opening = [side sign, first cell, end cell, is corner]
-openings = concat(
+openings_st = shape != "straight" ? [] : concat(
   corner != "none" ? [[corner_s, merge ? iv_c[len(iv_c) - 1][0] : LU - 1, LU, true]] : [],
   side_ops(-1, ivL), side_ops(1, ivR));
 
@@ -535,16 +536,35 @@ module exits() {
   }
 }
 
-// whole-cell openings: material removed / added for each opening
+// whole-cell openings: material removed / added for each opening, in the local frame of a straight run
+// o = [side, yA, yB, corner, capA, capB, cut start, cut end, flare at yA, flare at yB, run y0, run y1, placement]
 function op_geom(op) = let (
   s = op[0], yA = op[1] * S, yB = op[2] * S, cor = op[3],
   capA = op[1] == 0 && cs_, capB = !cor && op[2] == LU && ce_,
   ca = capA ? st_y0 + tw : (yA <= st_y0 + 1e-6 ? st_y0 - 1 : yA),
   cb = cor ? corner_a : (capB ? st_y1 - tw : (yB >= st_y1 - 1e-6 ? st_y1 + 1 : yB)))
-  [s, yA, yB, cor, capA, capB, ca, cb];
+  [s, yA, yB, cor, capA, capB, ca, cb, yA > st_y0 + 1e-6 && !capA, !cor && yB < st_y1 - 1e-6 && !capB, st_y0, st_y1, [0, 0, 0]];
+// curve / corner: openings of one arm (cells [from, to) of the bit lists), local frame of the arm (c0 = first cell
+// start, ln = arm length, ost = the arm starts at an open end; else it ends at one). On the outer side of a curve
+// the wall end towards the curve stays square (the curved wall goes on there).
+function arm_ops(from, to, c0, ln, ost, plc) = [for (sd = [[-1, ivLa(from, to)], [1, ivRa(from, to)]], iv = sd[1]) let (
+  s = sd[0], i = iv[0], j = iv[1], yA = c0 + (i - from) * S, yB = c0 + (j - from) * S,
+  oA = ost && i == from, oB = !ost && j == to, plain = r_curve > 0 && s < 0)
+  [s, yA, yB, false, false, false, oA ? -1 : yA, oB ? ln + 1 : yB,
+   !oA && !(plain && !ost && i == from), !oB && !(plain && ost && j == to), 0, ln, plc]];
+function sub_bits(b, from, to) = [for (k = [0 : 1 : nc - 1]) k >= from && k < to && b[k]];
+function ivLa(from, to) = intervals(sub_bits(bits(opens_left, nc), from, to));
+function ivRa(from, to) = intervals(sub_bits(bits(opens_right, nc), from, to));
+// (a function: it is called once every value above and below is set)
+function all_openings() = shape == "straight" ? [for (op = openings_st) op_geom(op)]
+  : shape == "L" ? concat(
+      arm_ops(0, A, 0, r_curve > 0 ? A * S : (A + W) * S - g, true, [0, 0, 0]),
+      r_curve > 0 ? arm_ops(A, A + B, 0, B * S, false, [-90, R, A * S + R])
+                  : arm_ops(A, A + B, hw, hw + B * S, false, [-90, 0, yc]))
+  : [];
 
-module opening_subs(op) {
-  o = op_geom(op); s = o[0]; yA = o[1]; cor = o[3]; ca = o[6]; cb = o[7];
+module opening_subs(o) {
+  s = o[0]; yA = o[1]; cor = o[3]; ca = o[6]; cb = o[7];
   xr = s < 0 ? [-Xo - 10, -xa_ + 0.01] : [xa_ - 0.01, Xo + 10];
   if (cb > ca + 1e-6) box(xr[0], ca, tf, xr[1], cb, ZT + 10);
   // corner alone: 45° chamfer where its floor meets the side channel
@@ -570,22 +590,23 @@ module flare(s, yc, dir) {
   }
 }
 
-module opening_adds(op) {
-  o = op_geom(op); s = o[0]; yA = o[1]; yB = o[2]; cor = o[3]; capA = o[4]; capB = o[5];
+module opening_adds(o) {
+  s = o[0]; yA = o[1]; yB = o[2]; cor = o[3]; capA = o[4]; capB = o[5]; y0 = o[10]; y1 = o[11];
   Ya = yA + g; Yb = yB - g;
   tx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
   // floor tongue matching the bottom of the channel that continues sideways
   if (!cor) prismX([[Ya + CH, 0], [Yb - CH, 0], [Yb - CH + tf, tf], [Ya + CH - tf, tf]], tx[0], tx[1]);
   else if (corner_a > yA + 1e-6) prismX([[Ya + CH, 0], [corner_a + 1, 0], [corner_a + 1, tf], [Ya + CH - tf, tf]], tx[0], tx[1]);
   // rounded wall ends towards the side channel
-  if (yA > st_y0 + 1e-6 && !capA) flare(s, yA, 1);
-  if (!cor && yB < st_y1 - 1e-6 && !capB) flare(s, yB, -1);
+  if (o[8]) flare(s, yA, 1);
+  if (o[9]) flare(s, yB, -1);
   // end caps reach the side channel's wall
-  if (capA) intersection() { box(tx[0], st_y0, 0, tx[1], st_y0 + tw, H); halfspace([0, 1, 1], st_y0 + CH); }
-  if (capB) intersection() { box(tx[0], st_y1 - tw, 0, tx[1], st_y1, H); halfspace([0, -1, 1], -(st_y1 - CH)); }
+  if (capA) intersection() { box(tx[0], y0, 0, tx[1], y0 + tw, H); halfspace([0, 1, 1], y0 + CH); }
+  if (capB) intersection() { box(tx[0], y1 - tw, 0, tx[1], y1, H); halfspace([0, -1, 1], -(y1 - CH)); }
 }
 
 module channel_part() {
+  ops = all_openings();
   difference() {
     union() {
       difference() {
@@ -596,9 +617,9 @@ module channel_part() {
             cavities();
           }
         }
-        for (op = openings) opening_subs(op);
+        for (o = ops) place(o[12]) opening_subs(o);
       }
-      for (op = openings) opening_adds(op);
+      for (o = ops) place(o[12]) opening_adds(o);
     }
     if (len(joints) > 0) multmatrix(SHEAR) exits();
   }

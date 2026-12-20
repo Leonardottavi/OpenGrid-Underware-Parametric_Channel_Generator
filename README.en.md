@@ -33,7 +33,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Arms | 1 cell | L: two arms · T: start, right, end · X: + left · S/Y: start and end |
 | S/Z/Y offset | 1 cell | how many cells the channel moves sideways, and over how many cells (length of the offset part). Curved path (S, round Y) or diagonal (Z, straight Y); S/Z to the left or right |
 | Y branches | left | left, right or both; with both you choose whether the main channel continues straight |
-| Whole-cell openings | none | straight channels in cells: one side of one or more cells opens completely (open T = middle cell on one side, open X = on both sides, open Y = last cell on both sides with a closed end) |
+| Whole-cell openings | none | straight channels in cells: one side of one or more cells opens completely (open T = middle cell on one side, open X = on both sides, open Y = last cell on both sides with a closed end). Curves (L): any cell of both arms, on the outer or inner side |
 | Open corner | none | straight channels in cells: the last cell becomes an open corner to the left or right (open L) |
 | Bridge | 1 channel | passes under 1–4 side-by-side channels; height of the crossed channel; "half only" for the open bridge |
 | Hook | single 1W | single or double, width in cells, cells mounted on a snap, grooves per side, cable opening, inner height, thickness, depth |

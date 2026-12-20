@@ -126,9 +126,10 @@ export function exitJoints(p) {
   return out;
 }
 
-/** Number of cells that can get a whole-cell side opening (straight, cell length). */
+/** Number of cells that can get a whole-cell side opening (straight with cell length, curve arms). */
 export function openCells(p) {
   const q = p.__clamped ? p : clampParams(p);
+  if (q.shape === 'L') return q.armA + q.armB; // curve / corner: cells of arm A, then of arm B
   if (q.shape !== 'straight' || q.lengthMode !== 'units') return 0;
   return q.lengthUnits - (q.cornerEnd !== 'none' ? 1 : 0);
 }

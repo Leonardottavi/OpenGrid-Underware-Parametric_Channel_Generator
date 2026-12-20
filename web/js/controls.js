@@ -133,7 +133,7 @@ export function createPanel(root, { set, hover }) {
       if (q.shape !== shape) build(q.shape);
       for (const gr of groups) {
         gr.el.hidden = gr.g.show ? !gr.g.show(q) : false;
-        gr.summary.querySelector('.gtitle').textContent = t(gr.g.title);
+        gr.summary.querySelector('.gtitle').textContent = t(typeof gr.g.title === 'function' ? gr.g.title(q) : gr.g.title);
         const n = gr.g.note?.(q);
         gr.note.hidden = !n;
         if (n) gr.note.textContent = t(n);

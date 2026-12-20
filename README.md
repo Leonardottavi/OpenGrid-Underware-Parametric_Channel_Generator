@@ -32,7 +32,7 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 | Bracci | 1 cella | L: due bracci · T: iniziale, destro, finale · X: + sinistro · S/Y: iniziale e finale |
 | Spostamento S/Z/Y | 1 cella | di quante celle si sposta il canale di lato, e in quante celle (lunghezza del tratto obliquo). Tracciato curvo (S, Y curva) o diagonale (Z, Y dritta); S/Z verso sinistra o destra |
 | Rami Y | sinistro | sinistro, destro o entrambi; con entrambi si sceglie se il canale principale prosegue dritto |
-| Aperture a cella intera | nessuna | dritti in celle: si apre del tutto il lato di una o più celle (T aperta = cella centrale da un lato, X aperta = da entrambi, Y aperta = ultima cella su due lati e fine chiusa) |
+| Aperture a cella intera | nessuna | dritti in celle: si apre del tutto il lato di una o più celle (T aperta = cella centrale da un lato, X aperta = da entrambi, Y aperta = ultima cella su due lati e fine chiusa). Curve (L): ogni cella dei due bracci, sul lato esterno o interno |
 | Angolo aperto | nessuno | dritti in celle: l'ultima cella diventa un angolo aperto a sinistra o destra (L aperta) |
 | Ponte | 1 canale | passa sotto 1–4 canali affiancati; altezza del canale scavalcato; "solo metà" per il ponte aperto |
 | Gancio | singolo 1W | singolo o doppio, larghezza in celle, celle agganciate allo snap, scanalature per lato, apertura per i cavi, altezza interna, spessore, profondità |
