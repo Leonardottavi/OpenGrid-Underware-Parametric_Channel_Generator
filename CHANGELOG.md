@@ -23,6 +23,10 @@
   (lunghezza e larghezza per ogni braccio, Y−, X+, Y+, X−); l'incrocio al centro si
   allarga quanto i bracci più larghi e si chiude con una parete dove un braccio è più stretto.
 
+- **Assi X / Y / Z su tutti i pezzi**: ogni misura ha un'etichetta colorata con il suo asse (X rossa = larghezza,
+  Y verde = lunghezza lungo il percorso o la griglia, Z blu = altezza dalla griglia), come il pezzo montato;
+  anche l'ingombro è indicato come X × Y × Z.
+
 ### Agganci allo snap
 - Scanalature di **lunghezza standard** sui ganci, qualunque sia la profondità.
 - **Binari degli agganci** per supporto e avvolgicavo, come le uscite dei canali: la piastra vista dal
@@ -78,6 +82,9 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 - **T and X with arms of different widths**, set on an X/Y plan with the origin at the centre of the junction
   (length and width for every arm, Y−, X+, Y+, X−); the junction in the middle grows
   as wide as the widest arms and is closed by a wall where an arm is narrower.
+
+- **X / Y / Z axes on every part**: each size has a coloured tag with its axis (red X = width, green Y = length
+  along the run or the grid, blue Z = height off the grid), as the part is mounted; the size is shown as X × Y × Z too.
 
 ### Snap slots
 - **Standard-length** slots on hooks, whatever the depth.

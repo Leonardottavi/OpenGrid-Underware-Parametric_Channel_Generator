@@ -36,8 +36,9 @@ export function createPanel(root, { set, hover }) {
   function control(c) {
     const reset = h('button', { class: 'reset', type: 'button', onclick: () => set({ [c.key]: DEFAULTS[c.key] }) }, '↺');
     const label = h('span', { class: 'lbl' });
+    const axis = h('b', { class: 'axtag', 'aria-hidden': 'true' });
     const unit = h('em');
-    const head = h('div', { class: 'ctl-head' }, label, unit, reset);
+    const head = h('div', { class: 'ctl-head' }, axis, label, unit, reset);
     const el = h('div', { class: `ctl ctl-${c.type}`, 'data-key': c.key });
     let update;
 
@@ -102,6 +103,9 @@ export function createPanel(root, { set, hover }) {
         if (!shown) return;
         const name = c.label || c.aria ? t(val(c.label || c.aria, q)) : '';
         label.textContent = c.label ? name : '';
+        const ax = c.label ? val(c.axis, q) : null;
+        axis.hidden = !ax;
+        if (ax) { axis.textContent = ax; axis.dataset.a = ax; }
         // screen readers: the visible name, or the name of the switch above for unlabeled sliders
         if (name) for (const x of el.querySelectorAll('input, [role=radiogroup]')) x.setAttribute('aria-label', name);
         unit.textContent = c.unit ? t(c.unit) : '';

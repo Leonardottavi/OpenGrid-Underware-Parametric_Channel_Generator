@@ -56,7 +56,7 @@ export function createArms({ set }) {
   const rows = ARMS.map((a) => {
     const len = stepper(() => q[a.len], (v) => set({ [a.len]: v }), () => a.min, LEN_MAX);
     const wid = stepper(() => armWidth(q, a.id), (v) => set(widthPatch(q, a.id, v)), () => 1, W_MAX);
-    const name = h('span', { class: 'axis' }, a.axis);
+    const name = h('b', { class: 'axtag', 'data-a': a.axis[0] }, a.axis);
     const row = h('div', { class: 'arm-row', 'data-arm': a.id }, name, len.el, wid.el);
     return { a, row, name, len, wid };
   });
@@ -88,11 +88,11 @@ export function createArms({ set }) {
     g.append(svgEl('circle', { cx: 0, cy: 0, r: 3, class: 'origin' }));
     svg.append(g);
     const label = (x, y, s, cls = 'axl') => { const e = svgEl('text', { x, y, class: cls }); e.textContent = s; svg.append(e); };
-    label(104, -4, 'X', 'axn'); label(4, -100, 'Y', 'axn'); label(5, 12, '0', 'org');
+    label(104, -4, 'X', 'axn axX'); label(4, -100, 'Y', 'axn axY'); label(5, 12, '0', 'org');
     for (const { a, L } of arms) {
       const [dx, dy] = a.dir;
       const far = (dx ? JX : JY) + L * S;
-      label(dx * Math.min(far * k + 9, 104), -dy * Math.min(far * k + 9, 104) + 4, a.axis);
+      label(dx * Math.min(far * k + 9, 104), -dy * Math.min(far * k + 9, 104) + 4, a.axis, `axl ax${a.axis[0]}`);
     }
     svg.setAttribute('aria-label', arms.map(({ a, L, w }) => `${a.axis} ${L}×${w}`).join(', '));
   }
