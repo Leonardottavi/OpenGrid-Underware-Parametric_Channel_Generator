@@ -1,4 +1,5 @@
 // Parameters: defaults, limits (clampParams) and the small layout helpers shared by the shapes.
+import { wallCells, wallJoints } from './channels.js'; // (cycle: used at call time only)
 
 export const BASE_HEIGHT = 18.6; // wall height of the original Underware channels
 export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder', 'winder'];
@@ -16,6 +17,8 @@ export const DEFAULTS = Object.freeze({
   widthB: 0,             // T / X: width (cells) of the right branch, 0 = same as widthUnits (the start arm)
   widthC: 0,             // T / X: width of the end arm, 0 = same
   widthD: 0,             // X: width of the left branch, 0 = same
+  shiftA: 0, shiftB: 0, shiftC: 0, shiftD: 0, // T / X: arm narrower than the junction, offset of its centre
+                         // from the junction centre in half cells (− = X−/Y−), snapped so its walls sit on the grid
   radius: 1,             // L: 0 = sharp corner, 1..4 = curve radius in cells
   offsetUnits: 1,        // S/Y: sideways offset (cells)
   transUnits: 1,         // S/Y: length of the offset part (cells)
@@ -34,6 +37,8 @@ export const DEFAULTS = Object.freeze({
   capEnd: false,
   exitsL: '',            // side exits per joint, '1' = exit ('*' = all). L = -X side
   exitsR: '',
+  exitsJ: '',            // curve, T, X, S, Y: side exits per wall joint (see wallJoints), '1' = exit ('*' = all)
+  opensJ: '',            // T, X, S, Y: whole-cell side openings per wall cell (see wallCells), '1' = open ('*' = all)
   opensL: '',            // straight: whole-cell side openings per cell, '1' = open ('*' = all)
   opensR: '',
   cornerEnd: 'none',     // straight: last cell turns into an open corner: 'none' | 'left' | 'right'
@@ -131,6 +136,17 @@ export function exitJoints(p) {
 
 /** Width (cells) of an arm of a T / X: 'A' (start, = widthUnits), 'B' (right), 'C' (end), 'D' (left). */
 export function armWidth(q, arm) { return arm === 'A' ? q.widthUnits : (q[`width${arm}`] || q.widthUnits); }
+/** T / X: free room (cells) of an arm inside the junction, across the arm (0 = as wide as the junction). */
+export function armRoom(q, arm) {
+  const w = (a) => (q.shape === 'X' || a !== 'D' ? armWidth(q, a) : 0);
+  return (arm === 'A' || arm === 'C' ? Math.max(w('A'), w('C')) : Math.max(w('B'), w('D'))) - armWidth(q, arm);
+}
+/** Snaps an arm offset (half cells) into the junction so the arm's walls sit on grid lines. */
+export function snapShift(s, d) {
+  s = Math.max(-d, Math.min(d, Math.round(+s || 0)));
+  if ((s + d) % 2) s = s - 1 >= -d ? s - 1 : s + 1;
+  return s;
+}
 /** Number of cells that can get a whole-cell side opening (straight with cell length, curve arms). */
 export function openCells(p) {
   const q = p.__clamped ? p : clampParams(p);
@@ -172,10 +188,14 @@ export function clampParams(p) {
   const armMin = q.shape === 'L' && q.radius > 0 ? 1 : 0;
   q.radius = int(q.radius, 0, 6);
   q.armA = int(q.armA, armMin, 12);
-  q.armB = int(q.armB, Math.max(armMin, q.shape === 'L' ? 0 : 1), 12);
+  q.armB = int(q.armB, armMin, 12);
   q.armC = int(q.armC, 0, 12);
-  q.armD = int(q.armD, 1, 12);
+  q.armD = int(q.armD, 0, 12);
   for (const k of ['widthB', 'widthC', 'widthD']) q[k] = +q[k] > 0 ? int(q[k], 1, 6) : 0;
+  for (const a of ['A', 'B', 'C', 'D']) {
+    const k = `shift${a}`;
+    q[k] = (q.shape === 'T' || q.shape === 'X') && (q.shape === 'X' || a !== 'D') ? snapShift(q[k], armRoom(q, a)) : 0;
+  }
   q.offsetDir = pick(q.offsetDir, ['left', 'right']);
   q.pathStyle = pick(q.pathStyle, ['round', 'straight']);
   q.yBranches = pick(q.yBranches, ['left', 'right', 'both']);
@@ -275,6 +295,8 @@ export function clampParams(p) {
   const nc = openCells(q);
   q.opensL = normBits(q.opensL, nc);
   q.opensR = normBits(q.opensR, nc);
+  q.exitsJ = normBits(q.exitsJ, wallJoints(q).length);
+  q.opensJ = normBits(q.opensJ, wallCells(q).length);
   return q;
 }
 

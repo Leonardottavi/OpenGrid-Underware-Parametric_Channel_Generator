@@ -6,6 +6,7 @@ import { t, getLang } from './i18n.js';
 import { createExits } from './exits.js';
 import { createSnaps } from './snaps.js';
 import { createArms } from './arms.js';
+import { createJoints } from './joints.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -32,6 +33,8 @@ export function createPanel(root, { set, hover }) {
   const exits = createExits({ set, hover });
   const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
   const arms = createArms({ set });
+  const joints = createJoints({ set, hover });
+  const wcells = createJoints({ set, hover, mode: 'cells' });
 
   function control(c) {
     const reset = h('button', { class: 'reset', type: 'button', onclick: () => set({ [c.key]: DEFAULTS[c.key] }) }, '↺');
@@ -85,6 +88,10 @@ export function createPanel(root, { set, hover }) {
     } else if (c.type === 'exits') {
       el.append(exits.el);
       update = (q) => exits.update(q);
+    } else if (c.type === 'joints') {
+      const ed = c.mode === 'cells' ? wcells : joints;
+      el.append(ed.el);
+      update = (q) => ed.update(q);
     } else if (c.type === 'arms') {
       el.append(arms.el);
       update = (q) => arms.update(q);

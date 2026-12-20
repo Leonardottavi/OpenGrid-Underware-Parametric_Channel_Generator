@@ -1,7 +1,8 @@
 // T / X junction editor as an X/Y plane: origin 0 = centre of the junction, one row per arm with its
-// length (cells from the junction edge) and width (cells). Y− = the start arm, X+ = right branch,
+// length (cells from the junction edge), width (cells) and, for an arm narrower than the junction, its
+// position across it (half cells off the centre, kept on the grid). Y− = the start arm, X+ = right branch,
 // Y+ = end arm, X− = left branch (X only).
-import { armWidth } from '../geometry.js';
+import { armRoom, armWidth } from '../geometry.js';
 import { t } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -24,9 +25,9 @@ const h = (tag, attrs = {}, ...kids) => {
 // arm: axis label, length key, width key (null = widthUnits), direction in the plan, limits
 export const ARMS = [
   { id: 'A', axis: 'Y−', len: 'armA', dir: [0, -1], min: 0 },
-  { id: 'B', axis: 'X+', len: 'armB', dir: [1, 0], min: 1 },
+  { id: 'B', axis: 'X+', len: 'armB', dir: [1, 0], min: 0 },
   { id: 'C', axis: 'Y+', len: 'armC', dir: [0, 1], min: 0 },
-  { id: 'D', axis: 'X−', len: 'armD', dir: [-1, 0], min: 1, xOnly: true },
+  { id: 'D', axis: 'X−', len: 'armD', dir: [-1, 0], min: 0, xOnly: true },
 ];
 const WKEY = { A: 'widthUnits', B: 'widthB', C: 'widthC', D: 'widthD' };
 const LEN_MAX = 8, W_MAX = 6;
@@ -53,28 +54,46 @@ export function createArms({ set }) {
     return { el: h('div', { class: 'stepper' }, minus, out, plus), update() { const v = get(); out.textContent = v; minus.disabled = v <= min(); plus.disabled = v >= max; } };
   };
 
+  // position across the junction: one step = one cell (two half cells), arrows along the axis it moves on
+  const half = (s) => (s ? `${s < 0 ? '−' : '+'}${Math.floor(Math.abs(s) / 2) || ''}${Math.abs(s) % 2 ? '½' : ''}` : '0');
+  const shifter = (a) => {
+    const k = `shift${a.id}`, across = a.dir[0] === 0; // Y arms move along X, X arms along Y
+    const out = h('output');
+    const minus = h('button', { type: 'button', class: 'st', onclick: () => set({ [k]: q[k] - 2 }) }, across ? '←' : '↓');
+    const plus = h('button', { type: 'button', class: 'st', onclick: () => set({ [k]: q[k] + 2 }) }, across ? '→' : '↑');
+    return {
+      el: h('div', { class: 'stepper' }, minus, out, plus),
+      update() {
+        const d = armRoom(q, a.id), s = q[k] || 0;
+        out.textContent = d ? half(s) : '—';
+        minus.disabled = s - 2 < -d; plus.disabled = s + 2 > d;
+        minus.title = plus.title = d ? t(across ? 'armPosX' : 'armPosY') : t('armPosNone');
+      },
+    };
+  };
   const rows = ARMS.map((a) => {
     const len = stepper(() => q[a.len], (v) => set({ [a.len]: v }), () => a.min, LEN_MAX);
     const wid = stepper(() => armWidth(q, a.id), (v) => set(widthPatch(q, a.id, v)), () => 1, W_MAX);
+    const pos = shifter(a);
     const name = h('b', { class: 'axtag', 'data-a': a.axis[0] }, a.axis);
-    const row = h('div', { class: 'arm-row', 'data-arm': a.id }, name, len.el, wid.el);
-    return { a, row, name, len, wid };
+    const row = h('div', { class: 'arm-row', 'data-arm': a.id }, name, len.el, wid.el, pos.el);
+    return { a, row, name, len, wid, pos };
   });
-  const head = [h('span'), h('span', { class: 'colh' }), h('span', { class: 'colh' })];
+  const head = [h('span'), h('span', { class: 'colh' }), h('span', { class: 'colh' }), h('span', { class: 'colh' })];
   table.append(h('div', { class: 'arm-row arm-head' }, ...head), ...rows.map((r) => r.row));
 
   function draw() {
     const S = 1; // one cell = 1 unit
-    const arms = armsOf(q).map((a) => ({ a, L: q[a.len], w: armWidth(q, a.id) }));
+    const arms = armsOf(q).map((a) => ({ a, L: q[a.len], w: armWidth(q, a.id), o: (q[`shift${a.id}`] || 0) / 2 }));
     const by = Object.fromEntries(arms.map((x) => [x.a.id, x]));
     // junction half sizes (as in the geometry): along X as wide as Y arms, along Y as wide as X arms
     const JX = Math.max(by.A.w, by.C.w) / 2, JY = Math.max(by.B.w, by.D ? by.D.w : 0) / 2;
     const rects = [{ x0: -JX, x1: JX, y0: -JY, y1: JY, j: true }];
-    for (const { a, L, w } of arms) {
+    for (const { a, L, w, o } of arms) {
       if (!L) continue;
       const [dx, dy] = a.dir;
-      if (dx) rects.push({ x0: dx > 0 ? JX : -JX - L * S, x1: dx > 0 ? JX + L * S : -JX, y0: -w / 2, y1: w / 2, id: a.id });
-      else rects.push({ x0: -w / 2, x1: w / 2, y0: dy > 0 ? JY : -JY - L * S, y1: dy > 0 ? JY + L * S : -JY, id: a.id });
+      if (dx) rects.push({ x0: dx > 0 ? JX : -JX - L * S, x1: dx > 0 ? JX + L * S : -JX, y0: o - w / 2, y1: o + w / 2, id: a.id });
+      else rects.push({ x0: o - w / 2, x1: o + w / 2, y0: dy > 0 ? JY : -JY - L * S, y1: dy > 0 ? JY + L * S : -JY, id: a.id });
     }
     const ext = Math.max(...rects.flatMap((r) => [-r.x0, r.x1, -r.y0, r.y1])) + 0.9;
     const k = 100 / ext; // scale so the plan fits a 200 × 200 box around the origin
@@ -89,10 +108,10 @@ export function createArms({ set }) {
     svg.append(g);
     const label = (x, y, s, cls = 'axl') => { const e = svgEl('text', { x, y, class: cls }); e.textContent = s; svg.append(e); };
     label(104, -4, 'X', 'axn axX'); label(4, -100, 'Y', 'axn axY'); label(5, 12, '0', 'org');
-    for (const { a, L } of arms) {
+    for (const { a, L, o } of arms) {
       const [dx, dy] = a.dir;
-      const far = (dx ? JX : JY) + L * S;
-      label(dx * Math.min(far * k + 9, 104), -dy * Math.min(far * k + 9, 104) + 4, a.axis, `axl ax${a.axis[0]}`);
+      const far = Math.min(((dx ? JX : JY) + L * S) * k + 9, 104);
+      label(dx * far + (dy ? o * k : 0), -dy * far + 4 - (dx ? o * k : 0), a.axis, `axl ax${a.axis[0]}`);
     }
     svg.setAttribute('aria-label', arms.map(({ a, L, w }) => `${a.axis} ${L}×${w}`).join(', '));
   }
@@ -103,11 +122,12 @@ export function createArms({ set }) {
       q = nq;
       head[1].textContent = t('armLen');
       head[2].textContent = t('armWid');
+      head[3].textContent = t('armPos');
       for (const r of rows) {
         r.row.hidden = r.a.xOnly && q.shape !== 'X';
         if (r.row.hidden) continue;
         r.name.title = t(`arm${r.a.id}Tip`);
-        r.len.update(); r.wid.update();
+        r.len.update(); r.wid.update(); r.pos.update();
       }
       draw();
     },

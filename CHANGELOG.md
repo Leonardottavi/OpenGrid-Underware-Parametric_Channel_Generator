@@ -17,12 +17,16 @@
 
 - **Aperture a cella intera anche sulle curve** (L, anche ad angolo vivo): ogni cella dei due bracci ha un
   tratto di parete sul lato esterno e uno su quello interno che si toglie con un clic, sulla pianta della
-  curva nel pannello o direttamente sulla parete nell'anteprima 3D.
+  curva nel pannello o direttamente sulla parete nell'anteprima 3D. Lo stesso su T, X, S/Z e Y: ogni cella
+  di parete intera si apre del tutto, clip compresa (`opens_cells` in OpenSCAD).
 
 - **T e X con bracci di larghezza diversa**, impostati su una pianta X/Y con l'origine al centro dell'incrocio
-  (lunghezza e larghezza per ogni braccio, Y−, X+, Y+, X−); l'incrocio al centro si
+  (lunghezza e larghezza per ogni braccio, Y−, X+, Y+, X−, ogni lunghezza anche a 0, e posizione dei bracci più stretti, sempre sulla griglia); l'incrocio al centro si
   allarga quanto i bracci più larghi e si chiude con una parete dove un braccio è più stretto.
 
+- **Uscite laterali su tutte le forme a canale**: curve, angoli vivi, T, X, S/Z e Y hanno la pianta del pezzo
+  intero con tutte le giunzioni della griglia dove la parete c'è; un clic (lì o sulla parete in 3D) apre la
+  stessa finestra per i cavi dei canali dritti.
 - **Assi X / Y / Z su tutti i pezzi**: ogni misura ha un'etichetta colorata con il suo asse (X rossa = larghezza,
   Y verde = lunghezza lungo il percorso o la griglia, Z blu = altezza dalla griglia), come il pezzo montato;
   anche l'ingombro è indicato come X × Y × Z.
@@ -77,12 +81,16 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 
 - **Whole-cell openings on curves too** (L, sharp corners included): every cell of both arms has a wall
   stretch on the outer and on the inner side that one click removes, on the plan of the curve in the panel
-  or right on the wall in the 3D view.
+  or right on the wall in the 3D view. The same on T, X, S/Z and Y: any whole wall cell opens completely,
+  clip included (`opens_cells` in OpenSCAD).
 
 - **T and X with arms of different widths**, set on an X/Y plan with the origin at the centre of the junction
-  (length and width for every arm, Y−, X+, Y+, X−); the junction in the middle grows
+  (length and width for every arm, Y−, X+, Y+, X−, every length down to 0, and position of narrower arms, always on the grid); the junction in the middle grows
   as wide as the widest arms and is closed by a wall where an arm is narrower.
 
+- **Side exits on every channel shape**: curves, sharp corners, T, X, S/Z and Y show the plan of the whole piece
+  with every grid joint where there is a wall; one click (there or on the wall in 3D) opens the same cable window
+  as on the straight channels.
 - **X / Y / Z axes on every part**: each size has a coloured tag with its axis (red X = width, green Y = length
   along the run or the grid, blue Z = height off the grid), as the part is mounted; the size is shown as X × Y × Z too.
 

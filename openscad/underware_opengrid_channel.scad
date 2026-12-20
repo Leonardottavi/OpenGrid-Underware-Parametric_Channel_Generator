@@ -30,13 +30,22 @@ arm_b = 1; // [0:1:8]
 // S/Y: arm after the offset · T/X: Y+ arm (cells, 0 = the T ends at the junction)
 arm_c = 1; // [0:1:8]
 // X: X- arm (cells)
-arm_d = 1; // [1:1:8]
+arm_d = 1; // [0:1:8]
 // T/X: width of the X+ arm in cells (0 = same as width_units, the width of the Y- arm)
 width_right = 0; // [0:1:6]
 // T/X: width of the Y+ arm in cells (0 = same as width_units). The junction is as wide as the widest arms
 width_end = 0; // [0:1:6]
 // X: width of the X- arm in cells (0 = same as width_units)
 width_left = 0; // [0:1:6]
+// T/X: an arm narrower than the junction sits off its centre by this many half cells (- = towards X-/Y-);
+// snapped so the arm's walls stay on the grid (an odd gap in cells allows only odd values, e.g. -1 / 1)
+shift_a = 0; // [-10:1:10]
+// T/X: same for the X+ arm (- = towards Y-)
+shift_b = 0; // [-10:1:10]
+// T/X: same for the Y+ arm (- = towards X-)
+shift_c = 0; // [-10:1:10]
+// X: same for the X- arm (- = towards Y-)
+shift_d = 0; // [-10:1:10]
 
 /* [S / Z / Y] */
 // Sideways offset (cells)
@@ -85,6 +94,9 @@ exits_preset = "custom"; // [custom:Custom, none:None, all:All, left:Left only, 
 exits_left = "";
 // Custom: same for the right side
 exits_right = "";
+// Curve/T/X/S/Y: one character per wall joint, 1 = exit (order as in the web app: runs in layout order,
+// left wall then right wall, along the run; joints at junctions, open ends and tight curves are skipped)
+exits_joints = "";
 // Wall stub left above the floor at the exits (mm)
 open_height = 2.6; // [0:0.1:10]
 
@@ -94,6 +106,9 @@ open_height = 2.6; // [0:0.1:10]
 opens_left = "";
 // Same for the right side (curve / corner: inner side). Open X = "010" on both sides
 opens_right = "";
+// T/X/S/Y: whole-cell side openings (wall and clip), one character per wall cell, 1 = open ("*" = all); order as
+// in the web app: runs in layout order, left wall then right wall, along the run; only cells with wall all along
+opens_cells = "";
 // Straight (length in cells): the last cell turns into an open corner (open L)
 corner_end = "none"; // [none:None, left:Left, right:Right]
 
@@ -251,7 +266,7 @@ ce_ = is_linear && cap_end && corner == "none";
 r_curve = round(curve_radius);
 st_path = is_path && path_style == "straight";
 A = (shape == "L" && r_curve > 0) || st_path ? max(1, arm_a) : arm_a;
-B = (shape == "L") ? (r_curve > 0 ? max(1, arm_b) : arm_b) : max(1, arm_b);
+B = (shape == "L" && r_curve > 0) ? max(1, arm_b) : arm_b;
 C = st_path ? max(1, arm_c) : arm_c;
 yc = A * S + hw;   // junction / corner centre
 
@@ -332,6 +347,11 @@ function arm_w(v) = v > 0 ? clampi(v, 1, 6) : W;
 wB = arm_w(width_right); wC = arm_w(width_end); wD = shape == "X" ? arm_w(width_left) : 0;
 same_w = wB == W && wC == W && (shape != "X" || wD == W);
 JX = max(W, wC) * S / 2; JY = max(wB, wD) * S / 2; j_yc = A * S + JY;
+// arm offsets in the junction (half cells), snapped onto the grid as in the web app
+function snap_sh(v, d) = let (c = max(-d, min(d, round(v)))) (c + d) % 2 == 0 ? c : (c - 1 >= -d ? c - 1 : c + 1);
+function sh_mm(v, room) = (shape == "T" || shape == "X") ? snap_sh(v, room) * S / 2 : 0;
+shA = sh_mm(shift_a, max(W, wC) - W); shC = sh_mm(shift_c, max(W, wC) - wC);
+shB = sh_mm(shift_b, max(wB, wD) - wB); shD = shape == "X" ? sh_mm(shift_d, max(wB, wD) - wD) : 0;
 runs =
   is_linear ? (corner == "none" ? [mkrun(y0 = st_y0, y1 = st_y1, cs = cs_, ce = ce_)]
                : (LU - 1) * S > st_y0 + 1e-6 ? [mkrun(y0 = st_y0, y1 = (LU - 1) * S, cs = cs_, ext1 = 0)] : [])
@@ -344,15 +364,15 @@ runs =
   : (shape == "T" || shape == "X") && !same_w ? concat(
       // arms of different widths: each reaches the centre of a junction as wide as the widest arms, closed by
       // end walls where an arm is narrower
-      [mkrun(y1 = j_yc, ext1 = 0, ly1 = j_yc - JY, w = W)],
-      [mkrun(y0 = j_yc, y1 = j_yc + JY + C * S, ext0 = 0, ly0 = j_yc + JY, w = wC)],
+      [mkrun(tx = shA, y1 = j_yc, ext1 = 0, ly1 = j_yc - JY, w = W)],
+      [mkrun(tx = shC, y0 = j_yc, y1 = j_yc + JY + C * S, ext0 = 0, ly0 = j_yc + JY, w = wC)],
       [mkrun(y0 = j_yc - JY + g, y1 = j_yc + JY - g, cs = true, ce = true, grid = j_yc - JY, w = max(W, wC), nocap = true)],
-      [mkrun(rot = -90, ty = j_yc, y1 = JX + B * S, ext0 = 0, grid = JX, ly0 = JX, w = wB)],
-      shape == "X" ? [mkrun(rot = 90, ty = j_yc, y1 = JX + max(1, arm_d) * S, ext0 = 0, grid = JX, ly0 = JX, w = wD)] : [])
+      [mkrun(rot = -90, ty = j_yc + shB, y1 = JX + B * S, ext0 = 0, grid = JX, ly0 = JX, w = wB)],
+      shape == "X" ? [mkrun(rot = 90, ty = j_yc + shD, y1 = JX + arm_d * S, ext0 = 0, grid = JX, ly0 = JX, w = wD)] : [])
   : (shape == "T" || shape == "X") ? concat(
       [mkrun(y1 = (A + W + C) * S)],
       [mkrun(rot = -90, ty = yc, y1 = hw + B * S, ext0 = 0, grid = hw)],
-      shape == "X" ? [mkrun(rot = 90, ty = yc, y1 = hw + max(1, arm_d) * S, ext0 = 0, grid = hw)] : [])
+      shape == "X" ? [mkrun(rot = 90, ty = yc, y1 = hw + arm_d * S, ext0 = 0, grid = hw)] : [])
   : is_path ? [for (p = paths) each path_runs(p, 2 * Xo + 5)]
   : [];
 caps = is_path ? [for (p = paths) each path_caps(p)] : [];
@@ -371,6 +391,70 @@ zA = max(CH, inner_chamfer_top) + 0.3;   // top of the floor zone
 
 // side exits: joints between cells
 joints = is_linear ? [for (k = [1 : max(1, ceil(st_y1 / S))]) if (k * S + 6.5 < st_y1 && k * S - 6.5 >= st_y0) k * S] : [];
+// curves / T / X / S / Y: every grid joint of a straight run where the wall is really there (wall and no
+// cavity at the joint and 4 mm before / after it), same order and tests as wallJoints() in the web app
+function rl(r, p) = let (dx = p[0] - r[1], dy = p[1] - r[2]) [dx * cos(r[0]) + dy * sin(r[0]), -dx * sin(r[0]) + dy * cos(r[0])];
+function rw(r, x, y) = [r[1] + x * cos(r[0]) - y * sin(r[0]), r[2] + x * sin(r[0]) + y * cos(r[0])];
+function r_xo(r) = (r[14] > 0 ? r[14] : W) * S / 2 - g;
+function kept(r, p) = len([for (c = r[12]) if (c[0] * p[0] + c[1] * p[1] < c[2] - 1e-6) 1]) == 0;
+function in_arc(a, p) = let (an0 = atan2(p[1] - a[1], p[0] - a[0]) - a[3], an = ((an0 % 360) + 360) % 360)
+  an <= a[4] + 1e-6 || an >= 360 - 1e-6;
+function arc_wall(p) = len([for (a = arcs) let (d = norm([p[0] - a[0], p[1] - a[1]]))
+    if (in_arc(a, p) && ((d >= a[2] - Xo - 1e-6 && d <= a[2] - Xo + tw + 1e-6) || (d >= a[2] + Xo - tw - 1e-6 && d <= a[2] + Xo + 1e-6))) 1]) > 0;
+function is_wall(p) =
+  len([for (r = runs) let (xo = r_xo(r), xi = xo - tw, l = rl(r, p))
+    if (abs(l[0]) >= xi - 1e-6 && abs(l[0]) <= xo + 1e-6 && l[1] >= r[3] - 1e-6 && l[1] <= r[4] + 1e-6 && kept(r, p)) 1]) > 0
+  || arc_wall(p);
+function in_cavity(p) =
+  len([for (r = runs) let (xi = r_xo(r) - tw, l = rl(r, p), Yi0 = r[5] ? r[3] + tw : r[3] - r[7], Yi1 = r[6] ? r[4] - tw : r[4] + r[8])
+    if (abs(l[0]) < xi - 0.05 && l[1] > Yi0 + 0.05 && l[1] < Yi1 - 0.05 && kept(r, p)) 1]) > 0
+  || len([for (a = arcs) let (d = norm([p[0] - a[0], p[1] - a[1]]))
+    if (in_arc(a, p) && d > a[2] - Xo + tw + 0.05 && d < a[2] + Xo - tw - 0.05) 1]) > 0
+  || len([for (c = caps) let (l = rl(c, p)) if (abs(l[0]) < Xo - tw - 0.05 && l[1] > c[3] && l[1] < c[4]) 1]) > 0;
+joint_shape = shape == "L" || shape == "T" || shape == "X" || shape == "S" || shape == "Y";
+// candidate = [rot, tx, ty, y, side, xo, xi, world x, world y]
+jcand = !joint_shape ? [] : [for (r = runs) if (!r[13]) let (xo = r_xo(r), xi = xo - tw,
+    k0 = ceil((r[3] - r[9]) / S - 1e-6), k1 = floor((r[4] - r[9]) / S + 1e-6))
+  for (sd = [-1, 1]) for (k = [k0 : 1 : k1]) let (y = r[9] + k * S, xm = sd * (xo - tw / 2))
+    if (len([for (yy = [y - 4, y, y + 4]) let (p = rw(r, xm, yy)) if (is_wall(p) && !in_cavity(p)) 1]) == 3)
+      let (w = rw(r, sd * xo, y)) [r[0], r[1], r[2], y, sd, xo, xi, w[0], w[1]]];
+wjoints = [for (i = [0 : 1 : len(jcand) - 1])
+  if (len([for (j = [0 : 1 : i - 1]) if (norm([jcand[j][7] - jcand[i][7], jcand[j][8] - jcand[i][8]]) < 0.5) 1]) == 0) jcand[i]];
+// T / X / S / Y: wall cells that can be opened whole (wall and no cavity all along the cell), as wallCells()
+// candidate = [rot, tx, ty, yA, yB, side, xo, xi, world x, world y, run index]
+function solid(p) = is_wall(p) && !in_cavity(p);
+cell_shape = shape == "T" || shape == "X" || shape == "S" || shape == "Y";
+wcand = !cell_shape ? [] : [for (ri = [0 : 1 : len(runs) - 1]) let (r = runs[ri]) if (!r[13]) let (xo = r_xo(r),
+    k0 = ceil((r[3] - r[9] - g) / S - 1e-6), k1 = floor((r[4] - r[9] + g) / S + 1e-6) - 1)
+  for (sd = [-1, 1]) for (k = [k0 : 1 : k1]) let (yA = r[9] + k * S, xm = sd * (xo - tw / 2))
+    if (len([for (yy = [yA + 1.5, yA + S / 4, yA + S / 2, yA + 3 * S / 4, yA + S - 1.5]) if (solid(rw(r, xm, yy))) 1]) == 5)
+      let (w = rw(r, sd * xo, yA + S / 2)) [r[0], r[1], r[2], yA, yA + S, sd, xo, xo - tw, w[0], w[1], ri]];
+wcells = [for (i = [0 : 1 : len(wcand) - 1])
+  if (len([for (j = [0 : 1 : i - 1]) if (norm([wcand[j][8] - wcand[i][8], wcand[j][9] - wcand[i][9]]) < 0.5) 1]) == 0) wcand[i]];
+wsel = [for (i = [0 : 1 : len(wcells) - 1]) if (opens_cells == "*" || (i < len(opens_cells) && opens_cells[i] == "1")) i];
+// consecutive open cells of the same run and side make one opening
+function cg_next(a, b) = wcells[b][10] == wcells[a][10] && wcells[b][5] == wcells[a][5] && abs(wcells[b][3] - wcells[a][4]) < 1e-6;
+function cg_end(i) = (i + 1 < len(wsel) && cg_next(wsel[i], wsel[i + 1])) ? cg_end(i + 1) : i;
+function cgroups(i = 0) = i >= len(wsel) ? [] : let (j = cg_end(i)) concat([[wsel[i], wsel[j]]], cgroups(j + 1));
+// opening in the op_geom() format, plus the run's half width
+function cell_op(gr) = let (a = wcells[gr[0]], b = wcells[gr[1]], r = runs[a[10]], s = a[5], xo = a[6],
+    xm = s * (xo - tw / 2), yA = a[3], yB = b[4], y0 = r[3], y1 = r[4],
+    capA = r[5] && yA <= y0 + 1e-6, capB = r[6] && yB >= y1 - 1e-6,
+    pA = rw(r, xm, yA - 1.5), pB = rw(r, xm, yB + 1.5),
+    openA = !capA && yA <= y0 + 1e-6 && !solid(pA), openB = !capB && yB >= y1 - 1e-6 && !solid(pB),
+    plainA = !openA && !capA && arc_wall(pA), plainB = !openB && !capB && arc_wall(pB))
+  [s, yA, yB, false, capA, capB, capA ? y0 + tw : (openA ? y0 - 1 : yA), capB ? y1 - tw : (openB ? y1 + 1 : yB),
+   !openA && !capA && !plainA, !openB && !capB && !plainB, y0, y1, [r[0], r[1], r[2]], xo];
+function jexit_on(i) = exits_preset == "all" ? true : exits_preset == "none" ? false : (i < len(exits_joints) && exits_joints[i] == "1");
+module joint_exits() {
+  zc = tf + open_height;
+  BIG = 1000;
+  for (i = [0 : 1 : len(wjoints) - 1]) if (jexit_on(i)) let (j = wjoints[i], yk = j[3])
+    translate([j[1], j[2], 0]) rotate([0, 0, j[0]]) let (
+      win = [[yk - 4.5, zc], [yk + 4.5, zc], [yk + 6.5, zc + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, zc + 2]])
+      if (j[4] < 0) prismX(win, -j[5] - 5, -j[6] + 2); else prismX(win, j[6] - 2, j[5] + 5);
+}
+
 function exit_on(str, i, side) =
   exits_preset == "all" ? true
   : exits_preset == "none" ? false
@@ -591,11 +675,13 @@ function all_openings() = shape == "straight" ? [for (op = openings_st) op_geom(
       arm_ops(0, A, 0, r_curve > 0 ? A * S : (A + W) * S - g, true, [0, 0, 0]),
       r_curve > 0 ? arm_ops(A, A + B, 0, B * S, false, [-90, R, A * S + R])
                   : arm_ops(A, A + B, hw, hw + B * S, false, [-90, 0, yc]))
+  : cell_shape ? [for (gr = cgroups()) cell_op(gr)]
   : [];
 
 module opening_subs(o) {
   s = o[0]; yA = o[1]; cor = o[3]; ca = o[6]; cb = o[7];
-  xr = s < 0 ? [-Xo - 10, -xa_ + 0.01] : [xa_ - 0.01, Xo + 10];
+  xO = len(o) > 13 ? o[13] : Xo; xA = xa_ + (xO - Xo);   // (o[13]: half width of a narrower / wider run)
+  xr = s < 0 ? [-xO - 10, -xA + 0.01] : [xA - 0.01, xO + 10];
   if (cb > ca + 1e-6) box(xr[0], ca, tf, xr[1], cb, ZT + 10);
   // corner alone: 45° chamfer where its floor meets the side channel
   if (cor && corner_a <= yA + 1e-6) {
@@ -604,12 +690,13 @@ module opening_subs(o) {
   }
 }
 
-module flare(s, yc, dir) {
+module flare(s, yc, dir, xO) {
+  xI = xO - tw;
   // rf + 0.01 and the cone turned by half a facet: no surfaces that only touch (clean CGAL output)
   rf = tw + g + 0.01; rc = CH + g - 0.3;   // rc < rf + tf: the floor overlaps the wall end
-  cx2 = s * (Xo + g);
-  xx = s < 0 ? [-Xo - g, -Xi] : [Xi, Xo + g];
-  xf = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+  cx2 = s * (xO + g);
+  xx = s < 0 ? [-xO - g, -xI] : [xI, xO + g];
+  xf = s < 0 ? [-xO - g, -xO + CH + 0.5] : [xO - CH - 0.5, xO + g];
   intersection() {
     translate([cx2, yc, 0]) cylinder(r = rf, h = H, $fn = 48);
     box(xx[0], dir > 0 ? yc : yc - rf, 0, xx[1], dir > 0 ? yc + rf : yc, H);
@@ -622,14 +709,15 @@ module flare(s, yc, dir) {
 
 module opening_adds(o) {
   s = o[0]; yA = o[1]; yB = o[2]; cor = o[3]; capA = o[4]; capB = o[5]; y0 = o[10]; y1 = o[11];
+  xO = len(o) > 13 ? o[13] : Xo;
   Ya = yA + g; Yb = yB - g;
-  tx = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
+  tx = s < 0 ? [-xO - g, -xO + CH + 0.5] : [xO - CH - 0.5, xO + g];
   // floor tongue matching the bottom of the channel that continues sideways
   if (!cor) prismX([[Ya + CH, 0], [Yb - CH, 0], [Yb - CH + tf, tf], [Ya + CH - tf, tf]], tx[0], tx[1]);
   else if (corner_a > yA + 1e-6) prismX([[Ya + CH, 0], [corner_a + 1, 0], [corner_a + 1, tf], [Ya + CH - tf, tf]], tx[0], tx[1]);
   // rounded wall ends towards the side channel
-  if (o[8]) flare(s, yA, 1);
-  if (o[9]) flare(s, yB, -1);
+  if (o[8]) flare(s, yA, 1, xO);
+  if (o[9]) flare(s, yB, -1, xO);
   // end caps reach the side channel's wall
   if (capA) intersection() { box(tx[0], y0, 0, tx[1], y0 + tw, H); halfspace([0, 1, 1], y0 + CH); }
   if (capB) intersection() { box(tx[0], y1 - tw, 0, tx[1], y1, H); halfspace([0, -1, 1], -(y1 - CH)); }
@@ -652,6 +740,7 @@ module channel_part() {
       for (o = ops) place(o[12]) opening_adds(o);
     }
     if (len(joints) > 0) multmatrix(SHEAR) exits();
+    if (len(wjoints) > 0) joint_exits();
   }
 }
 

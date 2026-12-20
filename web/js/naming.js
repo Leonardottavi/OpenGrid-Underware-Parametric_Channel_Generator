@@ -65,5 +65,7 @@ export function fileName(params, ext) {
   if (q.widthUnits > 1) parts.push(`w${q.widthUnits}`);
   if (q.wallThickness !== DEFAULTS.wallThickness || q.floorThickness !== DEFAULTS.floorThickness) parts.push(`t${q.wallThickness}-${q.floorThickness}`);
   if (q.capStart || q.capEnd) parts.push(q.capStart && q.capEnd ? 'capped' : 'end');
+  if (q.exitsJ && q.exitsJ.includes('1')) parts.push(`exits-${q.exitsJ.split('').filter((b) => b === '1').length}`);
+  if (q.opensJ && q.opensJ.includes('1')) parts.push(`open-${q.opensJ.split('').filter((b) => b === '1').length}`);
   return parts.join('-') + '.' + ext;
 }

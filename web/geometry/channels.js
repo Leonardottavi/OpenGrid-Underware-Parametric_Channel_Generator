@@ -39,11 +39,13 @@ function layout(q) {
     // (JX) and along (JY), closed by end walls where an arm is narrower; every arm's cavity opens its side
     const wA = q.widthUnits, wB = armWidth(q, 'B'), wC = armWidth(q, 'C'), wD = q.shape === 'X' ? armWidth(q, 'D') : 0;
     const JX = Math.max(wA, wC) * S / 2, JY = Math.max(wB, wD) * S / 2, yc = q.armA * S + JY, yEnd = yc + JY + q.armC * S;
-    run({ y0: 0, y1: yc, ext1: 0, ly1: yc - JY, w: wA });
-    run({ y0: yc, y1: yEnd, ext0: 0, ly0: yc + JY, w: wC });
+    // an arm narrower than the junction sits where shiftA..D puts it (half cells off the centre)
+    const sh = (a) => (q[`shift${a}`] || 0) * S / 2;
+    run({ tx: sh('A'), y0: 0, y1: yc, ext1: 0, ly1: yc - JY, w: wA });
+    run({ tx: sh('C'), y0: yc, y1: yEnd, ext0: 0, ly0: yc + JY, w: wC });
     run({ y0: yc - JY + g, y1: yc + JY - g, capStart: true, capEnd: true, grid: yc - JY, w: Math.max(wA, wC), noCapLatch: true });
-    run({ rot: -90, tx: 0, ty: yc, y0: 0, y1: JX + q.armB * S, ext0: 0, grid: JX, ly0: JX, w: wB });
-    if (q.shape === 'X') run({ rot: 90, tx: 0, ty: yc, y0: 0, y1: JX + q.armD * S, ext0: 0, grid: JX, ly0: JX, w: wD });
+    run({ rot: -90, tx: 0, ty: yc + sh('B'), y0: 0, y1: JX + q.armB * S, ext0: 0, grid: JX, ly0: JX, w: wB });
+    if (q.shape === 'X') run({ rot: 90, tx: 0, ty: yc + sh('D'), y0: 0, y1: JX + q.armD * S, ext0: 0, grid: JX, ly0: JX, w: wD });
   } else if (q.shape === 'T' || q.shape === 'X') {
     const yc = q.armA * S + hw;
     run({ y0: 0, y1: (q.armA + q.widthUnits + q.armC) * S });
@@ -120,6 +122,133 @@ function walkPath(segs, runs, arcs, caps, ext) {
     }
   }
   if (prev === 'arc') caps.push({ rot: h, tx: x, ty: y, y0: -0.01, y1: 1 });
+}
+
+// ---------------- side exits on any channel shape ----------------
+// Candidate exits are the openGrid joints (cell boundaries) of every straight run, on both sides, where the
+// wall really is there: wall material (and no cavity of any piece) at the joint and 4 mm before / after it.
+// So joints at a junction opening, an open end, an end wall or on the inside of a tight curve drop out.
+// Order: runs in layout order, left side (-X local) then right, along the run; duplicates (two runs that meet
+// in line) are kept once. Each: { rot, tx, ty, y (local), s (-1 / 1), xo, xi (run half widths), x, yw (world) }.
+const toW = (r, x, y) => {
+  const a = r.rot * D2R, c = Math.cos(a), sn = Math.sin(a);
+  return [r.tx + x * c - y * sn, r.ty + x * sn + y * c];
+};
+const toL = (r, p) => {
+  const a = r.rot * D2R, c = Math.cos(a), sn = Math.sin(a), dx = p[0] - r.tx, dy = p[1] - r.ty;
+  return [dx * c + dy * sn, -dx * sn + dy * c];
+};
+const inArc = (a, p) => {
+  let ang = Math.atan2(p[1] - a.cy, p[0] - a.cx) / D2R - a.startDeg;
+  ang = ((ang % 360) + 360) % 360;
+  return ang <= a.sweepDeg + 1e-6 || ang >= 360 - 1e-6;
+};
+/** Runs, arcs and caps of a channel shape (for drawing its plan). */
+export function channelLayout(q) { return layout(q); }
+// tests on the plan of a shape: is a point in a wall (of a run / of an arc) or in any cavity
+function wallProbe(q) {
+  const { runs, arcs, caps } = layout(q);
+  const S = q.pitch, g = q.edgeGap, tw = q.wallThickness;
+  const XO = q.widthUnits * S / 2 - g;
+  const half = (r) => { const xo = (r.w || q.widthUnits) * S / 2 - g; return [xo, xo - tw]; };
+  const kept = (r, p) => (r.cuts || []).every((c) => c.n[0] * p[0] + c.n[1] * p[1] >= c.d - 1e-6);
+  const isWall = (p) => runs.some((r) => {
+    const [xo, xi] = half(r), [x, y] = toL(r, p);
+    return Math.abs(x) >= xi - 1e-6 && Math.abs(x) <= xo + 1e-6 && y >= r.y0 - 1e-6 && y <= r.y1 + 1e-6 && kept(r, p);
+  }) || arcs.some((a) => {
+    const d = Math.hypot(p[0] - a.cx, p[1] - a.cy);
+    return inArc(a, p) && ((d >= a.R - XO - 1e-6 && d <= a.R - XO + tw + 1e-6) || (d >= a.R + XO - tw - 1e-6 && d <= a.R + XO + 1e-6));
+  });
+  const inCavity = (p) => runs.some((r) => {
+    const [, xi] = half(r), [x, y] = toL(r, p);
+    const Yi0 = r.capStart ? r.y0 + tw : r.y0 - r.ext0, Yi1 = r.capEnd ? r.y1 - tw : r.y1 + r.ext1;
+    return Math.abs(x) < xi - 0.05 && y > Yi0 + 0.05 && y < Yi1 - 0.05 && kept(r, p);
+  }) || arcs.some((a) => {
+    const d = Math.hypot(p[0] - a.cx, p[1] - a.cy);
+    return inArc(a, p) && d > a.R - XO + tw + 0.05 && d < a.R + XO - tw - 0.05;
+  }) || caps.some((c) => {
+    const [x, y] = toL(c, p);
+    return Math.abs(x) < XO - tw - 0.05 && y > c.y0 && y < c.y1;
+  });
+  const arcWall = (p) => arcs.some((a) => {
+    const d = Math.hypot(p[0] - a.cx, p[1] - a.cy);
+    return inArc(a, p) && ((d >= a.R - XO - 1e-6 && d <= a.R - XO + tw + 1e-6) || (d >= a.R + XO - tw - 1e-6 && d <= a.R + XO + 1e-6));
+  });
+  return { runs, S, tw, half, isWall, inCavity, arcWall, solid: (p) => isWall(p) && !inCavity(p) };
+}
+export function wallJoints(q) {
+  if (!['L', 'T', 'X', 'S', 'Y'].includes(q.shape)) return [];
+  const { runs, S, tw, half, isWall, inCavity } = wallProbe(q);
+  const out = [];
+  for (const r of runs) {
+    if (r.noLatch) continue; // slanted runs: not on the grid
+    const [xo, xi] = half(r);
+    const k0 = Math.ceil((r.y0 - r.grid) / S - 1e-6), k1 = Math.floor((r.y1 - r.grid) / S + 1e-6);
+    for (const s of [-1, 1]) {
+      const xm = s * (xo - tw / 2);
+      for (let k = k0; k <= k1; k++) {
+        const y = r.grid + k * S;
+        if (![y - 4, y, y + 4].every((yy) => { const p = toW(r, xm, yy); return isWall(p) && !inCavity(p); })) continue;
+        const [x, yw] = toW(r, s * xo, y);
+        if (out.some((o) => Math.hypot(o.x - x, o.yw - yw) < 0.5)) continue;
+        out.push({ rot: r.rot, tx: r.tx, ty: r.ty, y, s, xo, xi, x, yw });
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------- whole-cell side openings on T, X, S/Z, Y ----------------
+// Candidate cells are the openGrid cells of every straight run, on both sides, where the wall is there for
+// the whole cell (wall and no cavity from 1.5 mm after its start to 1.5 mm before its end). Same order as the
+// joints. Each: { rot, tx, ty, yA, yB (local), s, xo, xi, x, yw (world centre on the outer face), run }.
+export const CELL_SHAPES = ['T', 'X', 'S', 'Y'];
+export function wallCells(q) {
+  if (!CELL_SHAPES.includes(q.shape)) return [];
+  const { runs, S, tw, half, solid } = wallProbe(q), g = q.edgeGap;
+  const out = [];
+  runs.forEach((r, ri) => {
+    if (r.noLatch) return;
+    const [xo, xi] = half(r);
+    // (a cell may start / end up to the edge gap outside the run: end caps sit g inside the cell line)
+    const k0 = Math.ceil((r.y0 - r.grid - g) / S - 1e-6), k1 = Math.floor((r.y1 - r.grid + g) / S + 1e-6) - 1;
+    for (const s of [-1, 1]) {
+      const xm = s * (xo - tw / 2);
+      for (let k = k0; k <= k1; k++) {
+        const yA = r.grid + k * S, yB = yA + S;
+        const ys = [yA + 1.5, yA + S / 4, yA + S / 2, yB - S / 4, yB - 1.5];
+        if (!ys.every((yy) => solid(toW(r, xm, yy)))) continue;
+        const [x, yw] = toW(r, s * xo, yA + S / 2);
+        if (out.some((o) => Math.hypot(o.x - x, o.yw - yw) < 0.5)) continue;
+        out.push({ rot: r.rot, tx: r.tx, ty: r.ty, yA, yB, s, xo, xi, x, yw, run: ri });
+      }
+    }
+  });
+  return out;
+}
+/** Openings to cut for the chosen cells (opensJ): runs of consecutive cells merged, with how each end meets
+ *  the rest: open channel end, end cap, a curve's wall going on (square end) or more wall (rounded end). */
+export function cellOpenings(q) {
+  const cells = wallCells(q);
+  if (!cells.length || !q.opensJ || !q.opensJ.includes('1')) return [];
+  const { runs, tw, solid, arcWall } = wallProbe(q);
+  const ops = [];
+  cells.forEach((c, i) => {
+    if (q.opensJ[i] !== '1') return;
+    const prev = ops[ops.length - 1];
+    if (prev && prev.run === c.run && prev.s === c.s && Math.abs(prev.yB - c.yA) < 1e-6) { prev.yB = c.yB; return; }
+    ops.push({ ...c });
+  });
+  for (const o of ops) {
+    const r = runs[o.run], xm = o.s * (o.xo - tw / 2);
+    o.y0 = r.y0; o.y1 = r.y1;
+    o.capA = !!r.capStart && o.yA <= r.y0 + 1e-6; o.capB = !!r.capEnd && o.yB >= r.y1 - 1e-6;
+    o.openA = !o.capA && o.yA <= r.y0 + 1e-6 && !solid(toW(r, xm, o.yA - 1.5));
+    o.openB = !o.capB && o.yB >= r.y1 - 1e-6 && !solid(toW(r, xm, o.yB + 1.5));
+    o.plainA = !o.openA && !o.capA && arcWall(toW(r, xm, o.yA - 1.5));
+    o.plainB = !o.openB && !o.capB && arcWall(toW(r, xm, o.yB + 1.5));
+  }
+  return ops;
 }
 
 // ---------------- channels ----------------
@@ -285,10 +414,12 @@ export function buildChannelPart(k, q) {
   // the rest: an open channel end (cut through), an end cap, the open corner, or more wall (rounded wall end).
   const wallOpening = (op, out) => {
     const { s, yA, yB, y0, y1 } = op;
+    // (op.xo: half width of a run narrower / wider than the channel)
+    const Xo = op.xo ?? F.Xo, Xi = Xo - tw, xa = F.xa + (Xo - F.Xo);
     // remove the wall (and the inner chamfer, the latches) above the floor
     const ca = op.capA ? y0 + tw : (op.openA ? y0 - 1 : yA);
     const cb = op.corner ? op.aCorner : (op.capB ? y1 - tw : (op.openB ? y1 + 1 : yB));
-    const xr = s < 0 ? [-Xo - 10, -F.xa + 0.01] : [F.xa - 0.01, Xo + 10];
+    const xr = s < 0 ? [-Xo - 10, -xa + 0.01] : [xa - 0.01, Xo + 10];
     if (cb > ca + 1e-6) out.subs.push(box(xr[0], ca, tf, xr[1], cb, ZT + 10));
     // floor tongue matching the bottom of the channel that continues sideways
     const Ya = yA + g, Yb = yB - g;
@@ -380,6 +511,12 @@ export function buildChannelPart(k, q) {
       }
     }
   }
+  for (const o of cellOpenings(q)) { // T, X, S/Z, Y
+    const out = { adds: [], subs: [] };
+    wallOpening(o, out);
+    for (const m of out.subs) subs.push(place(m, o.rot, o.tx, o.ty));
+    for (const m of out.adds) adds.push(place(m, o.rot, o.tx, o.ty));
+  }
   if (subs.length) body = keep(body.subtract(keep(Manifold.union(subs))));
   if (adds.length) body = keep(Manifold.union([body, ...adds]));
 
@@ -399,6 +536,19 @@ export function buildChannelPart(k, q) {
       if (shear) cut = keep(cut.transform(shear.m));
       body = keep(body.subtract(cut));
     }
+  }
+
+  // ---------- side exits on the other channel shapes (any wall joint, see wallJoints) ----------
+  if (!linear(q.shape) && q.exitsJ && q.exitsJ.includes('1')) {
+    const zc = tf + q.openHeight;
+    const win = (yc) => [[yc - 4.5, zc], [yc + 4.5, zc], [yc + 6.5, zc + 2], [yc + 6.5, BIG], [yc - 6.5, BIG], [yc - 6.5, zc + 2]];
+    const cuts = [];
+    wallJoints(q).forEach((j, i) => {
+      if (q.exitsJ[i] !== '1') return;
+      const m = j.s < 0 ? prismX(win(j.y), -j.xo - 5, -j.xi + 2) : prismX(win(j.y), j.xi - 2, j.xo + 5);
+      cuts.push(place(m, j.rot, j.tx, j.ty));
+    });
+    if (cuts.length) body = keep(body.subtract(keep(Manifold.union(cuts))));
   }
 
   // drop zero-volume slivers left where coincident faces meet (e.g. Y without a start arm)

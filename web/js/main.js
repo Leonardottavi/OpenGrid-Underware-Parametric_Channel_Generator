@@ -5,6 +5,8 @@ import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
 import { createPanel } from './controls.js';
 import { createViewer } from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
+import { toggleCell, toggleJoint } from './joints.js';
+import { CELL_SHAPES, wallCells, wallJoints } from '../geometry.js';
 import { build } from './builder.js';
 import { createGallery, clearPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
@@ -56,8 +58,31 @@ function curveCellAt(p) {
   }
   return null;
 }
+// wall joint of a curve / T / X / S / Y near the pointer (on the wall, within half an exit window along it)
+const JOINT_SHAPES = ['L', 'T', 'X', 'S', 'Y'];
+function wallJointAt(q, p) {
+  const js = wallJoints(q);
+  // (where whole cells can be opened too, only the exit window itself picks the joint)
+  let best = -1, bd = CELL_SHAPES.includes(q.shape) ? 6.5 : 9;
+  js.forEach((j, i) => { const d = Math.hypot(p.x - j.x, p.y - j.yw); if (d < bd) { bd = d; best = i; } });
+  return best >= 0 ? { i: best, side: 'joint' } : null;
+}
+// wall cell of a T / X / S / Y under the pointer (on the wall, within the cell along it)
+function wallCellAt(q, p) {
+  const i = wallCells(q).findIndex((c) => {
+    const l = toLocal(c, p);
+    return l.y >= c.yA && l.y <= c.yB && c.s * l.x >= c.xi - 1.5 && c.s * l.x <= c.xo + 8;
+  });
+  return i >= 0 ? { i, side: 'wcell' } : null;
+}
 function jointAt(p) {
   const q = last?.params;
+  if (p && q && JOINT_SHAPES.includes(q.shape)) {
+    const j = wallJointAt(q, p);
+    if (j) return j;
+    if (CELL_SHAPES.includes(q.shape)) return wallCellAt(q, p);
+    if (q.shape !== 'L') return null;
+  }
   if (p && q?.shape === 'L') return curveCellAt(p);
   if (!p || !q || !isLinear(q.shape)) return null;
   const { Xi, joints, cells } = exitGeom(q);
@@ -92,9 +117,27 @@ function curveMarker(q, j, side) {
   const along = q.pitch - 16, across = G.Xo - G.Xi + 1.2, alongY = c.rot === 0;
   viewer.marker({ scale: [alongY ? across : along, alongY ? along : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
 }
+function jointMarker(q, i) {
+  const j = wallJoints(q)[i];
+  if (!j) { viewer.marker(null); return; }
+  const H = Math.max(q.H0, q.H1), zBot = q.floorThickness + q.openHeight, zTop = H + 3.6;
+  const ctr = toWorld(j, j.s * (j.xo - (j.xo - j.xi) / 2), j.y);
+  const across = j.xo - j.xi + 1.2, alongY = Math.abs(Math.sin(j.rot * Math.PI / 180)) < 0.5;
+  viewer.marker({ scale: [alongY ? across : 13, alongY ? 13 : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
+}
+function wallCellMarker(q, i) {
+  const c = wallCells(q)[i];
+  if (!c) { viewer.marker(null); return; }
+  const H = Math.max(q.H0, q.H1), zBot = q.floorThickness, zTop = H + 3.6;
+  const ctr = toWorld(c, c.s * (c.xo - (c.xo - c.xi) / 2), (c.yA + c.yB) / 2);
+  const along = c.yB - c.yA - 4, across = c.xo - c.xi + 1.2, alongY = Math.abs(Math.sin(c.rot * Math.PI / 180)) < 0.5;
+  viewer.marker({ scale: [alongY ? across : along, alongY ? along : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
+}
 function marker(i, side, cell = false) {
   if (side === 'snap') { snapMarker(i); return; }
   const q = last?.params;
+  if (side === 'joint') { if (i == null || !q) viewer.marker(null); else jointMarker(q, i); return; }
+  if (side === 'wcell') { if (i == null || !q) viewer.marker(null); else wallCellMarker(q, i); return; }
   if (i != null && q?.shape === 'L') { curveMarker(q, i, side); return; }
   if (i == null || !q || !isLinear(q.shape)) { viewer.marker(null); return; }
   const { Xo, Xi, y0, y1, joints } = exitGeom(q);
@@ -117,7 +160,7 @@ const viewer = createViewer($('canvasWrap'), {
     const si = snapAt(p);
     if (si != null) { const patch = toggleSnap(last.params, si.i, si.j); if (patch) state.set(patch); return; }
     const j = jointAt(p);
-    if (j) state.set((j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
+    if (j) state.set(j.side === 'joint' ? toggleJoint(last.params, j.i) : j.side === 'wcell' ? toggleCell(last.params, j.i) : (j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
   },
 });
 themeIcon();

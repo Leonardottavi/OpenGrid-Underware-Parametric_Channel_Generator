@@ -72,6 +72,10 @@ const C = {
     fmt: (q, v) => `${v}× · ${+(v * BASE_HEIGHT).toFixed(1)} mm`,
   },
   exits: { type: 'exits', show: (q) => linear(q) || q.shape === 'L' },
+  // curves, T, X, S, Y: exits at any wall joint of the piece
+  exitsJ: { type: 'joints', show: is('L', 'T', 'X', 'S', 'Y') },
+  // T, X, S, Y: whole-cell openings (wall and clip) at any wall cell of the piece
+  opensJ: { type: 'joints', mode: 'cells', show: is('T', 'X', 'S', 'Y') },
   wallThickness: { type: 'mm', label: 'walls', min: 1.2, max: 5, step: 0.1 },
   floorThickness: { type: 'mm', label: 'floor', min: 1.2, max: 5, step: 0.1, hint: 'thickHint' },
   capStart: { type: 'check', label: 'capStart', show: linear },
@@ -134,6 +138,8 @@ const CHANNEL_GROUPS = [
   g('shape', 'size', ['arms', 'widthUnits', 'radius', 'armA', 'armB', 'armC', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
     'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm']),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd'], { note: (q) => (q.shape === 'ramp' ? 'rampNote' : null) }),
+  g('joints', 'exits', ['exitsJ'], { show: is('L', 'T', 'X', 'S', 'Y') }),
+  g('wcells', 'opens', ['opensJ'], { show: is('T', 'X', 'S', 'Y') }),
   g('exits', (q) => (q.shape === 'L' ? 'opens' : 'exits'), ['exits'], { show: (q) => linear(q) || q.shape === 'L' }),
   g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
   g('ends', 'ends', ['capStart', 'capEnd', 'latches'], { closed: true }),

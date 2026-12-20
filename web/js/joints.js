@@ -1,0 +1,97 @@
+// Side exits of curves, T, X, S and Y: a top view of the whole piece (X to the right, Y up) with every
+// openGrid joint where the wall can get an exit window, as on the straight channels. Click to toggle.
+// In 'cells' mode (T, X, S, Y) the targets are the wall cells that can be opened whole (clip included).
+import { channelLayout, wallCells, wallJoints } from '../geometry.js';
+import { t } from './i18n.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+const flip = (s, i) => { const a = s.split(''); a[i] = a[i] === '1' ? '0' : '1'; return a.join(''); };
+export const toggleJoint = (q, i) => ({ exitsJ: flip(q.exitsJ, i) });
+export const toggleCell = (q, i) => ({ opensJ: flip(q.opensJ, i) });
+
+export function createJoints({ set, hover, mode = 'joints' }) {
+  const cells = mode === 'cells', key = cells ? 'opensJ' : 'exitsJ';
+  let q = null;
+  const el = document.createElement('div');
+  el.className = 'exits joints';
+  el.innerHTML = `
+    <div class="seg"><button type="button" data-q="none"></button><button type="button" data-q="all"></button></div>
+    <svg role="group" class="curve"></svg>
+    <small class="hint" data-k="${cells ? 'cellsHint' : 'jointsHint'}"></small>
+    <small class="hint" data-k="${cells ? 'noCells' : 'noJoints'}" data-none hidden></small>`;
+  const svg = el.querySelector('svg');
+  el.querySelector('.seg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (b && q) set({ [key]: (b.dataset.q === 'all' ? '1' : '0').repeat(q[key].length) });
+  });
+
+  const mk = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+
+  function draw() {
+    const { runs, arcs } = channelLayout(q);
+    const joints = cells ? wallCells(q) : wallJoints(q);
+    const S = q.pitch, g = q.edgeGap, tw = q.wallThickness, XO = q.widthUnits * S / 2 - g;
+    const half = (r) => (r.w || q.widthUnits) * S / 2 - g;
+    svg.replaceChildren();
+    // bounds
+    const pts = [];
+    const tw2 = (r, x, y) => { const a = r.rot * Math.PI / 180; return [r.tx + x * Math.cos(a) - y * Math.sin(a), r.ty + x * Math.sin(a) + y * Math.cos(a)]; };
+    for (const r of runs) for (const x of [-half(r), half(r)]) for (const y of [r.y0, r.y1]) pts.push(tw2(r, x, y));
+    for (const a of arcs) for (let i = 0; i <= 8; i++) {
+      const th = (a.startDeg + a.sweepDeg * i / 8) * Math.PI / 180;
+      pts.push([a.cx + (a.R + XO) * Math.cos(th), a.cy + (a.R + XO) * Math.sin(th)]);
+    }
+    const pad = 6;
+    const x0 = Math.min(...pts.map((p) => p[0])) - pad, x1 = Math.max(...pts.map((p) => p[0])) + pad;
+    const y0 = Math.min(...pts.map((p) => p[1])) - pad, y1 = Math.max(...pts.map((p) => p[1])) + pad;
+    svg.setAttribute('viewBox', [x0, -y1, x1 - x0, y1 - y0].join(' '));
+    const root = mk('g', { transform: 'scale(1,-1)' }, svg);
+    const frame = (r) => mk('g', { transform: `translate(${r.tx} ${r.ty}) rotate(${r.rot})` }, root);
+    const ring = (a, r0, r1, cls) => {
+      const n = Math.max(8, Math.ceil(a.sweepDeg / 4));
+      const c = (r, i) => { const th = (a.startDeg + a.sweepDeg * i / n) * Math.PI / 180; return `${a.cx + r * Math.cos(th)} ${a.cy + r * Math.sin(th)}`; };
+      const d = [...Array(n + 1).keys()].map((i) => c(r1, i)).concat([...Array(n + 1).keys()].reverse().map((i) => c(Math.max(0, r0), i)));
+      mk('path', { d: `M${d.join(' L')} Z`, class: cls }, root);
+    };
+    for (const r of runs) {
+      const xo = half(r), f = frame(r), len = r.y1 - r.y0;
+      mk('rect', { x: -xo, y: r.y0, width: 2 * xo, height: len, class: 'ex-floor' }, f);
+    }
+    for (const a of arcs) ring(a, a.R - XO, a.R + XO, 'ex-floor');
+    for (const r of runs) {
+      const xo = half(r), f = frame(r), len = r.y1 - r.y0;
+      mk('rect', { x: -xo, y: r.y0, width: tw, height: len, class: 'ex-wall' }, f);
+      mk('rect', { x: xo - tw, y: r.y0, width: tw, height: len, class: 'ex-wall' }, f);
+    }
+    for (const a of arcs) { ring(a, a.R + XO - tw, a.R + XO, 'ex-wall'); if (a.R - XO + tw > 0) ring(a, a.R - XO, a.R - XO + tw, 'ex-wall'); }
+    joints.forEach((j, i) => {
+      const on = q[key][i] === '1';
+      const tip = cells ? t('cellTipN', { n: i + 1, state: t(on ? 'openOn' : 'openOff') }) : t('jointTipN', { n: i + 1, state: t(on ? 'exitOn' : 'exitOff') });
+      const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip }, frame(j));
+      if (cells) mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.yA + 3, width: j.xo - j.xi + 4, height: j.yB - j.yA - 6, rx: 1.5 }, gEl);
+      else mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - 6.5, width: j.xo - j.xi + 4, height: 13, rx: 1.5 }, gEl);
+      mk('title', {}, gEl).textContent = tip;
+      const toggle = () => set((cells ? toggleCell : toggleJoint)(q, i));
+      gEl.addEventListener('click', toggle);
+      gEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      gEl.addEventListener('pointerenter', () => hover(i, cells ? 'wcell' : 'joint'));
+      gEl.addEventListener('pointerleave', () => hover(null));
+    });
+    el.querySelector('[data-none]').hidden = joints.length > 0;
+  }
+
+  return {
+    el,
+    update(nq) {
+      q = nq;
+      for (const b of el.querySelectorAll('[data-q]')) b.textContent = t(b.dataset.q === 'all' ? 'exitsAll' : 'exitsNone');
+      for (const h of el.querySelectorAll('[data-k]')) h.textContent = t(h.dataset.k);
+      draw();
+    },
+  };
+}
