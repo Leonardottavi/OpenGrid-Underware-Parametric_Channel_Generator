@@ -13,6 +13,9 @@ export const DEFAULTS = Object.freeze({
   armB: 1,               // L: arm after the curve · T/X: branch to the right
   armC: 1,               // T/X/S/Y: arm after the junction/offset
   armD: 1,               // X: branch to the left
+  widthB: 0,             // T / X: width (cells) of the right branch, 0 = same as widthUnits (the start arm)
+  widthC: 0,             // T / X: width of the end arm, 0 = same
+  widthD: 0,             // X: width of the left branch, 0 = same
   radius: 1,             // L: 0 = sharp corner, 1..4 = curve radius in cells
   offsetUnits: 1,        // S/Y: sideways offset (cells)
   transUnits: 1,         // S/Y: length of the offset part (cells)
@@ -126,6 +129,8 @@ export function exitJoints(p) {
   return out;
 }
 
+/** Width (cells) of an arm of a T / X: 'A' (start, = widthUnits), 'B' (right), 'C' (end), 'D' (left). */
+export function armWidth(q, arm) { return arm === 'A' ? q.widthUnits : (q[`width${arm}`] || q.widthUnits); }
 /** Number of cells that can get a whole-cell side opening (straight with cell length, curve arms). */
 export function openCells(p) {
   const q = p.__clamped ? p : clampParams(p);
@@ -170,6 +175,7 @@ export function clampParams(p) {
   q.armB = int(q.armB, Math.max(armMin, q.shape === 'L' ? 0 : 1), 12);
   q.armC = int(q.armC, 0, 12);
   q.armD = int(q.armD, 1, 12);
+  for (const k of ['widthB', 'widthC', 'widthD']) q[k] = +q[k] > 0 ? int(q[k], 1, 6) : 0;
   q.offsetDir = pick(q.offsetDir, ['left', 'right']);
   q.pathStyle = pick(q.pathStyle, ['round', 'straight']);
   q.yBranches = pick(q.yBranches, ['left', 'right', 'both']);

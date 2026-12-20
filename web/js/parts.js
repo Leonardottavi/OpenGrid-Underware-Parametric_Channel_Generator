@@ -10,7 +10,7 @@
 // (number field limits when wider than the slider), show(q), hint, fmt(q, value), patch (extra values set
 // together with the control, e.g. the legacy holderMount when the slot mask is edited).
 
-import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
+import { armWidth, BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
 
 const linear = (q) => q.shape === 'straight' || q.shape === 'ramp';
 const pathShape = (q) => q.shape === 'S' || q.shape === 'Y';
@@ -18,7 +18,11 @@ const is = (...shapes) => (q) => shapes.includes(q.shape);
 
 // ---------------- controls ----------------
 const C = {
-  widthUnits: { type: 'cells', label: 'width', unit: 'cellsOG', min: 1, max: (q) => (q.shape === 'hub' ? 3 : 6) },
+  widthUnits: { type: 'cells', label: (q) => (q.shape === 'T' || q.shape === 'X' ? 'widthStart' : 'width'), unit: 'cellsOG', min: 1, max: (q) => (q.shape === 'hub' ? 3 : 6) },
+  // T / X: width of the other arms (0 = same as the start arm; the slider shows the width in use)
+  widthB: { type: 'cells', label: 'widthRight', unit: 'cellsOG', min: 1, max: 6, get: (q) => armWidth(q, 'B'), show: is('T', 'X') },
+  widthC: { type: 'cells', label: 'widthEnd', unit: 'cellsOG', min: 1, max: 6, get: (q) => armWidth(q, 'C'), show: is('T', 'X'), hint: 'widthArmsHint' },
+  widthD: { type: 'cells', label: 'widthLeft', unit: 'cellsOG', min: 1, max: 6, get: (q) => armWidth(q, 'D'), show: is('X') },
   radius: { type: 'cells', label: 'radius', unit: 'radiusHint', min: 0, max: 4, show: is('L'), fmt: (q, v) => (v ? `${v}` : 't:sharp') },
   armA: {
     type: 'cells', label: (q) => (q.shape === 'L' ? 'armFirst' : 'armStart'), unit: 'cells', max: 8,
@@ -127,7 +131,7 @@ for (const [key, c] of Object.entries(C)) c.key = key;
 // ---------------- groups ----------------
 const g = (id, title, keys, extra = {}) => ({ id, title, controls: keys.map((k) => C[k]), ...extra });
 const CHANNEL_GROUPS = [
-  g('shape', 'size', ['widthUnits', 'radius', 'armA', 'armB', 'armC', 'armD', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
+  g('shape', 'size', ['widthUnits', 'widthB', 'widthC', 'widthD', 'radius', 'armA', 'armB', 'armC', 'armD', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
     'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm']),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd'], { note: (q) => (q.shape === 'ramp' ? 'rampNote' : null) }),
   g('exits', (q) => (q.shape === 'L' ? 'opens' : 'exits'), ['exits'], { show: (q) => linear(q) || q.shape === 'L' }),

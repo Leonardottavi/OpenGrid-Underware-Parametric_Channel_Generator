@@ -56,6 +56,12 @@ export const SCAD_CASES = [
   ['T', ['shape="T"'], { shape: 'T' }],
   ['X 1.5x', ['shape="X"', 'height_mode="mult"', 'height_mult=1.5'], { shape: 'X', heightMode: 'mult', heightMult: 1.5 }],
   ['sharp', ['shape="L"', 'curve_radius=0', 'arm_a=2', 'arm_b=3'], { shape: 'L', radius: 0, armA: 2, armB: 3 }],
+  // T / X with arms of their own width
+  ['T wide branch', ['shape="T"', 'width_right=2'], { shape: 'T', widthB: 2 }],
+  ['T wide end', ['shape="T"', 'width_end=2', 'arm_c=2'], { shape: 'T', widthC: 2, armC: 2 }],
+  ['T narrow arms', ['shape="T"', 'width_units=2', 'width_right=1', 'width_end=1'], { shape: 'T', widthUnits: 2, widthB: 1, widthC: 1 }],
+  ['T no end', ['shape="T"', 'arm_c=0', 'width_right=2'], { shape: 'T', armC: 0, widthB: 2 }],
+  ['X mixed', ['shape="X"', 'width_right=2', 'width_end=2', 'width_left=3'], { shape: 'X', widthB: 2, widthC: 2, widthD: 3 }],
   // curve / corner: whole-cell openings on the arms (left = outer side)
   ['L open out', ['shape="L"', 'opens_left="10"'], { shape: 'L', opensL: '10' }],
   ['L open in', ['shape="L"', 'opens_right="01"'], { shape: 'L', opensR: '01' }],

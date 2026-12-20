@@ -1,5 +1,5 @@
 // Descriptive file names for the exported parts (e.g. underware-channel-4x-w2.3mf).
-import { BASE_HEIGHT, DEFAULTS, clampParams } from '../geometry.js';
+import { armWidth, BASE_HEIGHT, DEFAULTS, clampParams } from '../geometry.js';
 
 export function fileName(params, ext) {
   const q = clampParams(params);
@@ -59,6 +59,7 @@ export function fileName(params, ext) {
   } else {
     const arms = [q.armA, q.armB, q.armC].concat(q.shape === 'X' ? [q.armD] : []);
     parts = ['underware', `${q.shape}-junction`, arms.join('-')];
+    if (q.widthB || q.widthC || q.widthD) parts.push(`w${['A', 'B', 'C'].concat(q.shape === 'X' ? ['D'] : []).map((k) => armWidth(q, k)).join('-')}`);
     if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   }
   if (q.widthUnits > 1) parts.push(`w${q.widthUnits}`);

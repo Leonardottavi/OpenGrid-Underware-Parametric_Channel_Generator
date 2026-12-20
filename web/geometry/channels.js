@@ -5,14 +5,16 @@
 // The "ramp" is a straight run whose wall height changes linearly: the latch plane stays
 // flat (it sits on the grid) and the floor slopes; for printing it is rotated so the floor
 // lies on the bed (see result.printTransform).
-import { ARC_EPS, BRIDGE_CLEAR, CH, D2R, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
+import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
 import { finish, makeLatch } from './kit.js';
+
+const sameWidths = (q) => ['B', 'C'].concat(q.shape === 'X' ? ['D'] : []).every((a) => armWidth(q, a) === q.widthUnits);
 
 // ---------------- layout: shape -> runs + arcs ----------------
 // run: { rot (deg about Z, local +Y -> world), tx, ty, y0, y1, capStart, capEnd,
 //        ext0, ext1 (cavity extension past open ends), grid (local Y of a grid line),
 //        ly0, ly1 (range for latches), cuts (world half-planes {n:[x,y], d}: keep n·p >= d),
-//        noLatch }
+//        noLatch, noCapLatch, w (width in cells when it differs from widthUnits) }
 // arc: { cx, cy, R, startDeg, sweepDeg }
 function layout(q) {
   const S = q.pitch, hw = q.widthUnits * S / 2, g = q.edgeGap;
@@ -32,6 +34,16 @@ function layout(q) {
     const yc = q.armA * S + hw;
     run({ y0: 0, y1: (q.armA + q.widthUnits) * S - g, capEnd: true });
     if (q.armB > 0) run({ rot: -90, tx: 0, ty: yc, y0: 0, y1: hw + q.armB * S, ext0: 0, grid: hw });
+  } else if ((q.shape === 'T' || q.shape === 'X') && !sameWidths(q)) {
+    // arms of different widths: each arm reaches the centre of a junction as wide as the widest arms across
+    // (JX) and along (JY), closed by end walls where an arm is narrower; every arm's cavity opens its side
+    const wA = q.widthUnits, wB = armWidth(q, 'B'), wC = armWidth(q, 'C'), wD = q.shape === 'X' ? armWidth(q, 'D') : 0;
+    const JX = Math.max(wA, wC) * S / 2, JY = Math.max(wB, wD) * S / 2, yc = q.armA * S + JY, yEnd = yc + JY + q.armC * S;
+    run({ y0: 0, y1: yc, ext1: 0, ly1: yc - JY, w: wA });
+    run({ y0: yc, y1: yEnd, ext0: 0, ly0: yc + JY, w: wC });
+    run({ y0: yc - JY + g, y1: yc + JY - g, capStart: true, capEnd: true, grid: yc - JY, w: Math.max(wA, wC), noCapLatch: true });
+    run({ rot: -90, tx: 0, ty: yc, y0: 0, y1: JX + q.armB * S, ext0: 0, grid: JX, ly0: JX, w: wB });
+    if (q.shape === 'X') run({ rot: 90, tx: 0, ty: yc, y0: 0, y1: JX + q.armD * S, ext0: 0, grid: JX, ly0: JX, w: wD });
   } else if (q.shape === 'T' || q.shape === 'X') {
     const yc = q.armA * S + hw;
     run({ y0: 0, y1: (q.armA + q.widthUnits + q.armC) * S });
@@ -150,6 +162,9 @@ export function buildChannelPart(k, q) {
   // ---------- straight runs ----------
   for (const r of runs) {
     const { y0, y1, capStart, capEnd } = r;
+    // arms of their own width (T / X): frame of that width
+    const { Xo, Xi, tc, sideOuter, sideInner } = r.w && r.w !== q.widthUnits ? channelFrame({ ...q, widthUnits: r.w }) : F;
+    const wu = r.w || q.widthUnits;
     const L = y1 - y0;
     const endOuter = [];
     if (capStart) endOuter.push([y0, CH], [y0 + CH, 0]); else endOuter.push([y0, 0]);
@@ -195,8 +210,8 @@ export function buildChannelPart(k, q) {
         if (c2 - LATCH_HALF < ly0 - 1e-6) continue;
         local.push(place(latch, -90, Xo, c2), place(latch, 90, -Xo, c2));
       }
-      for (let j = 0; j < q.widthUnits; j++) {
-        const c2 = -q.widthUnits * S / 2 + (j + 0.5) * S;
+      for (let j = 0; j < wu && !r.noCapLatch; j++) {
+        const c2 = -wu * S / 2 + (j + 0.5) * S;
         if (capEnd) local.push(place(latch, 0, c2, y1));
         if (capStart) local.push(place(latch, 180, c2, y0));
       }

@@ -6,7 +6,7 @@ import { buildBridge, buildChannelPart, buildHub } from './channels.js';
 import { buildHolder, buildHook, buildWinder, holderLayout, winderLayout } from './accessories.js';
 import { finish, makeKit } from './kit.js';
 
-export { BASE_HEIGHT, SHAPES, DEFAULTS, clampParams, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
+export { BASE_HEIGHT, SHAPES, DEFAULTS, clampParams, armWidth, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
 export { hookLayout, holderLayout, winderLayout, snapPlan, snapPatch, toggleSnap } from './accessories.js';
 
 export function describe(p) {

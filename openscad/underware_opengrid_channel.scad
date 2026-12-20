@@ -31,6 +31,12 @@ arm_b = 1; // [0:1:8]
 arm_c = 1; // [0:1:8]
 // X: left branch (cells)
 arm_d = 1; // [1:1:8]
+// T/X: width of the right branch in cells (0 = same as width_units, the start arm)
+width_right = 0; // [0:1:6]
+// T/X: width of the end arm in cells (0 = same as width_units). The junction is as wide as the widest arms
+width_end = 0; // [0:1:6]
+// X: width of the left branch in cells (0 = same as width_units)
+width_left = 0; // [0:1:6]
 
 /* [S / Z / Y] */
 // Sideways offset (cells)
@@ -285,9 +291,10 @@ function miter_n(h1, h2) = let (n = hdir(h1) + hdir(h2)) n / norm(n);
 
 // run = [rot, tx, ty, y0, y1, cap_start, cap_end, ext0, ext1, grid, ly0, ly1, cuts, no_latch]
 // cuts: world half-planes [nx, ny, d], keep nx*x + ny*y >= d
+// w: width in cells of a run that differs from width_units (T/X arms), 0 = width_units; nocap: no latches on its end walls
 function mkrun(rot = 0, tx = 0, ty = 0, y0 = 0, y1 = 0, cs = false, ce = false, ext0 = 1, ext1 = 1, grid = 0,
-  ly0 = undef, ly1 = undef, cuts = [], nolatch = false) =
-  [rot, tx, ty, y0, y1, cs, ce, ext0, ext1, grid, is_undef(ly0) ? y0 : ly0, is_undef(ly1) ? y1 : ly1, cuts, nolatch];
+  ly0 = undef, ly1 = undef, cuts = [], nolatch = false, w = 0, nocap = false) =
+  [rot, tx, ty, y0, y1, cs, ce, ext0, ext1, grid, is_undef(ly0) ? y0 : ly0, is_undef(ly1) ? y1 : ly1, cuts, nolatch, w, nocap];
 
 function path_runs(segs0, ext) = let (segs = nonzero(segs0), st = walk(segs), n = len(segs))
   [for (i = [0 : 1 : n - 1]) if (segs[i][0] == "line") let (
@@ -320,6 +327,11 @@ function path_caps(segs0) = let (segs = nonzero(segs0), st = walk(segs), n = len
 st_y0 = cs_ ? g : 0;
 st_y1 = use_free_length ? length_mm : LU * S - (ce_ ? g : 0);
 R = hw + (r_curve - 1) * S;
+// T / X: width of each arm (cells) and the junction between them
+function arm_w(v) = v > 0 ? clampi(v, 1, 6) : W;
+wB = arm_w(width_right); wC = arm_w(width_end); wD = shape == "X" ? arm_w(width_left) : 0;
+same_w = wB == W && wC == W && (shape != "X" || wD == W);
+JX = max(W, wC) * S / 2; JY = max(wB, wD) * S / 2; j_yc = A * S + JY;
 runs =
   is_linear ? (corner == "none" ? [mkrun(y0 = st_y0, y1 = st_y1, cs = cs_, ce = ce_)]
                : (LU - 1) * S > st_y0 + 1e-6 ? [mkrun(y0 = st_y0, y1 = (LU - 1) * S, cs = cs_, ext1 = 0)] : [])
@@ -329,6 +341,14 @@ runs =
   : shape == "L" ? concat(
       [mkrun(y1 = (A + W) * S - g, ce = true)],
       B > 0 ? [mkrun(rot = -90, ty = yc, y1 = hw + B * S, ext0 = 0, grid = hw)] : [])
+  : (shape == "T" || shape == "X") && !same_w ? concat(
+      // arms of different widths: each reaches the centre of a junction as wide as the widest arms, closed by
+      // end walls where an arm is narrower
+      [mkrun(y1 = j_yc, ext1 = 0, ly1 = j_yc - JY, w = W)],
+      [mkrun(y0 = j_yc, y1 = j_yc + JY + C * S, ext0 = 0, ly0 = j_yc + JY, w = wC)],
+      [mkrun(y0 = j_yc - JY + g, y1 = j_yc + JY - g, cs = true, ce = true, grid = j_yc - JY, w = max(W, wC), nocap = true)],
+      [mkrun(rot = -90, ty = j_yc, y1 = JX + B * S, ext0 = 0, grid = JX, ly0 = JX, w = wB)],
+      shape == "X" ? [mkrun(rot = 90, ty = j_yc, y1 = JX + max(1, arm_d) * S, ext0 = 0, grid = JX, ly0 = JX, w = wD)] : [])
   : (shape == "T" || shape == "X") ? concat(
       [mkrun(y1 = (A + W + C) * S)],
       [mkrun(rot = -90, ty = yc, y1 = hw + B * S, ext0 = 0, grid = hw)],
@@ -396,28 +416,37 @@ function plan_rect(x, ya, yb, c, capA, capB) = concat(
   capB ? [[x, yb - c], [x - c, yb], [-x + c, yb], [-x, yb - c]] : [[x, yb], [-x, yb]],
   capA ? [[-x, ya + c]] : []
 );
-function side_outer(c, top = H) = [[c - Xo + CH, 0], [c + Xo - CH, 0], [c + Xo, CH], [c + Xo, top], [c - Xo, top], [c - Xo, CH]];
-function side_inner(c, top = ZT) = chamfer_ok
+function side_outer(c, top = H, xo = undef) = let (x = is_undef(xo) ? Xo : xo)
+  [[c - x + CH, 0], [c + x - CH, 0], [c + x, CH], [c + x, top], [c - x, top], [c - x, CH]];
+function side_inner_w(c, top, xo) = let (xi = xo - tw, kl = (xo - CH) - tc * SQ2, xa = kl + tf, zb = xi - kl)
+  xa < xi && zb > tf
+  ? [[c - xa, tf], [c + xa, tf], [c + xi, zb], [c + xi, top], [c - xi, top], [c - xi, zb]]
+  : [[c - xi, tf], [c + xi, tf], [c + xi, top], [c - xi, top]];
+// half width of a run (outer face), its own width when it has one
+function run_xo(r) = r[14] > 0 ? r[14] * S / 2 - g : Xo;
+function side_inner(c, top = ZT, xo = undef) = !is_undef(xo) && xo != Xo ? side_inner_w(c, top, xo) : chamfer_ok
   ? [[c - xa_, tf], [c + xa_, tf], [c + Xi, zb_], [c + Xi, top], [c - Xi, top], [c - Xi, zb_]]
   : [[c - Xi, tf], [c + Xi, tf], [c + Xi, top], [c - Xi, top]];
 
 module place(r) { translate([r[1], r[2], 0]) rotate([0, 0, r[0]]) children(); }
 
 // ---------- straight run (local: along +Y, centred on X = 0) ----------
-module run_outer(y0, y1, cs, ce) {
+module run_outer(y0, y1, cs, ce, xo = undef) {
+  x = is_undef(xo) ? Xo : xo;
   endp = concat(
     cs ? [[y0, CH], [y0 + CH, 0]] : [[y0, 0]],
     ce ? [[y1 - CH, 0], [y1, CH]] : [[y1, 0]],
     [[y1, H], [y0, H]]
   );
   intersection() {
-    prismY(side_outer(0), y0, y1);
-    prismX(endp, -Xo, Xo);
-    prismZ(plan_rect(Xo, y0, y1, CH, cs, ce), 0, H);
+    prismY(side_outer(0, H, x), y0, y1);
+    prismX(endp, -x, x);
+    prismZ(plan_rect(x, y0, y1, CH, cs, ce), 0, H);
   }
 }
 
-module run_cavity(y0, y1, cs, ce, ext0, ext1) {
+module run_cavity(y0, y1, cs, ce, ext0, ext1, xo = undef) {
+  xo_ = is_undef(xo) ? Xo : xo; xi = xo_ - tw;
   L = y1 - y0;
   Yi0 = cs ? y0 + tw : y0 - ext0;
   Yi1 = ce ? y1 - tw : y1 + ext1;
@@ -432,9 +461,9 @@ module run_cavity(y0, y1, cs, ce, ext0, ext1) {
   );
   ci = max(0.01, CH - tw * (2 - SQ2));
   intersection() {
-    prismY(side_inner(0), Yi0, Yi1);
-    prismX(endp, -Xi - 1, Xi + 1);
-    prismZ(plan_rect(Xi, Yi0, Yi1, ci, cs, ce), tf, ZT);
+    prismY(side_inner(0, ZT, xo_), Yi0, Yi1);
+    prismX(endp, -xi - 1, xi + 1);
+    prismZ(plan_rect(xi, Yi0, Yi1, ci, cs, ce), tf, ZT);
   }
 }
 
@@ -455,18 +484,19 @@ module latch(half_len = LATCH_HALF) {
 }
 
 module run_latches(r) {
-  y0 = r[3]; y1 = r[4]; cs = r[5]; ce = r[6]; grid = r[9]; ly0 = r[10]; ly1 = r[11];
+  y0 = r[3]; y1 = r[4]; cs = r[5] && !r[15]; ce = r[6] && !r[15]; grid = r[9]; ly0 = r[10]; ly1 = r[11];
+  xo = run_xo(r); wu = r[14] > 0 ? r[14] : W;
   first = ceil((ly0 - grid) / S - 1);
   last = floor((ly1 - grid) / S);
   for (i = [first : last]) {
     c = grid + (i + 0.5) * S;
     if (c + LATCH_HALF <= ly1 + 1e-6 && c - LATCH_HALF >= ly0 - 1e-6) {
-      translate([Xo, c, 0]) rotate([0, 0, -90]) latch();
-      translate([-Xo, c, 0]) rotate([0, 0, 90]) latch();
+      translate([xo, c, 0]) rotate([0, 0, -90]) latch();
+      translate([-xo, c, 0]) rotate([0, 0, 90]) latch();
     }
   }
-  for (j = [0 : W - 1]) {
-    c = -hw + (j + 0.5) * S;
+  for (j = [0 : wu - 1]) {
+    c = -wu * S / 2 + (j + 0.5) * S;
     if (ce) translate([c, y1, 0]) latch();
     if (cs) translate([c, y0, 0]) rotate([0, 0, 180]) latch();
   }
@@ -497,7 +527,7 @@ module corner_cavity() {
 
 // ---------- assembled channel ----------
 module cavities() {
-  for (r = runs) apply_cuts(r[12]) place(r) run_cavity(r[3], r[4], r[5], r[6], r[7], r[8]);
+  for (r = runs) apply_cuts(r[12]) place(r) run_cavity(r[3], r[4], r[5], r[6], r[7], r[8], run_xo(r));
   for (a = arcs) arc(a, side_inner(a[2]));
   // cavity extensions at open arc ends (so the cavity never ends flush with the outside)
   for (c = caps) translate([c[1], c[2], 0]) rotate([0, 0, c[0]]) prismY(side_inner(0), c[3], c[4]);
@@ -506,7 +536,7 @@ module cavities() {
 module shell() {
   difference() {
     union() {
-      for (r = runs) apply_cuts(r[12]) place(r) run_outer(r[3], r[4], r[5], r[6]);
+      for (r = runs) apply_cuts(r[12]) place(r) run_outer(r[3], r[4], r[5], r[6], run_xo(r));
       for (a = arcs) arc(a, side_outer(a[2]));
       if (corner != "none") corner_outer();
     }
