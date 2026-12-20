@@ -5,6 +5,7 @@ import { SHAPES } from './parts.js';
 import { t, getLang } from './i18n.js';
 import { createExits } from './exits.js';
 import { createSnaps } from './snaps.js';
+import { createArms } from './arms.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -30,6 +31,7 @@ export function createPanel(root, { set, hover }) {
   let groups = [];  // { g, el, note }
   const exits = createExits({ set, hover });
   const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
+  const arms = createArms({ set });
 
   function control(c) {
     const reset = h('button', { class: 'reset', type: 'button', onclick: () => set({ [c.key]: DEFAULTS[c.key] }) }, '↺');
@@ -82,6 +84,9 @@ export function createPanel(root, { set, hover }) {
     } else if (c.type === 'exits') {
       el.append(exits.el);
       update = (q) => exits.update(q);
+    } else if (c.type === 'arms') {
+      el.append(arms.el);
+      update = (q) => arms.update(q);
     } else if (c.type === 'snaps') {
       el.append(head, snaps.el);
       update = (q) => snaps.update(q);

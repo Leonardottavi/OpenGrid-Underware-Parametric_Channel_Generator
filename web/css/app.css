@@ -342,3 +342,24 @@ dialog.side { width: min(460px, calc(100vw - 24px)); margin: 0 0 0 auto; height:
   dialog.side { height: 92vh; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
+
+/* T / X arms on an X/Y plane */
+.arms { display: grid; gap: 8px; }
+.arms-plan { display: block; width: 100%; max-height: 190px; margin: 0 auto; overflow: visible; }
+.arms-plan .ax { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+.arms-plan .arm { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.arms-plan .jn { fill: var(--accent); fill-opacity: .35; stroke: var(--accent); stroke-width: 1.5; }
+.arms-plan .origin { fill: var(--ink); }
+.arms-plan text { font: 600 11px system-ui, sans-serif; fill: var(--muted); text-anchor: middle; }
+.arms-plan text.axl { fill: var(--accent-strong); }
+.arms-plan text.axn, .arms-plan text.org { fill: var(--faint); text-anchor: start; }
+.arms-table { display: grid; gap: 4px; }
+.arm-row { display: grid; grid-template-columns: 2.6em 1fr 1fr; align-items: center; gap: 8px; }
+.arm-row[hidden] { display: none; }
+.arm-row .axis { font-weight: 700; color: var(--accent-strong); cursor: help; }
+.arm-head .colh { font-size: 12px; color: var(--muted); text-align: center; }
+.stepper { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.stepper output { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stepper .st { height: 28px; border: 0; background: transparent; color: var(--ink); font-size: 16px; cursor: pointer; }
+.stepper .st:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-strong); }
+.stepper .st:disabled { color: var(--faint); cursor: default; }

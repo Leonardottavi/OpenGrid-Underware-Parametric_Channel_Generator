@@ -23,19 +23,19 @@ use_free_length = false;
 length_mm = 56; // [10:0.5:336]
 // L: curve radius in cells (0 = sharp corner)
 curve_radius = 1; // [0:1:4]
-// L/T/X/S/Y: first arm (cells)
+// L/S/Y: first arm (cells) · T/X: Y- arm, the entry (origin 0 = centre of the junction)
 arm_a = 1; // [0:1:8]
-// L: second arm · T/X: right branch (cells)
+// L: second arm · T/X: X+ arm (cells)
 arm_b = 1; // [0:1:8]
-// T/X/S/Y: arm after the junction / offset (cells)
+// S/Y: arm after the offset · T/X: Y+ arm (cells, 0 = the T ends at the junction)
 arm_c = 1; // [0:1:8]
-// X: left branch (cells)
+// X: X- arm (cells)
 arm_d = 1; // [1:1:8]
-// T/X: width of the right branch in cells (0 = same as width_units, the start arm)
+// T/X: width of the X+ arm in cells (0 = same as width_units, the width of the Y- arm)
 width_right = 0; // [0:1:6]
-// T/X: width of the end arm in cells (0 = same as width_units). The junction is as wide as the widest arms
+// T/X: width of the Y+ arm in cells (0 = same as width_units). The junction is as wide as the widest arms
 width_end = 0; // [0:1:6]
-// X: width of the left branch in cells (0 = same as width_units)
+// X: width of the X- arm in cells (0 = same as width_units)
 width_left = 0; // [0:1:6]
 
 /* [S / Z / Y] */

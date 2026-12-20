@@ -19,7 +19,8 @@
   tratto di parete sul lato esterno e uno su quello interno che si toglie con un clic, sulla pianta della
   curva nel pannello o direttamente sulla parete nell'anteprima 3D.
 
-- **T e X con bracci di larghezza diversa**: ogni braccio ha il suo cursore di larghezza; l'incrocio al centro si
+- **T e X con bracci di larghezza diversa**, impostati su una pianta X/Y con l'origine al centro dell'incrocio
+  (lunghezza e larghezza per ogni braccio, Y−, X+, Y+, X−); l'incrocio al centro si
   allarga quanto i bracci più larghi e si chiude con una parete dove un braccio è più stretto.
 
 ### Agganci allo snap
@@ -74,7 +75,8 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
   stretch on the outer and on the inner side that one click removes, on the plan of the curve in the panel
   or right on the wall in the 3D view.
 
-- **T and X with arms of different widths**: every arm has its own width slider; the junction in the middle grows
+- **T and X with arms of different widths**, set on an X/Y plan with the origin at the centre of the junction
+  (length and width for every arm, Y−, X+, Y+, X−); the junction in the middle grows
   as wide as the widest arms and is closed by a wall where an arm is narrower.
 
 ### Snap slots
