@@ -8,7 +8,8 @@
 //   exits  – side exit / opening editor (channels)     joints – exits or cells of curves, T, X, S and Y
 //   snaps  – snap positions on the rail                arms  – length, width and position of each arm
 // Optional fields: label (key or q => key), aria (name for screen readers when there is no label), unit, min/max (number or q => number), step, numMin/numMax
-// (number field limits when wider than the slider), show(q), hint, fmt(q, value).
+// (number field limits when wider than the slider), show(q), hint, fmt(q, value), get(q) (value to show, when it is automatic),
+// toPatch(q, value) (what to set, when it is more than the control's own key), mode ('cells': the cell plan of joints).
 
 import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
 
