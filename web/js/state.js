@@ -66,7 +66,8 @@ export function fromHash(hash) {
     const [k, v] = kv.split('=');
     const d = k in DEFAULTS ? DEFAULTS[k] : LEGACY[k];
     if (d === undefined) continue;
-    const s = decodeURIComponent(v ?? '');
+    let s;
+    try { s = decodeURIComponent(v ?? ''); } catch { continue; } // damaged link: skip this value, keep the others
     out[k] = typeof d === 'boolean' ? s === 'true' : typeof d === 'number' ? +s : s;
   }
   return out;
@@ -80,7 +81,11 @@ export function writeHash() {
 // ---------------- stored lists ----------------
 function stored(key) {
   let items = [];
-  try { items = JSON.parse(localStorage.getItem(key) || '[]'); } catch { items = []; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '[]');
+    // keep only usable entries; an empty hash is valid (all defaults)
+    if (Array.isArray(saved)) items = saved.filter((x) => typeof x?.hash === 'string');
+  } catch { /* storage blocked or not JSON: start empty */ }
   const save = () => { try { localStorage.setItem(key, JSON.stringify(items)); } catch { /* storage full or blocked */ } };
   return {
     all: () => items,
