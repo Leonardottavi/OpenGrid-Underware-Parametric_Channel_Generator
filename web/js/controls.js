@@ -22,7 +22,14 @@ const h = (tag, attrs = {}, ...kids) => {
 const val = (x, q) => (typeof x === 'function' ? x(q) : x);
 const tr = (s) => (typeof s === 'string' && s.startsWith('t:') ? t(s.slice(2)) : s);
 const num = (x) => (+(+x).toFixed(2)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
-const groupState = (() => { try { return JSON.parse(localStorage.getItem('uw-groups') || '{}'); } catch { return {}; } })();
+// open/closed groups; anything but a plain object counts as nothing saved
+const groupState = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('uw-groups') || '{}');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+  } catch { /* storage blocked or not JSON */ }
+  return {};
+})();
 const saveGroups = () => { try { localStorage.setItem('uw-groups', JSON.stringify(groupState)); } catch { /* ignore */ } };
 
 export function createPanel(root, { set, hover }) {

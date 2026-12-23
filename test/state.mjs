@@ -1,9 +1,10 @@
-// Start-up checks of web/js/state.js: a damaged link or a damaged stored list must not stop the page,
-// and must not cost the user the values and entries that are still good. A link must not stop it through
-// the grid values either (clampParams in web/geometry/params.js).
+// Start-up checks of web/js/state.js and web/js/controls.js: a damaged link, stored list or stored panel
+// state must not stop the page, and must not cost the user the values and entries that are still good.
+// A link must not stop it through the grid values either (clampParams in web/geometry/params.js).
 import { execFile } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { clampParams } from '../web/geometry.js';
+import { DEFAULTS, clampParams } from '../web/geometry.js';
+import { SHAPES } from '../web/js/parts.js';
 
 let fail = 0, cases = 0;
 /** Run one case: an exception is a failure of that case, not of the script. */
@@ -52,6 +53,42 @@ for (const [key, list] of [['uw-printlist', 'printList'], ['uw-favourites', 'fav
   }
 }
 
+// damaged fields: the entry stays in its place, only the bad field is repaired (one reader for both lists)
+const loadList = async (entries) => (await freshState({ 'uw-printlist': typeof entries === 'string' ? entries : JSON.stringify(entries) })).printList;
+const OBJ = { toString: 1, valueOf: 1 }; // throws when it is used as text or as a number
+const X = { id: 'x', name: 'Kept', hash: 'radius=4', at: 4 }; // no qty: it must stay absent
+for (const [what, bad, good] of [
+  ['name an object', { name: OBJ }, { name: '' }],
+  ['name a number', { name: 7 }, { name: '' }],
+  ['name absent', { name: undefined }, { name: '' }],
+  ['qty an object', { qty: OBJ }, { qty: 1 }],
+  ['qty null', { qty: null }, { qty: 1 }],
+  ['qty the text "7"', { qty: '7' }, { qty: 1 }],
+  ['qty 0', { qty: 0 }, { qty: 1 }],
+  ['qty -5', { qty: -5 }, { qty: 1 }],
+  ['qty 51', { qty: 51 }, { qty: 50 }],
+]) {
+  const l = await loadList([A, { ...X, ...bad }, B]);
+  check(`printList entry with ${what}`, () => structuredClone(l.all()), [A, { ...X, ...good }, B]);
+}
+// the rounding of 2.5 is free; 1e999 is read as Infinity, which would never finish a download
+const odd = await loadList('[{"id":"f","name":"","hash":"","qty":2.5},{"id":"i","name":"","hash":"","qty":1e999}]');
+check('printList qty 2.5 and 1e999 become whole numbers in range', () => {
+  const [f, i] = odd.all().map((x) => x.qty);
+  return [f === 2 || f === 3, Number.isInteger(i) && i >= 1 && i <= 50];
+}, [true, true]);
+
+// ids: absent, empty and not a text are replaced, a good one is not; remove takes away one entry only
+const ids = await loadList([A, ...[undefined, undefined, '', '', null, null, OBJ].map((id, at) => ({ ...X, id, at })), B]);
+check('printList entries with a bad id get different ones', () => {
+  const got = ids.all().map((x) => x.id);
+  return [got.length, got[0], got.at(-1), new Set(got).size, got.every((id) => typeof id === 'string' && id !== '')];
+}, [9, 'a', 'b', 9, true]);
+check('printList remove of an entry stored without id leaves the others', () => {
+  ids.remove(ids.all()[1].id);
+  return ids.all().map((x) => x.at);
+}, [1, 1, 2, 3, 4, 5, 6, 2]);
+
 // 3. grid values of a link: pitch 20..50 and edgeGap 0..5, not finite = default
 const fromLink = (hash) => clampParams(fromHash(hash));
 for (const [key, rows] of [
@@ -84,6 +121,42 @@ const hostile = [
 ];
 const answers = await Promise.all(hostile.map(([hash]) => inChild(hash)));
 hostile.forEach(([hash, want], i) => check(`link "${hash}" answers [pitch, edgeGap]`, () => answers[i], want));
+
+// 4. stored panel state: anything but a plain object counts as nothing saved, and a group toggled
+// afterwards is saved. The stub has only what createPanel touches for a bridge: no layout, no real queries.
+class Stub {
+  attrs = {}; kids = []; on = {}; dataset = {}; style = { setProperty() {} };
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener(k, fn) { this.on[k] = fn; }
+  append(...kids) { this.kids.push(...kids); }
+  replaceChildren(...kids) { this.kids = kids; }
+  querySelector() { return new Stub(); }
+  querySelectorAll() { return []; }
+}
+globalThis.document = { createElement: () => new Stub(), createElementNS: () => new Stub() };
+/** Build the panel, close the group "shape": [is "shape" open, is "thick" open, what is saved then]. */
+const panelFrom = async (content) => {
+  store = { 'uw-groups': content };
+  const { createPanel } = await import(`../web/js/controls.js?copy=${++copies}`);
+  const root = new Stub();
+  createPanel(root, { set() {}, hover() {} }).update(clampParams({ ...DEFAULTS, shape: 'bridge' }));
+  const group = (id) => root.kids[SHAPES.bridge.groups.findIndex((g) => g.id === id)];
+  const open = ['shape', 'thick'].map((id) => 'open' in group(id).attrs);
+  group('shape').open = false;
+  group('shape').on.toggle();
+  return [...open, JSON.parse(store['uw-groups'])];
+};
+for (const [what, content, want] of [
+  ['null', 'null', [true, false, { 'bridge:shape': false }]],
+  ['a number', '7', [true, false, { 'bridge:shape': false }]],
+  ['a string', '"text"', [true, false, { 'bridge:shape': false }]],
+  ['an array', '[]', [true, false, { 'bridge:shape': false }]],
+  ['broken JSON', '{broken', [true, false, { 'bridge:shape': false }]],
+  ['a good object', '{"bridge:thick":true,"L:ends":true}', [true, true, { 'bridge:thick': true, 'L:ends': true, 'bridge:shape': false }]],
+]) {
+  const got = await panelFrom(content).catch((e) => e);
+  check(`panel from uw-groups ${what}`, () => { if (got instanceof Error) throw got; return got; }, want);
+}
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

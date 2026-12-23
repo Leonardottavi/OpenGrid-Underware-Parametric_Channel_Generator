@@ -79,12 +79,20 @@ export function writeHash() {
 }
 
 // ---------------- stored lists ----------------
+const uid = () => Math.random().toString(36).slice(2, 10);
+/** Repair the damaged fields of a stored entry in place; qty may be absent, else it is a whole number 1..50. */
+function repair(x) {
+  if (typeof x.name !== 'string') x.name = '';
+  if ('qty' in x) x.qty = typeof x.qty === 'number' ? Math.max(1, Math.min(50, Math.round(x.qty) || 1)) : 1;
+  if (typeof x.id !== 'string' || !x.id) x.id = uid();
+  return x;
+}
 function stored(key) {
   let items = [];
   try {
     const saved = JSON.parse(localStorage.getItem(key) || '[]');
     // keep only usable entries; an empty hash is valid (all defaults)
-    if (Array.isArray(saved)) items = saved.filter((x) => typeof x?.hash === 'string');
+    if (Array.isArray(saved)) items = saved.filter((x) => typeof x?.hash === 'string').map(repair);
   } catch { /* storage blocked or not JSON: start empty */ }
   const save = () => { try { localStorage.setItem(key, JSON.stringify(items)); } catch { /* storage full or blocked */ } };
   return {
@@ -95,7 +103,6 @@ function stored(key) {
     clear() { items = []; save(); },
   };
 }
-const uid = () => Math.random().toString(36).slice(2, 10);
 export const favourites = stored('uw-favourites');
 export const printList = stored('uw-printlist');
 /** A stored configuration: only the non-default values (same as the link). */
