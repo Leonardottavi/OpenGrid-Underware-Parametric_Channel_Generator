@@ -180,6 +180,9 @@ export function clampParams(p) {
   }
   delete q.type; delete q.openLeft; delete q.openRight;
 
+  // no control sets these two, but a link can: extreme values would stop or freeze the page
+  q.pitch = num(q.pitch, 20, 50, DEFAULTS.pitch);
+  q.edgeGap = num(q.edgeGap, 0, 5, DEFAULTS.edgeGap);
   q.shape = pick(q.shape, SHAPES);
   q.widthUnits = int(q.widthUnits, 1, 12);
   if (q.shape === 'hub') q.widthUnits = int(q.widthUnits, 1, 3);
