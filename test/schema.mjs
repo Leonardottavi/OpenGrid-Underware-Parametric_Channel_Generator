@@ -5,13 +5,15 @@
 //     and the defaults and presets are inside the limits (clampParams leaves them as they are);
 //   - facts written by hand in more than one file agree: version, constants, defaults, choices and ranges of
 //     the OpenSCAD file, presets of test/cases.mjs, libraries in web/vendor. A known difference is listed with
-//     both values and its reason, so a change on either side still fails.
+//     both values and its reason, so a change on either side still fails;
+//   - web/css/app.css, by its cascade on small pieces of page: contrast in both themes, focus marks, reduced motion.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { STRINGS } from '../web/js/i18n.js';
+import { STRINGS, setLang } from '../web/js/i18n.js';
 import { SHAPES, CATEGORIES, PRESETS, ALL_CONTROLS } from '../web/js/parts.js';
 import { DEFAULTS, clampParams } from '../web/geometry.js';
 import * as WEB from '../web/geometry/params.js';
 import { PRESETS as TEST_PRESETS } from './cases.mjs';
+import { openPage } from './dom.mjs';
 
 let fail = 0;
 const check = (ok, msg) => { if (!ok) { fail++; console.log('FAIL ' + msg); } };
@@ -102,7 +104,7 @@ for (const p of PRESETS) {
 
 // 4. texts used by the HTML and by the code
 const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-for (const m of html.matchAll(/data-i18n(?:-title|-aria|-placeholder)?="([^"]+)"/g)) use(m[1], 'index.html');
+for (const m of html.matchAll(/data-i18n(?:-title|-aria|-placeholder|-content)?="([^"]+)"/g)) use(m[1], 'index.html');
 const dir = new URL('../web/js/', import.meta.url);
 for (const f of readdirSync(dir)) {
   if (!f.endsWith('.js') || f === 'i18n.js') continue;
@@ -281,6 +283,152 @@ const scad = read('openscad/underware_opengrid_channel.scad');
     const have = JSON.parse(read(`${pkg}/package.json`)).version;
     check(have === lock[pkg]?.version, `${pkg}: installed ${have}, locked ${lock[pkg]?.version}`);
     check(existsSync(url(from)) && shipped.includes(to) && bytes(from).equals(bytes(to)), `${to} differs from ${from} (${have})`);
+  }
+}
+
+// 10. one language: the page description, and the names read by a screen reader
+const page = openPage();
+{
+  const meta = page.querySelector('meta[name="description"]');
+  check(meta.getAttribute('data-i18n-content') === 'metaDesc', 'index.html: the page description does not follow the language (data-i18n-content="metaDesc")');
+  check(it.metaDesc && meta.getAttribute('content') === it.metaDesc, 'index.html: the page description is not the Italian text, as the rest of the page is');
+
+  const probe = page.createElement('meta');
+  probe.setAttribute('data-i18n-content', 'appSub');
+  page.body.append(probe);
+  setLang('en', false);
+  check((probe.content ?? probe.getAttribute('content')) === en.appSub, 'setLang does not write the content of an element with data-i18n-content');
+  setLang('it', false);
+
+  for (const k of ['language', 'metaDesc', 'viewMode', 'categories', 'listBtnN', 'resetName', 'less', 'more', 'quantity', 'dirDown', 'dirUp',
+    'jointName', 'jointNameN', 'cellName', 'cellNameN', 'snapName', 'ready', 'snapBase', 'snapGrip', 'snapCompat']) {
+    check(k in it && k in en, `no text "${k}" in both languages`);
+  }
+}
+
+// 11. the style sheet
+{
+  // States and :root become attributes, so that test/dom.mjs can match them: a:hover -> a[is-hover]
+  const rules = [];
+  const parse = (css, media) => {
+    for (const [, head, body] of css.matchAll(/([^{}]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+      const at = head.trim();
+      if (at.startsWith('@media')) parse(body, at.slice(6));
+      if (at.startsWith('@')) continue;
+      const decls = body.split(';').filter((d) => d.trim()).map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]);
+      for (const one of at.split(',')) {
+        const [, sel, pseudo = ''] = one.trim().match(/^(.*?)(?:::([\w-]+))?$/s);
+        const plain = (sel || '*').replace(/(?<!:):(?!not\()([\w-]+)/g, '[is-$1]');
+        const count = (re) => (plain.match(re) ?? []).length;
+        rules.push({ media, sel: plain, pseudo, decls, weight: count(/#/g) * 1e4 + count(/[.[]/g) * 100 + count(/(?<![\w\-.#[:="])[a-z]/g) });
+      }
+    }
+  };
+  parse(read('web/css/app.css').replace(/\/\*.*?\*\//gs, ''), '');
+  const matches = (el, sel) => {
+    const [a, b] = sel.split(/\s*\+\s*/);
+    if (!b) return el.matches(a);
+    const kin = el.parentElement?.children ?? [], before = kin[kin.indexOf(el) - 1];
+    return !!before && el.matches(b) && before.matches(a);
+  };
+  /** The declarations that win on el; media: the one condition that holds, pseudo: such as after. */
+  const style = (el, { media = '', pseudo = '' } = {}) => {
+    const won = {};
+    for (const r of rules) {
+      if (r.pseudo !== pseudo || (r.media && !r.media.split(',').some((m) => m.trim() === `(${media})`)) || !matches(el, r.sel)) continue;
+      for (const [prop, text] of r.decls) {
+        const value = text.replace(/\s*!important$/, ''), weight = r.weight + (value === text ? 0 : 1e6);
+        if (!(won[prop]?.weight > weight)) won[prop] = { value, weight };
+      }
+    }
+    return Object.fromEntries(Object.entries(won).map(([k, v]) => [k, v.value]));
+  };
+  const root = page.documentElement;
+  root.setAttribute('is-root', '');
+  /** The element marked with x in a piece of page. */
+  const piece = (markup) => { const div = page.createElement('div'); div.innerHTML = markup; page.body.append(div); return div.querySelector('[x]'); };
+
+  // tokens of each theme
+  const tokens = (theme, media) => {
+    if (theme) root.setAttribute('data-theme', theme); else root.removeAttribute('data-theme');
+    return Object.fromEntries(Object.entries(style(root, { media })).filter(([k]) => k.startsWith('--') || k === 'color-scheme'));
+  };
+  const DARK = 'prefers-color-scheme: dark', light = tokens(), dark = tokens('dark');
+  const systemDark = tokens('', DARK), chosenLight = tokens('light', DARK);
+  for (const k of new Set([...Object.keys(dark), ...Object.keys(systemDark)])) check(dark[k] === systemDark[k], `${k}: ${dark[k]} in the chosen dark theme, ${systemDark[k]} in that of the system`);
+  for (const k of Object.keys(light)) check(chosenLight[k] === light[k], `${k}: ${chosenLight[k]} when light is chosen on a dark system, ${light[k]} otherwise`);
+
+  // contrast (WCAG 2): [what, front, behind, least ratio]; a colour is a token, a hex value or
+  // [colour, opacity, colour under it], mixed to whole channel values as on a screen
+  const rgb = (c, theme) => {
+    if (Array.isArray(c)) { const [top, a, under] = c, low = rgb(under, theme); return rgb(top, theme).map((v, i) => Math.round(v * a + low[i] * (1 - a))); }
+    while (/^(var\()?--/.test(c)) c = theme[c.match(/--[\w-]+/)[0]] ?? '';
+    const hex = c.match(/^#([\da-f]{6})$/i)?.[1];
+    return [0, 2, 4].map((i) => (hex ? parseInt(hex.slice(i, i + 2), 16) : NaN)); // NaN: no such colour, every comparison fails
+  };
+  const luminance = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b, theme) => { const [lo, hi] = [a, b].map((c) => luminance(rgb(c, theme))).sort((x, y) => x - y); return (hi + 0.05) / (lo + 0.05); };
+  const opacity = +style(piece('<path class="ex-wall" x/>')).opacity, wall = (under) => ['--model', opacity, under];
+  const toolbar = ['--panel', parseFloat(style(piece('<div class="vt" x></div>')).background.match(/[\d.]+(?=%)/)) / 100, '--model'];
+  const plate = ['#7f7f7f', +style(piece('<div class="snaps"><rect class="sn-plate" x/></div>')).fill.match(/[\d.]+(?=\))/), '--panel'];
+  const hub = ['--accent', +style(piece('<svg class="arms-plan"><rect class="jn" x/></svg>'))['fill-opacity'], '--panel'];
+  const PAIRS = [
+    ...['--panel', '--raised', '--sunken', '--accent-soft'].map((b) => ['text', '--accent', b, 4.5]),
+    ['text', '--accent-ink', '--accent', 4.5], ['focus ring', '--accent', '--view', 3],
+    ...['--panel', '--raised', '--sunken'].map((b) => ['text', '--muted', b, 4.5]), ['text of the view toolbar over the part', '--muted', toolbar, 4.5],
+    ...['--panel', '--raised'].map((b) => ['text', '--faint', b, 4.5]), ['dot on the snap plate', '--faint', plate, 3],
+    ['text', '--danger', '--panel', 4.5], ['text', '--dim', '--panel', 4.5], ['lines', '--dim', '--view', 3],
+    ...['--panel', '--sunken'].flatMap((b) => [['exit', '--exit', b, 3], ['plan wall', wall(b), b, 3]]), ['part', '--model', '--view', 3],
+    ...['--panel', '--raised', '#ffffff'].map((b) => ['control', '--control', b, 3]),
+    ...['--ax-x', '--ax-y', '--ax-z'].map((b) => ['axis tag', '#ffffff', b, 4.5]),
+    ...['--ax-x-text', '--ax-y-text'].map((f) => ['axis letter', f, '--panel', 4.5]), ['0 of the arms plan', '--ink', hub, 4.5],
+  ];
+  for (const [name, theme] of [['light', light], ['dark', dark]]) {
+    for (const [what, front, behind, least] of PAIRS) {
+      const r = ratio(front, behind, theme);
+      check(r >= least, `contrast, ${name}: ${what}, ${[front, behind].map((c) => (Array.isArray(c) ? c.join(' ') : c)).join(' on ')}: ${r ? r.toFixed(2) : 'a colour is not set'}, needs ${least}`);
+    }
+  }
+  check(html.match(/rel="icon"[^>]*fill='%23([\da-f]{6})'/i)?.[1].toLowerCase() === light['--accent'].slice(1).toLowerCase(), 'index.html: the icon does not have the light --accent');
+
+  // what wins on an element: [what, piece of page, { property: value or pattern }, media and pseudo-element]
+  const mark = { stroke: 'var(--ink)', 'stroke-width': '3px', 'stroke-dasharray': 'none', 'vector-effect': 'non-scaling-stroke' };
+  const slot = (cls, state) => `<div class="snaps"><svg><g class="sn-slot${cls}" ${state}><rect class="sn-hit" x/></g></svg></div>`;
+  const del = (state = '') => `<div class="cardwrap" ${state}><button class="card"></button><button class="del" x></button></div>`;
+  const track = (state = '') => `<label class="switch"><input type="checkbox" ${state}/><span class="track" x></span></label>`;
+  const arms = (cls) => `<svg class="arms-plan"><text class="${cls}" x>0</text></svg>`;
+  const CONTROL = /^(?!.*--line-strong).*var\(--control\)/;
+  const WINS = [
+    ...['ex-joint', 'ex-joint ex-open', 'ex-joint ex-wcell'].flatMap((c) => [c, `${c} on`]).map((c) => [`focus on .${c.replaceAll(' ', '.')}`, `<g class="${c}" is-focus-visible><rect x/></g>`, mark]),
+    ...['', ' on'].map((c) => [`focus on a snap place${c}`, slot(c, 'is-focus-visible'), { ...mark, fill: 'transparent' }]),
+    ['pointer on a snap place', slot('', 'is-hover'), { fill: 'var(--accent-soft)' }],
+    ['focus on a stepper button, inside the edge that cuts it off', '<div class="stepper"><button class="st" is-focus-visible x></button></div>', { 'outline-offset': '-2px' }],
+    ['wrapper of a favourite', '<div class="cardwrap" x></div>', { position: 'relative', display: 'grid' }],
+    ['delete button', del(), { position: 'absolute', opacity: '0' }],
+    ['delete button, pointer on the card', del('is-hover'), { opacity: '1' }],
+    ['delete button, focus in the card', del('is-focus-within'), { opacity: '1' }],
+    ['delete button, no hover', del(), { opacity: '1' }, { media: 'hover: none' }],
+    ['delete button, touch', del(), { opacity: '1' }, { media: 'any-pointer: coarse' }],
+    ['slider track (WebKit)', '<input type="range" x/>', { background: CONTROL }, { pseudo: '-webkit-slider-runnable-track' }],
+    ['slider track (Firefox)', '<input type="range" x/>', { background: CONTROL }, { pseudo: '-moz-range-track' }],
+    ['switch, off', track(), { background: CONTROL }],
+    ['thumb of a switch that is on', track('is-checked'), { background: 'var(--accent-ink)' }, { pseudo: 'after' }],
+    ['number field', '<div class="numbox" x></div>', { border: CONTROL }],
+    ['letter X of the arms plan', arms('axn axX'), { fill: 'var(--ax-x-text)' }],
+    ['letter Y of the arms plan', arms('axn axY'), { fill: 'var(--ax-y-text)' }],
+    ['0 of the arms plan', arms('org'), { fill: 'var(--ink)' }],
+  ];
+  // reduced motion: nothing that moves today may still move
+  const calm = { media: 'prefers-reduced-motion: reduce' }, still = { animation: 'none', transition: 'none' };
+  for (const [what, markup, pseudo] of [['waiting ring', '<span class="spin" x></span>'], ['dialog', '<dialog class="sheet" open x></dialog>'], ['button', '<button x></button>'],
+    ['message', '<div id="toast" x></div>'], ['thumb of a switch', track(), 'after'], ['::before', '<i x></i>', 'before']]) WINS.push([`reduced motion, ${what}`, markup, still, { ...calm, pseudo }]);
+  for (const [what, markup, want, where] of WINS) {
+    const got = style(piece(markup), where);
+    for (const [prop, v] of Object.entries(want)) check(v instanceof RegExp ? v.test(got[prop]) : got[prop] === v, `style, ${what}: ${prop} is ${got[prop] ?? 'not set'}, expected ${v instanceof RegExp ? 'var(--control)' : v}`);
+  }
+  // --control is for the outline of these controls only: button borders keep their look
+  for (const r of rules) {
+    if (r.decls.some(([, v]) => v.includes('var(--control)'))) check(/type=range|\.track|\.numbox/.test(r.sel), `style: --control used by ${r.sel}`);
   }
 }
 

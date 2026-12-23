@@ -4,6 +4,7 @@
 // outer and the inner side that can be removed.
 import { EXIT_HALF, exitJoints, openCells } from '../geometry.js';
 import { t } from './i18n.js';
+import { arrows, choose, keepPlanFocus, planSwitch } from './focus.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -45,7 +46,7 @@ export function createExits({ set, hover }) {
   const el = document.createElement('div');
   el.className = 'exits';
   el.innerHTML = `
-    <div class="seg" data-quick="exits">
+    <div class="seg" data-quick="exits" role="group" data-aria="exits">
       <button type="button" data-q="none"></button><button type="button" data-q="all"></button>
       <button type="button" data-q="left"></button><button type="button" data-q="right"></button>
     </div>
@@ -54,20 +55,21 @@ export function createExits({ set, hover }) {
       <svg role="group"></svg>
       <span class="side" data-side="R"></span>
     </div>
-    <small class="hint" data-k="exitsHint"></small>
+    <small class="hint" id="hint-exits" data-k="exitsHint"></small>
     <small class="hint" data-k="noJoints" hidden></small>
     <div class="opens">
       <span class="sub" data-k="opens"></span>
-      <div class="seg" data-quick="opens">
+      <div class="seg" data-quick="opens" role="group" data-aria="opens">
         <button type="button" data-q="none"></button><button type="button" data-q="mid"></button><button type="button" data-q="all"></button>
       </div>
-      <small class="hint" data-k="opensHint"></small>
+      <small class="hint" id="hint-opens" data-k="opensHint"></small>
       <span class="sub" data-k="cornerEnd"></span>
-      <div class="seg" data-corner>
-        <button type="button" data-v="none"></button><button type="button" data-v="left"></button><button type="button" data-v="right"></button>
+      <div class="seg" data-corner role="radiogroup" data-aria="cornerEnd">
+        <button type="button" role="radio" data-v="none"></button><button type="button" role="radio" data-v="left"></button><button type="button" role="radio" data-v="right"></button>
       </div>
     </div>`;
   const svg = el.querySelector('svg');
+  const corner = el.querySelector('[data-corner]'), corners = corner.querySelectorAll('button');
   const quickLabels = { none: 'exitsNone', all: 'exitsAll', left: 'exitsLeft', right: 'exitsRight', mid: 'opensMid' };
   el.querySelector('[data-quick="exits"]').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -81,20 +83,36 @@ export function createExits({ set, hover }) {
     const v = { none: '', mid, all: '*' }[b.dataset.q];
     set({ opensL: v, opensR: v });
   });
-  el.querySelector('[data-corner]').addEventListener('click', (e) => {
+  corner.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (b) set({ cornerEnd: b.dataset.v });
   });
+  arrows(corner, () => corners);
+
+  const mk = (tag, attrs, parent = svg) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e);
+    return e;
+  };
+  /** A wall stretch to click: joint i or, as 'ex-joint ex-open', the whole cell i. wall: text of its side; box: its rect. */
+  const target = (cls, on, box, i, side, wall, parent) => {
+    const cell = cls !== 'ex-joint';
+    const at = { n: i + 1, side: t(wall) };
+    const g = mk('g', { class: `${cls}${on ? ' on' : ''}` }, parent);
+    // the tooltip says the state too; on the switch itself it would be read as a description
+    mk('title', {}, mk('rect', { ...box, rx: 1.5 }, g)).textContent = cell
+      ? t('cellTip', { ...at, state: t(on ? 'openOn' : 'openOff') }) : t('jointTip', { ...at, state: t(on ? 'exitOn' : 'exitOff') });
+    planSwitch(g, {
+      key: `${cell ? 'open' : 'exit'}:${side}:${i}`, name: cell ? t('cellName', at) : t('jointName', at), on,
+      toggle: () => set((cell ? toggleOpen : toggleExit)(q, i, side)),
+      enter: () => hover(i, side, cell), leave: () => hover(null),
+    });
+  };
 
   // curve / corner: top view (part frame, Y up), arms as straight strips and the curve as a ring
   function drawCurve() {
     const G = curveGeom(q), { Xo, Xi, R, A, B } = G, ext = 7, pad = 3;
     svg.replaceChildren();
-    const mk = (tag, attrs, parent = svg) => {
-      const e = document.createElementNS(SVG_NS, tag);
-      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-      parent.appendChild(e);
-      return e;
-    };
     const pts = [];
     for (const a of [A, B]) for (const x of [-Xo - ext, Xo + ext]) for (const y of [0, a.len]) pts.push(toWorld(a, x, y));
     const x0 = Math.min(...pts.map((p) => p.x)) - pad, x1 = Math.max(...pts.map((p) => p.x)) + pad;
@@ -119,16 +137,8 @@ export function createExits({ set, hover }) {
     mk('path', { d: `M0 4 v${Math.min(14, A.len / 2)} m-3 -4 l3 4 l3 -4`, class: 'ex-arrow' }, arm(A));
     G.cells.forEach((c, j) => {
       for (const side of ['L', 'R']) {
-        const on = (side === 'L' ? q.opensL : q.opensR)[j] === '1';
-        const tip = t('cellTip', { n: j + 1, side: t(side === 'L' ? 'sideOuter' : 'sideInner'), state: t(on ? 'openOn' : 'openOff') });
-        const g = mk('g', { class: `ex-joint ex-open${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip }, arm(c));
-        mk('rect', { x: side === 'L' ? -Xo - ext : Xi - 1, y: c.yA + 6, width: Xo - Xi + ext + 1, height: q.pitch - 12, rx: 1.5 }, g);
-        mk('title', {}, g).textContent = tip;
-        const toggle = () => set(toggleOpen(q, j, side));
-        g.addEventListener('click', toggle);
-        g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-        g.addEventListener('pointerenter', () => hover(j, side, true));
-        g.addEventListener('pointerleave', () => hover(null));
+        const box = { x: side === 'L' ? -Xo - ext : Xi - 1, y: c.yA + 6, width: Xo - Xi + ext + 1, height: q.pitch - 12 };
+        target('ex-joint ex-open', q[`opens${side}`][j] === '1', box, j, side, side === 'L' ? 'sideOuter' : 'sideInner', arm(c));
       }
     });
   }
@@ -140,12 +150,6 @@ export function createExits({ set, hover }) {
     const pad = 3, ext = 7;
     svg.setAttribute('viewBox', [y0 - pad, -Xo - ext - 1, (y1 - y0) + 2 * pad, 2 * (Xo + ext + 1)].join(' '));
     svg.replaceChildren();
-    const mk = (tag, attrs, parent = svg) => {
-      const e = document.createElementNS(SVG_NS, tag);
-      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-      parent.appendChild(e);
-      return e;
-    };
     mk('rect', { x: y0, y: -Xo, width: y1 - y0, height: 2 * Xo, class: 'ex-floor' });
     mk('rect', { x: y0, y: -Xo, width: y1 - y0, height: Xo - Xi, class: 'ex-wall' });
     mk('rect', { x: y0, y: Xi, width: y1 - y0, height: Xo - Xi, class: 'ex-wall' });
@@ -154,28 +158,16 @@ export function createExits({ set, hover }) {
       const sg = q.cornerEnd === 'left' ? -1 : 1, a = (q.lengthUnits - 1) * q.pitch;
       mk('path', { d: `M${a} ${sg * Xi} L${y1} ${sg * Xi} L${y1} ${-sg * Xi}`, class: 'ex-arrow' });
     }
-    const target = (cls, on, x, w, side, tip, toggle, hov) => {
-      const g = mk('g', { class: `${cls}${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip });
-      mk('rect', { x, y: side === 'L' ? -Xo - ext : Xi - 1, width: w, height: Xo - Xi + ext + 1, rx: 1.5 }, g);
-      mk('title', {}, g).textContent = tip;
-      g.addEventListener('click', toggle);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-      g.addEventListener('pointerenter', hov);
-      g.addEventListener('pointerleave', () => hover(null));
-    };
+    const onWall = (cls, on, x, width, i, side) => target(cls, on, { x, y: side === 'L' ? -Xo - ext : Xi - 1, width, height: Xo - Xi + ext + 1 },
+      i, side, side === 'L' ? 'sideLeft' : 'sideRight');
     for (let j = 0; j < cells; j++) {
-      for (const side of ['L', 'R']) {
-        const on = (side === 'L' ? q.opensL : q.opensR)[j] === '1';
-        const tip = t('cellTip', { n: j + 1, side: t(side === 'L' ? 'sideLeft' : 'sideRight'), state: t(on ? 'openOn' : 'openOff') });
-        target('ex-joint ex-open', on, j * q.pitch + 8, q.pitch - 16, side, tip, () => set(toggleOpen(q, j, side)), () => hover(j, side, true));
-      }
+      for (const side of ['L', 'R']) onWall('ex-joint ex-open', q[`opens${side}`][j] === '1', j * q.pitch + 8, q.pitch - 16, j, side);
     }
     mk('path', { d: `M${y0 + 4} 0 h${Math.min(18, (y1 - y0) / 3)} m-4 -3 l4 3 l-4 3`, class: 'ex-arrow' });
     joints.forEach((yc, i) => {
       for (const side of ['L', 'R']) {
-        const on = (side === 'L' ? q.exitsL : q.exitsR)[i] === '1';
-        const tip = t('jointTip', { n: i + 1, side: t(side === 'L' ? 'sideLeft' : 'sideRight'), state: t(on ? 'exitOn' : 'exitOff') });
-        target('ex-joint', on, yc - EXIT_HALF, 2 * EXIT_HALF, side, tip, () => set(toggleExit(q, i, side)), () => hover(i, side, false));
+        const on = q[`exits${side}`][i] === '1';
+        onWall('ex-joint', on, yc - EXIT_HALF, 2 * EXIT_HALF, i, side);
       }
     });
   }
@@ -186,6 +178,7 @@ export function createExits({ set, hover }) {
       q = nq;
       for (const b of el.querySelectorAll('[data-q]')) b.textContent = t(quickLabels[b.dataset.q]);
       for (const s of el.querySelectorAll('[data-k]')) s.textContent = t(s.dataset.k);
+      for (const s of el.querySelectorAll('[data-aria]')) s.setAttribute('aria-label', t(s.dataset.aria));
       for (const s of el.querySelectorAll('[data-side]')) s.textContent = t(s.dataset.side === 'L' ? 'sideLeft' : 'sideRight');
       const curve = q.shape === 'L';
       el.querySelector('.opens').hidden = !curve && !(q.shape === 'straight' && q.lengthMode === 'units');
@@ -193,11 +186,11 @@ export function createExits({ set, hover }) {
       el.querySelector('[data-k="opensHint"]').textContent = t(curve ? 'opensHintL' : 'opensHint');
       if (curve) el.querySelector('[data-k="noJoints"]').hidden = true;
       svg.classList.toggle('curve', curve);
-      for (const b of el.querySelectorAll('[data-corner] button')) {
-        b.textContent = t({ none: 'exitsNone', left: 'sideLeft', right: 'sideRight' }[b.dataset.v]);
-        b.setAttribute('aria-checked', String(b.dataset.v === q.cornerEnd));
-      }
-      draw();
+      svg.setAttribute('aria-label', t(curve ? 'opens' : 'exits'));
+      svg.setAttribute('aria-describedby', curve ? 'hint-opens' : 'hint-exits');
+      for (const b of corners) b.textContent = t({ none: 'exitsNone', left: 'sideLeft', right: 'sideRight' }[b.dataset.v]);
+      choose(corners, (b) => b.dataset.v === q.cornerEnd);
+      keepPlanFocus(svg, draw);
     },
   };
 }

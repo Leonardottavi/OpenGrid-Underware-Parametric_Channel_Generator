@@ -3,6 +3,7 @@
 // In 'cells' mode (T, X, S, Y) the targets are the wall cells that can be opened whole (clip included).
 import { EXIT_HALF, channelLayout, wallCells, wallJoints } from '../geometry.js';
 import { t } from './i18n.js';
+import { keepPlanFocus, planSwitch } from './focus.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const flip = (s, i) => { const a = s.split(''); a[i] = a[i] === '1' ? '0' : '1'; return a.join(''); };
@@ -15,9 +16,9 @@ export function createJoints({ set, hover, mode = 'joints' }) {
   const el = document.createElement('div');
   el.className = 'exits joints';
   el.innerHTML = `
-    <div class="seg"><button type="button" data-q="none"></button><button type="button" data-q="all"></button></div>
-    <svg role="group" class="curve"></svg>
-    <small class="hint" data-k="${cells ? 'cellsHint' : 'jointsHint'}"></small>
+    <div class="seg" role="group"><button type="button" data-q="none"></button><button type="button" data-q="all"></button></div>
+    <svg role="group" class="curve" aria-describedby="hint-${key}"></svg>
+    <small class="hint" id="hint-${key}" data-k="${cells ? 'cellsHint' : 'jointsHint'}"></small>
     <small class="hint" data-k="${cells ? 'noCells' : 'noJoints'}" data-none hidden></small>`;
   const svg = el.querySelector('svg');
   el.querySelector('.seg').addEventListener('click', (e) => {
@@ -72,15 +73,15 @@ export function createJoints({ set, hover, mode = 'joints' }) {
     joints.forEach((j, i) => {
       const on = q[key][i] === '1';
       const tip = cells ? t('cellTipN', { n: i + 1, state: t(on ? 'openOn' : 'openOff') }) : t('jointTipN', { n: i + 1, state: t(on ? 'exitOn' : 'exitOff') });
-      const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip }, frame(j));
-      if (cells) mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.yA + 3, width: j.xo - j.xi + 4, height: j.yB - j.yA - 6, rx: 1.5 }, gEl);
-      else mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - EXIT_HALF, width: j.xo - j.xi + 4, height: 2 * EXIT_HALF, rx: 1.5 }, gEl);
-      mk('title', {}, gEl).textContent = tip;
-      const toggle = () => set((cells ? toggleCell : toggleJoint)(q, i));
-      gEl.addEventListener('click', toggle);
-      gEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-      gEl.addEventListener('pointerenter', () => hover(i, cells ? 'wcell' : 'joint'));
-      gEl.addEventListener('pointerleave', () => hover(null));
+      const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}` }, frame(j));
+      const rect = cells ? mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.yA + 3, width: j.xo - j.xi + 4, height: j.yB - j.yA - 6, rx: 1.5 }, gEl)
+        : mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - EXIT_HALF, width: j.xo - j.xi + 4, height: 2 * EXIT_HALF, rx: 1.5 }, gEl);
+      mk('title', {}, rect).textContent = tip; // on the switch itself it would be read as a description
+      planSwitch(gEl, {
+        key: `${cells ? 'wcell' : 'joint'}:${i}`, name: cells ? t('cellNameN', { n: i + 1 }) : t('jointNameN', { n: i + 1 }), on,
+        toggle: () => set((cells ? toggleCell : toggleJoint)(q, i)),
+        enter: () => hover(i, cells ? 'wcell' : 'joint'), leave: () => hover(null),
+      });
     });
     el.querySelector('[data-none]').hidden = joints.length > 0;
   }
@@ -91,7 +92,8 @@ export function createJoints({ set, hover, mode = 'joints' }) {
       q = nq;
       for (const b of el.querySelectorAll('[data-q]')) b.textContent = t(b.dataset.q === 'all' ? 'exitsAll' : 'exitsNone');
       for (const h of el.querySelectorAll('[data-k]')) h.textContent = t(h.dataset.k);
-      draw();
+      for (const x of [el.querySelector('.seg'), svg]) x.setAttribute('aria-label', t(cells ? 'opens' : 'exits'));
+      keepPlanFocus(svg, draw);
     },
   };
 }

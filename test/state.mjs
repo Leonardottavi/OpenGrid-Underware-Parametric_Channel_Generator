@@ -2,14 +2,16 @@
 // state must not stop the page, and must not cost the user the values and entries that are still good.
 // A link must not stop it through the grid values either (clampParams in web/geometry/params.js).
 // Two open tabs must keep each other's stored items, also through the buttons of web/js/printlist.js.
-// newest() of web/js/builder.js gives the newest build; the buttons are not covered here.
+// newest() of web/js/builder.js gives the newest build; its buttons are in section 12.
 // The worker client replaces a worker that broke, web/js/worker.js refuses an invalid part, a failed picture is
 // built again, and a 3MF is valid XML whatever the names hold.
+// The page works by keyboard and says names: sections 11 and 12, with the document of test/dom.mjs.
 import { execFile } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
-import { DEFAULTS, clampParams } from '../web/geometry.js';
-import { SHAPES } from '../web/js/parts.js';
+import { DEFAULTS, clampParams, describe, snapPatch, snapPlan, wallCells, wallJoints } from '../web/geometry.js';
+import { CATEGORIES, SHAPES } from '../web/js/parts.js';
+import { openPage } from './dom.mjs';
 
 let fail = 0, cases = 0;
 /** Run one case: an exception is a failure of that case, not of the script. */
@@ -537,6 +539,10 @@ for (const [what, params, want] of [
   const got = await workerSays(params);
   check(`worker, ${what}: [result, error, broken]`, () => got, want);
 }
+// the engine throws a C++ exception as a bare number, which says nothing to the user
+await self.onmessage({ data: { id: 1, params: throwing(5324) } });
+const { error: numberText, broken: numberBroke } = replies.pop();
+check('worker, a number thrown by the engine: [error, broken]', () => [numberText, numberBroke], ['engine exception (5324)', true]);
 
 // 10. names in a 3MF: what XML 1.0 forbids is not written, not even as a character reference; the rest stays
 const { meshTo3MF } = await import('../web/js/export.js');
@@ -550,6 +556,407 @@ for (const [where, pattern] of [['part name', /<object [^>]*name="([^"]*)"/], ['
     return [(text.match(FORBIDDEN) ?? []).length, text.endsWith(`|${good}`)];
   }, [0, true]);
 }
+
+// 11. focus, keys and names, on web/index.html as test/dom.mjs shows it. Built again for each group of checks.
+const { getLang, setLang } = await import('../web/js/i18n.js');
+const { favourites } = await import('../web/js/state.js');
+const { fileName } = await import('../web/js/naming.js');
+const { createGallery } = await import('../web/js/gallery.js');
+const { createPanel, num } = await import('../web/js/controls.js');
+const focus = await import('../web/js/focus.js').catch(() => ({})); // missing: only the checks that use it fail
+const checkLater = async (name, got, want) => {
+  const r = await (async () => got())().catch((e) => `${e.name}: ${e.message}`);
+  check(name, () => r, want);
+};
+const $ = (id) => document.getElementById(id);
+const label = (el) => el.getAttribute('aria-label');
+const freshPage = () => { openPage(); setLang(getLang(), false); };
+/** One button per text inside #controls; a text is also the data-focus value. */
+const buttonsIn = (root, values) => {
+  root.replaceChildren(...values.map((v) => Object.assign(document.createElement('button'), { textContent: v })));
+  for (const b of root.children) b.dataset.focus = b.textContent;
+  return root.children;
+};
+
+const before = ['card:x', 'del:a', 'card:"]\\', 'del:b', 'del:c'];
+for (const [what, focused, now, want] of [
+  ['finds the same key again', 'card:"]\\', ['del:n', 'card:"]\\', 'card:x'], ['card:"]\\', true, []]],
+  ['gives the old position among its kind to the fallback', 'del:b', ['card:x', 'del:a'], ['card:x', true, [1]]],
+  ['does nothing without a target', 'del:b', [], ['', undefined, [1]]],
+]) {
+  await checkLater(`keepFocus ${what}: [focused, without scrolling, positions asked]`, () => {
+    freshPage();
+    const root = $('controls'), asked = [];
+    buttonsIn(root, before).find((b) => b.dataset.focus === focused).focus();
+    document.focusOptions = undefined;
+    focus.keepFocus(root, () => { buttonsIn(root, now); }, (i) => { asked.push(i); return root.children[0]; });
+    return [document.activeElement.dataset.focus ?? '', document.focusOptions?.preventScroll, asked];
+  }, want);
+}
+await checkLater('keepFocus leaves alone [the focus outside root, an element that stays]', () => {
+  freshPage();
+  const root = $('controls'), [first] = buttonsIn(root, before);
+  const calls = [];
+  for (const [el, redraw] of [[$('undo'), () => buttonsIn(root, before)], [first, () => {}]]) {
+    if (el === first) root.replaceChildren(first);
+    el.focus();
+    document.focusOptions = 'not called';
+    focus.keepFocus(root, redraw, () => root.children[0]);
+    calls.push(document.activeElement === el && document.focusOptions === 'not called');
+  }
+  return calls;
+}, [true, true]);
+
+await checkLater('passFocus: focused after [a disabled, b disabled, both disabled, none disabled, focus elsewhere]', () => [
+  ['a', true, false], ['b', false, true], ['a', true, true], ['a', false, false], ['c', true, false],
+].map(([focused, offA, offB]) => {
+  freshPage();
+  const [a, b, c] = buttonsIn($('controls'), ['a', 'b', 'c']);
+  ({ a, b, c })[focused].focus();
+  a.disabled = offA; b.disabled = offB;
+  focus.passFocus(a, b);
+  return document.activeElement.textContent;
+}), ['b', 'a', 'a', 'a', 'c']);
+
+await checkLater('holdFocus: focused after [the focus was lost, it stayed on the button, the user moved on, the button never had it]', () => [
+  ['a', (a) => { document.nextFrame(); a.disabled = false; }],
+  ['a', (a) => { a.disabled = false; }],
+  ['a', (a, b) => { b.focus(); a.disabled = false; }],
+  ['b', (a, b) => { b.blur(); a.disabled = false; }],
+].map(([focused, meanwhile]) => {
+  freshPage();
+  const [a, b] = buttonsIn($('controls'), ['a', 'b']);
+  ({ a, b })[focused].focus();
+  const giveBack = focus.holdFocus(a);
+  a.disabled = true;
+  meanwhile(a, b);
+  giveBack();
+  return document.activeElement.dataset.focus ?? 'none';
+}), ['a', 'a', 'b', 'none']);
+
+await checkLater('choose: [state, tabindex] of three buttons, with the second chosen and with none', () => {
+  freshPage();
+  const all = buttonsIn($('controls'), ['a', 'b', 'c']);
+  const read = (attr) => all.map((b) => `${b.getAttribute(attr)} ${b.getAttribute('tabindex')}`);
+  focus.choose(all, (b) => b.textContent === 'b');
+  const second = read('aria-checked');
+  focus.choose(all, () => false, 'aria-selected');
+  return [second, read('aria-selected')];
+}, [['false -1', 'true 0', 'false -1'], ['false 0', 'false -1', 'false -1']]);
+
+const NONE = [null, false]; // [button clicked, preventDefault() called]
+for (const [what, tabs, rows] of [
+  ['a radio group', false, [
+    ['b', 'ArrowRight', ['c', true]], ['b', 'ArrowDown', ['c', true]], ['c', 'ArrowRight', ['a', true]],
+    ['b', 'ArrowLeft', ['a', true]], ['b', 'ArrowUp', ['a', true]], ['a', 'ArrowUp', ['c', true]],
+    ['b', 'Enter', NONE], ['b', 'x', NONE],
+    ['b', 'ArrowRight', NONE, { ctrlKey: true }], ['b', 'ArrowRight', NONE, { altKey: true }], ['b', 'ArrowRight', NONE, { metaKey: true }]]],
+  ['tabs', true, [
+    ['c', 'ArrowRight', ['a', true]], ['a', 'ArrowLeft', ['c', true]], ['b', 'Home', ['a', true]], ['b', 'End', ['c', true]],
+    ['b', 'ArrowDown', NONE], ['b', 'ArrowUp', NONE], ['b', 'End', NONE, { ctrlKey: true }]]],
+]) {
+  await checkLater(`arrows in ${what}: [button clicked while it had the focus, key used]`, () => rows.map(([from, key, , init]) => {
+    freshPage();
+    const group = $('controls'), all = buttonsIn(group, ['a', 'b', 'c']);
+    let clicked = null;
+    for (const b of all) b.addEventListener('click', () => { clicked = document.activeElement === b ? b.textContent : `${b.textContent} without focus`; });
+    focus.arrows(group, () => all, tabs);
+    const b = all.find((x) => x.textContent === from);
+    b.focus();
+    const used = b.press(key, init).defaultPrevented;
+    return [clicked, used];
+  }), rows.map(([, , want]) => want));
+}
+
+/** The panel for these settings. It follows its own changes, as in main.js, and counts them. */
+const openPanel = (params) => {
+  freshPage();
+  let raw = { ...DEFAULTS, ...params };
+  const root = $('controls');
+  const panel = createPanel(root, { set(patch) { p.changes++; p.update(patch); }, hover() {} });
+  const p = { root, changes: 0, update(patch) { raw = { ...raw, ...patch }; p.q = clampParams(raw); panel.update(p.q); }, ctl: (key) => root.querySelector(`[data-key=${key}]`) };
+  p.update({});
+  return p;
+};
+const HOLDER = { shape: 'holder', holderWidthMode: 'cells', holderWidthCells: 3, holderDepth: 2, holderStop: 'start' };
+// every shape, with the settings that show more of the panel
+const PANELS = [...Object.keys(SHAPES).filter((shape) => shape !== 'holder').map((shape) => ({ shape })),
+  HOLDER, { ...HOLDER, holderWindow: true, holderDepthMode: 'mm', holderDepthMm: 60 }, { lengthMode: 'mm' }, { heightMode: 'mult' }];
+const visible = (root, selector) => root.querySelectorAll(selector).filter((el) => el.shown);
+/** Look at the visible elements of every panel; gives the wrong ones, each with its panel. */
+const wrongIn = (selector, wrong) => PANELS.flatMap((params) => {
+  const p = openPanel(params);
+  return visible(p.root, selector).flatMap((el) => {
+    const w = el.shown && wrong(el, p); // an earlier one can have changed the panel
+    return w ? [`${params.shape ?? 'straight'} ${el.closest('.ctl')?.dataset.key}: ${w}`] : [];
+  });
+});
+
+// the plans: [settings with all targets off, with all on (snaps: some, all), control, name of the drawing, names of the targets]
+const sides = (n, key, left, right) => [...Array(n).keys()].flatMap((i) => [left, right].map((side) => () => t(key, { n: i + 1, side: t(side) })));
+const plainNames = (n, key) => [...Array(n).keys()].map((i) => () => t(key, { n: i + 1 }));
+const crossing = clampParams({ ...DEFAULTS, shape: 'T' });
+const holder = clampParams({ ...DEFAULTS, ...HOLDER });
+const plate = snapPlan(holder);
+const PLANS = {
+  exits: [{ lengthUnits: 3 }, { exitsL: '*', exitsR: '*', opensL: '*', opensR: '*' }, 'exits', 'exits',
+    [...sides(2, 'jointName', 'sideLeft', 'sideRight'), ...sides(3, 'cellName', 'sideLeft', 'sideRight')]],
+  curve: [{ shape: 'L', armA: 2, armB: 1 }, { opensL: '*', opensR: '*' }, 'exits', 'opens', sides(3, 'cellName', 'sideOuter', 'sideInner')],
+  joints: [{ shape: 'T' }, { exitsJ: '*' }, 'exitsJ', 'exits', plainNames(wallJoints(crossing).length, 'jointNameN')],
+  cells: [{ shape: 'T' }, { opensJ: '*' }, 'opensJ', 'opens', plainNames(wallCells(crossing).length, 'cellNameN')],
+  snaps: [{ ...HOLDER, ...snapPatch(holder, () => 1) }, snapPatch(holder, () => 9), 'holderSlots', 'holderMount',
+    plate.zs.flatMap((_, r) => plate.xs.map((__, c) => () => t('snapName', { r: r + 1, c: c + 1 })))],
+};
+for (const [what, [off, on, key, name, targets]] of Object.entries(PLANS)) {
+  await checkLater(`a key held on a target of the plan "${what}": [changes after Enter, Space, both repeated; keys used]`, () => {
+    const p = openPanel(off);
+    const press = (k, repeat) => p.ctl(key).querySelectorAll('[role=switch]').at(-1).press(k, { repeat }).defaultPrevented;
+    const used = [press('Enter', false), press(' ', false)];
+    const once = p.changes;
+    used.push(press('Enter', true), press(' ', true));
+    return [once, p.changes, used];
+  }, [2, 2, [true, true, true, true]]);
+
+  await checkLater(`names of the plan "${what}": [drawing, targets, same after a change of state, states differ]`, () => {
+    const p = openPanel(off);
+    const read = (get) => p.ctl(key).querySelectorAll('[role=switch]').map(get);
+    const drawing = label(p.ctl(key).querySelector('svg'));
+    const names1 = read(label), states = read((x) => x.getAttribute('aria-checked'));
+    p.update(on);
+    return [drawing, [...names1].sort(), isDeepStrictEqual(names1, read(label)), !isDeepStrictEqual(states, read((x) => x.getAttribute('aria-checked')))];
+  }, [t(name), targets.map((get) => get()).sort(), true, true]);
+}
+await checkLater('quick-set rows of [exits, openings, joints, cells, snaps]: role and name', () => [
+  [PLANS.exits, '[data-quick=exits]'], [PLANS.exits, '[data-quick=opens]'], [PLANS.joints, '.seg'], [PLANS.cells, '.seg'], [PLANS.snaps, '[data-quick]'],
+].map(([[params, , key], selector]) => {
+  const row = openPanel(params).ctl(key).querySelector(selector);
+  return [row.getAttribute('role'), label(row)];
+}), ['exits', 'opens', 'exits', 'opens', 'holderMount'].map((key) => ['group', t(key)]));
+
+/** What is wrong with a radio group, '' when nothing is: one Tab stop, the chosen option, and Right moves both. */
+const radioFault = (group) => {
+  const all = group.querySelectorAll('button');
+  const read = () => [all.findIndex((b) => b.getAttribute('aria-checked') === 'true'), ...all.keys().filter((i) => all[i].getAttribute('tabindex') !== '-1')].join();
+  const first = +read().split(',')[0], next = (first + 1) % all.length;
+  if (read() !== `${first},${first}`) return `chosen, Tab stops: ${read()}`;
+  all[first].focus();
+  all[first].press('ArrowRight');
+  return read() === `${next},${next}` && document.activeElement === all[next] ? '' : `chosen, Tab stops after Right: ${read()}`;
+};
+await checkLater('radio groups of the panel that do not work by keyboard', () => wrongIn('[role=radiogroup]', radioFault), []);
+await checkLater('open-corner group: [role, name, roles of the buttons]', () => {
+  const group = openPanel(PLANS.exits[0]).root.querySelector('[data-corner]');
+  return [group.getAttribute('role'), label(group), group.querySelectorAll('button').map((b) => b.getAttribute('role'))];
+}, ['radiogroup', t('cornerEnd'), ['radio', 'radio', 'radio']]);
+
+await checkLater('reset button: [name, title, first input of the setting focused after it]', () => {
+  const p = openPanel({ wallHeight: 30 });
+  const reset = p.ctl('wallHeight').querySelector('.reset');
+  const said = [label(reset), reset.title];
+  reset.focus();
+  reset.click();
+  document.nextFrame();
+  return [...said, document.activeElement === p.ctl('wallHeight').querySelector('input')];
+}, [t('resetName', { name: t('height') }), t('reset', { v: DEFAULTS.wallHeight }), true]);
+await checkLater('sliders whose spoken value is not the one on screen, or is said twice', () => wrongIn('input[type=range]', (range) => {
+  const out = range.closest('.ctl').querySelector('output');
+  const want = out ? out.textContent : `${num(range.value)} mm`;
+  if (range.getAttribute('aria-valuetext') !== want) return `${range.getAttribute('aria-valuetext')}, not ${want}`;
+  return out && out.getAttribute('aria-live') !== 'off' ? 'aria-live is not off' : '';
+}), []);
+
+await checkLater('settings that do not point to their hint', () => wrongIn('.ctl > .hint', (hint) => {
+  const ctl = hint.closest('.ctl'), id = `hint-${ctl.dataset.key}`;
+  const fields = ctl.querySelectorAll('input, [role=radiogroup], .snaps svg');
+  return hint.id === id && fields.every((x) => x.getAttribute('aria-describedby') === id) ? '' : `hint "${hint.id}"`;
+}), []);
+await checkLater('hints of the drawings [exits, curve, joints, cells]', () => ['exits', 'curve', 'joints', 'cells'].map((plan) => {
+  const [params, , key] = PLANS[plan];
+  const id = openPanel(params).ctl(key).querySelector('svg').getAttribute('aria-describedby');
+  return [id, $(id)?.textContent];
+}), [['hint-exits', t('exitsHint')], ['hint-opens', t('opensHintL')], ['hint-exitsJ', t('jointsHint')], ['hint-opensJ', t('cellsHint')]]);
+
+const STEPPERS = ['length', 'width', 'position'];
+const ARM_NAMES = { A: 'armStart', B: 'armRight', C: 'armEnd', D: 'armLeft' };
+await checkLater('names of the arm steppers', () => openPanel({ shape: 'X' }).root.querySelectorAll('.arm-row[data-arm]').map((row) => row.querySelectorAll('button').map(label)),
+  Object.entries(ARM_NAMES).map(([id, arm]) => {
+    const across = id === 'A' || id === 'C';
+    return [['less', 'armLen'], ['more', 'armLen'], ['less', 'armWid'], ['more', 'armWid'], [across ? 'dirLeft' : 'dirDown', 'armPos'], [across ? 'dirRight' : 'dirUp', 'armPos']]
+      .map(([act, what]) => `${t(act)}: ${t(arm)}, ${t(what)}`);
+  }));
+// the start arm of a T, 1 cell long; 1 cell wide and free to move because the end arm is 3 wide
+const armSteppers = () => { const p = openPanel({ shape: 'T', widthUnits: 1, widthC: 3 }); return [p, p.root.querySelectorAll('[data-arm=A] .stepper')]; };
+for (const [i, what] of STEPPERS.entries()) {
+  await checkLater(`arm ${what}: [the button at its limit gives the focus to the other, writes of an unchanged value]`, () => {
+    const [p, all] = armSteppers();
+    const [minus, plus] = all[i].querySelectorAll('button');
+    if (i === 1) plus.click(); // from its lowest value
+    minus.focus();
+    for (let n = 0; n < 9 && !minus.disabled; n++) minus.click();
+    const passed = minus.disabled && document.activeElement === plus;
+    const out = all[i].querySelector('output'), { writes } = out;
+    p.update({});
+    return [passed, out.writes - writes];
+  }, [true, 0]);
+}
+
+// the gallery and the print list
+/** Open the gallery with these favourites. */
+const openGallery = (tab, items = []) => {
+  freshPage();
+  store['uw-favourites'] = JSON.stringify(items);
+  createGallery($('gallery'), { onPick() {}, currentPreset: () => null }).open(tab);
+  return $('galleryBody');
+};
+const openList = (items, options) => {
+  freshPage();
+  store['uw-printlist'] = JSON.stringify(items);
+  const list = createPrintList($('listDlg'), { onEdit() {}, toast() {}, download() {}, ...options });
+  list.open();
+  return list;
+};
+await checkLater('focus after each favourite deleted: the card now there, the last card, the tab', () => {
+  const cards = openGallery('fav', [A, B, NEW]);
+  return [1, 1, 0].map((i) => {
+    const del = cards.querySelectorAll('.del')[i];
+    del.focus();
+    del.click();
+    const at = document.activeElement;
+    return at.matches('button.card') ? at.querySelector('.name').textContent : at.getAttribute('role') === 'tab' ? at.textContent : at.localName;
+  });
+}, [NEW.name, A.name, t('catFavourites')]);
+await checkLater('focus after each part removed: Edit of the part now there, of the last part, the close button', () => {
+  openList([A, B, NEW]);
+  return [1, 1, 0].map((i) => {
+    const remove = $('listBody').querySelectorAll('.litem')[i].querySelectorAll('button').find((b) => b.textContent === t('remove'));
+    remove.focus();
+    remove.click();
+    const at = document.activeElement;
+    const row = at.closest('.litem');
+    return row ? `${at.textContent}: ${row.querySelector('b').textContent}` : at.matches('#listDlg [data-close]') ? 'close' : at.localName;
+  });
+}, [`${t('listEdit')}: ${NEW.name}`, `${t('listEdit')}: ${A.name}`, 'close']);
+
+await checkLater('a favourite is a wrapper with two buttons: [wrapper, title and name of the second, controls inside a button]', () => {
+  const [wrap] = openGallery('fav', [A]).querySelectorAll('.cardwrap');
+  const del = wrap.querySelector('.del');
+  return [wrap.localName, wrap.children.map((x) => x.matches('button.card, button.del[type=button]')), del.title, label(del),
+    $('gallery').querySelectorAll('button button, button a, button input, button [tabindex]').length];
+}, ['div', [true, true], t('remove'), `${t('remove')}: ${A.name}`, 0]);
+check('other cards have no wrapper: [cards, wrappers]', () => { const cards = openGallery('channels'); return [cards.querySelectorAll('.card').length > 0, cards.querySelectorAll('.cardwrap').length]; }, [true, 0]);
+
+const TABS = [...CATEGORIES.map((c) => [c.id, c.label]), ['fav', 'catFavourites'], ['snaps', 'catSnaps']];
+const tabName = (i) => t(TABS.at(i)[1]);
+await checkLater('gallery tabs by keyboard: selected, focused and only Tab stop after each key', () => {
+  openGallery(TABS[0][0]);
+  const tabs = () => $('galleryTabs').querySelectorAll('[role=tab]');
+  tabs()[0].focus();
+  return ['ArrowRight', 'End', 'ArrowRight', 'ArrowLeft', 'Home', 'ArrowDown'].map((key) => {
+    document.activeElement.press(key);
+    const selected = tabs().find((b) => b.getAttribute('aria-selected') === 'true');
+    const stops = tabs().filter((b) => b.getAttribute('tabindex') !== '-1');
+    return document.activeElement === selected && stops.length === 1 && stops[0] === selected ? selected.textContent : `${selected.textContent}, ${stops.length} Tab stops`;
+  });
+}, [tabName(1), tabName(-1), tabName(0), tabName(-1), tabName(0), tabName(0)]);
+await checkLater('gallery tabs: [ids, panel of each, role of the panel, its name, name of the tabs]', () => {
+  openGallery('fav');
+  const tabs = $('galleryTabs').querySelectorAll('[role=tab]');
+  return [tabs.map((b) => b.id), [...new Set(tabs.map((b) => b.getAttribute('aria-controls')))], $('galleryBody').getAttribute('role'), $('galleryBody').getAttribute('aria-labelledby'), label($('galleryTabs'))];
+}, [TABS.map(([id]) => `gtab-${id}`), ['galleryBody'], 'tabpanel', 'gtab-fav', t('categories')]);
+await checkLater('names of the snap files', () => openGallery('snaps').querySelectorAll('.files b').map((b) => b.textContent), [t('snapBase'), t('snapGrip'), t('snapCompat')]);
+
+await checkLater('name of the list button with [4 parts, none]', () => {
+  openList([A, B]);
+  const some = label($('listBtn'));
+  $('listClear').click();
+  return [some, label($('listBtn'))];
+}, [t('listBtnN', { n: 4 }), t('list')]);
+const unnamed = fileName(fromHash(X.hash), '3mf');
+await checkLater('names of the buttons in the rows of the list, the second part without a name', () => {
+  openList([A, { ...X, name: '' }]);
+  return $('listBody').querySelectorAll('.litem').map((row) => row.querySelectorAll('button').map(label).sort());
+}, [A.name, unnamed].map((part) => [`${t('less')}: ${t('quantity')}, ${part}`, `${t('more')}: ${t('quantity')}, ${part}`, `${t('listEdit')}: ${part}`, `${t('remove')}: ${part}`].sort()));
+
+await answerAll(null); // the pictures
+for (const [what, answer, download, want] of [
+  ['a part cannot be built', { error: 'no part' }, () => {}, () => `${t('errBuild')}${A.name}: no part`],
+  ['the engine did not load', { error: 'no engine', fatal: true }, () => {}, () => `${t('errWasm')}no engine`],
+  ['the file cannot be saved', { result: triangle }, () => { throw new Error('no file'); }, () => `${t('errBuild')}no file`],
+]) {
+  await checkLater(`list download when ${what}: [toasts, focus back on the button]`, async () => {
+    const toasts = [];
+    openList([A], { toast: (...args) => { toasts.push(args); }, download });
+    await answerAll(null);
+    $('listDownload').focus();
+    $('listDownload').click();
+    document.nextFrame();
+    (await takeJob()).reply(answer);
+    await tick();
+    return [toasts, document.activeElement === $('listDownload')];
+  }, [[[want(), 6000]], true]);
+}
+
+// 12. the whole page: web/js/main.js with a view that draws nothing. Timers are noted and never fire.
+REPLACED['./viewer.js'] = `data:text/javascript,${encodeURIComponent(`export const createViewer = () => {
+  let mode = 'print';
+  return { getMode: () => mode, setMode(m) { mode = m; }, applyTheme() {}, show() {}, marker() {}, frame() {}, setGrid() {}, setDims() {}, screenshot: () => 'data:,' };
+};`)}`;
+const timers = [];
+Object.assign(globalThis, {
+  window: { addEventListener() {} }, location: { search: '', hash: '', pathname: '/' }, history: { replaceState() {} },
+  matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ colorScheme: 'light' }),
+  setTimeout: (fn, ms) => timers.push(ms), clearTimeout() {},
+});
+console.error = () => {}; // main.js reports the failed build below there
+store = {};
+freshPage();
+const appState = await import('../web/js/state.js');
+const app = await import('../web/js/main.js').then(() => null, (e) => e);
+const onApp = (name, got, want) => checkLater(name, () => { if (app) throw app; return got(); }, want);
+const buildApp = async () => {
+  const job = await takeJob();
+  const params = clampParams(job.params);
+  job.reply({ result: { ...triangle, params, info: describe(params), size: [1, 1, 1], volume: 1, numTri: 1, ms: 1 } });
+  await tick();
+};
+if (!app) await buildApp();
+
+await onApp('Undo and Redo pass the focus on when they have nothing left to do', async () => {
+  appState.set({ lengthUnits: 5 });
+  const at = ['undo', 'redo'].map((id) => { $(id).focus(); $(id).click(); return document.activeElement.id; });
+  await buildApp();
+  await answerAll(null);
+  return at;
+}, ['redo', 'undo']);
+// a held Enter clicks again and again, and a click can hand the focus to another button
+await onApp('a held key works only on the button it was pressed on: [refused there, refused on the next one, on a new press]', () => [' ', 'Enter'].map((key) => {
+  const [a, b] = ['undo', 'redo'].map($), refused = (el, repeat) => { el.focus(); return el.press(key, { repeat }).defaultPrevented; };
+  refused(a, false);
+  return [refused(a, true), refused(b, true), refused(b, false)];
+}), [[false, true, false], [false, true, false]]);
+await onApp('a held key goes on when its button is drawn anew: refused', () => {
+  const [a, b] = ['x', 'x'].map((key) => { const el = document.createElement('button'); el.dataset.focus = key; document.body.append(el); return el; });
+  a.press('Enter', { repeat: false });
+  a.remove();
+  const { defaultPrevented } = b.press('Enter', { repeat: true });
+  b.remove();
+  return defaultPrevented;
+}, false);
+await onApp('language and orientation by keyboard: what is wrong', () => ['lang', 'viewMode'].map((id) => radioFault($(id))), ['', '']);
+const FILES = ['dl3mf', 'dlstl', 'shotBtn'];
+const clickFile = async (id) => { $(id).focus(); $(id).click(); document.nextFrame(); await tick(); };
+await onApp('a file button has the focus again when its file is ready', async () => {
+  const at = [];
+  for (const id of FILES) { await clickFile(id); at.push(!$(id).disabled && document.activeElement.id); }
+  return at;
+}, FILES);
+await onApp('the error of a file button stays for 6 s: [text, ms]', async () => {
+  appState.set({ lengthUnits: 6 });
+  await answerJob(undefined, 'no part');
+  const said = [];
+  for (const id of FILES) { await clickFile(id); said.push([$('toast').textContent === `${t('errBuild')}no part`, timers.at(-1)]); }
+  return said;
+}, FILES.map(() => [true, 6000]));
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

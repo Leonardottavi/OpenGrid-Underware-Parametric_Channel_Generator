@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Underware Parametrico</title>
-  <meta name="description" content="Parametric generator for Underware for openGrid: channels, junctions, bridges, hooks, holders and cable winders. Export 3MF/STL.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f8a5f'/%3E%3Cpath d='M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <meta name="description" data-i18n-content="metaDesc" content="Generatore parametrico di Underware per openGrid: canali, raccordi, ponti, ganci, supporti e avvolgicavo. Esporta 3MF e STL.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d7954'/%3E%3Cpath d='M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/app.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -32,6 +32,7 @@
   </svg>
 
   <header class="top">
+    <h1 class="sr" data-i18n="appTitle">Underware Parametrico</h1>
     <a class="brand" href="./" aria-label="Underware" data-i18n-title="shortcuts">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9"/></svg>
       <span><b><span data-i18n="appTitle">Underware Parametrico</span> <em id="appVersion" class="ver"></em></b><small data-i18n="appSub"></small></span>
@@ -48,7 +49,7 @@
       <button id="favBtn" class="icon" type="button" data-i18n-title="favSave"><svg class="ico"><use href="#i-star"/></svg></button>
       <button id="listBtn" class="icon" type="button" data-i18n-title="list"><svg class="ico"><use href="#i-list"/></svg><span id="listCount" class="badge" hidden></span></button>
       <span class="sep"></span>
-      <div class="seg lang" id="lang" role="radiogroup" aria-label="Lingua / Language">
+      <div class="seg lang" id="lang" role="radiogroup" data-i18n-aria="language">
         <button type="button" data-v="it" role="radio">IT</button><button type="button" data-v="en" role="radio">EN</button>
       </div>
       <button id="themeBtn" class="icon" type="button" data-i18n-title="theme"><svg class="ico"><use href="#i-moon"/></svg></button>
@@ -72,7 +73,7 @@
     <section class="view">
       <div id="canvasWrap"></div>
       <div class="vt vt-top">
-        <div class="seg" id="viewMode" role="radiogroup">
+        <div class="seg" id="viewMode" role="radiogroup" data-i18n-aria="viewMode">
           <button type="button" data-v="print" role="radio" data-i18n-title="viewPrintT"><span data-i18n="viewPrint">Stampa</span></button>
           <button type="button" data-v="mount" role="radio" data-i18n-title="viewMountT"><span data-i18n="viewMount">Montato</span></button>
         </div>
@@ -91,18 +92,18 @@
     </section>
   </main>
 
-  <dialog id="gallery" class="sheet">
+  <dialog id="gallery" class="sheet" aria-labelledby="galleryTitle">
     <header>
-      <div><h2 data-i18n="gallery">Scegli un pezzo</h2><p data-i18n="galleryHint"></p></div>
+      <div><h2 id="galleryTitle" data-i18n="gallery">Scegli un pezzo</h2><p data-i18n="galleryHint"></p></div>
       <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
     </header>
-    <nav class="tabs" id="galleryTabs" role="tablist"></nav>
-    <div class="gallery-body" id="galleryBody"></div>
+    <nav class="tabs" id="galleryTabs" role="tablist" data-i18n-aria="categories"></nav>
+    <div class="gallery-body" id="galleryBody" role="tabpanel"></div>
   </dialog>
 
-  <dialog id="listDlg" class="sheet side">
+  <dialog id="listDlg" class="sheet side" aria-labelledby="listTitle">
     <header>
-      <div><h2 data-i18n="list">Lista di stampa</h2><p id="listSummary"></p></div>
+      <div><h2 id="listTitle" data-i18n="list">Lista di stampa</h2><p id="listSummary" role="status"></p></div>
       <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
     </header>
     <div class="list-body" id="listBody"></div>
@@ -112,6 +113,8 @@
     </footer>
   </dialog>
 
+  <!-- builds are announced here only; the pills of the 3D view are for the eye -->
+  <div id="live" class="sr" role="status"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/main.js"></script>
 </body>

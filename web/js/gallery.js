@@ -6,6 +6,7 @@ import { queue } from './builder.js';
 import { thumbnail } from './thumbs.js';
 import { favourites, fromHash } from './state.js';
 import { h } from './controls.js';
+import { arrows, choose, keepFocus } from './focus.js';
 
 const pics = new Map(); // key -> Promise<dataURL>
 /** Picture of a configuration, rendered once in the background and cached; '' when it failed. */
@@ -22,9 +23,9 @@ export function picture(key, params) {
 export const clearPictures = () => pics.clear();
 
 const SNAP_FILES = [
-  ['assets/opengrid-underware-channel-base-snap.3mf', 'Base snap'],
-  ['assets/opengrid-underware-channel-grip-snap.3mf', 'Grip snap'],
-  ['assets/openGrid-Underware-Base-Compatibility-Snap.3mf', 'Compatibility snap'],
+  ['assets/opengrid-underware-channel-base-snap.3mf', 'snapBase'],
+  ['assets/opengrid-underware-channel-grip-snap.3mf', 'snapGrip'],
+  ['assets/openGrid-Underware-Base-Compatibility-Snap.3mf', 'snapCompat'],
 ];
 
 export function createGallery(dialog, { onPick, currentPreset }) {
@@ -32,35 +33,42 @@ export function createGallery(dialog, { onPick, currentPreset }) {
   const body = dialog.querySelector('#galleryBody');
   let tab = 'channels';
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
+  arrows(tabs, () => tabs.children, true);
 
-  function card(key, label, params, { current, onDelete } = {}) {
+  function card(key, label, params, { current, fav } = {}) {
     const img = h('div', { class: 'pic' }, h('span', { class: 'spin' }));
-    const el = h('button', { type: 'button', class: 'card', 'aria-current': current ? 'true' : null, onclick: () => { dialog.close(); onPick(params); } },
+    const el = h('button', { type: 'button', class: 'card', 'data-focus': `card:${key}`, 'aria-current': current ? 'true' : null, onclick: () => { dialog.close(); onPick(params); } },
       img, h('span', { class: 'name' }, label));
-    if (onDelete) {
-      el.append(h('span', {
-        class: 'del', role: 'button', tabindex: '0', title: t('remove'),
-        onclick: (e) => { e.stopPropagation(); onDelete(); },
-      }, '✕'));
-    }
     picture(key, params).then((url) => { if (url) img.replaceChildren(h('img', { src: url, alt: '' })); else img.replaceChildren(); });
-    return el;
+    return !fav ? el : h('div', { class: 'cardwrap' }, el, h('button', {
+      type: 'button', class: 'del', 'data-focus': `del:${fav}`, title: t('remove'), 'aria-label': `${t('remove')}: ${label}`,
+      onclick: () => { favourites.remove(fav); render(); },
+    }, '✕'));
   }
 
+  // a deleted favourite gives the focus to a card, not to the next delete button: there is no undo
   function render() {
+    keepFocus(dialog, draw, (i) => {
+      const cards = body.querySelectorAll('.card');
+      return cards[Math.min(i, cards.length - 1)] ?? tabs.querySelector('[aria-selected=true]');
+    });
+  }
+  function draw() {
     const cats = [...CATEGORIES.map((c) => [c.id, c.label]), ['fav', 'catFavourites'], ['snaps', 'catSnaps']];
     tabs.replaceChildren(...cats.map(([id, label]) => h('button', {
-      type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; render(); },
+      type: 'button', role: 'tab', id: `gtab-${id}`, 'aria-controls': body.id, 'data-focus': `tab:${id}`, onclick: () => { tab = id; render(); },
     }, t(label))));
+    choose(tabs.children, (b) => b.id === `gtab-${tab}`, 'aria-selected');
+    body.setAttribute('aria-labelledby', `gtab-${tab}`);
     const cur = currentPreset();
     if (tab === 'fav') {
       const favs = favourites.all();
       body.replaceChildren(favs.length
-        ? h('div', { class: 'cards' }, favs.map((f) => card(`fav:${f.hash}`, f.name, fromHash(f.hash), { onDelete: () => { favourites.remove(f.id); render(); } })))
+        ? h('div', { class: 'cards' }, favs.map((f) => card(`fav:${f.hash}`, f.name, fromHash(f.hash), { fav: f.id })))
         : h('p', { class: 'empty' }, t('favEmpty')));
     } else if (tab === 'snaps') {
       body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t('snapsNote')),
-        h('div', { class: 'files' }, SNAP_FILES.map(([href, name]) => h('a', { href, download: '' }, h('b', {}, name), h('small', {}, '3MF'))))));
+        h('div', { class: 'files' }, SNAP_FILES.map(([href, name]) => h('a', { href, download: '', 'data-focus': `file:${name}` }, h('b', {}, t(name)), h('small', {}, '3MF'))))));
     } else {
       const c = CATEGORIES.find((x) => x.id === tab);
       body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t(c.desc)),

@@ -2,12 +2,17 @@
 //  - build(params): the part being edited; only the newest request matters, older pending ones are dropped;
 //  - queue(params): background jobs (gallery thumbnails, print list), run when the main lane is idle.
 // A worker that broke is replaced when the next job is sent.
+import { t } from './i18n.js';
+
 let worker = null;
 let seq = 0;
 let running = null;           // the job the worker has: { id, params, resolve, reject }
 let mainNext = null;          // latest main-lane request not yet sent
 let newestBuild = Promise.resolve(null); // promise of the last build() call
 const background = [];        // queued background requests
+
+/** What the user reads when a job failed; part: its name, when the message is not about the part on screen. */
+export const buildError = (e, part = '') => (e.fatal ? t('errWasm') : t('errBuild') + (part && `${part}: `)) + (e.message || e);
 
 function startWorker() {
   const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });

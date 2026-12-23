@@ -1,12 +1,18 @@
 // UI translations (Italian / English).
-// Static text: elements with data-i18n (text), data-i18n-title, data-i18n-aria, data-i18n-placeholder.
+// Static text: elements with data-i18n (text), data-i18n-title, data-i18n-aria, data-i18n-placeholder,
+// data-i18n-content (page description).
 
 export const STRINGS = {
   it: {
     appTitle: 'Underware Parametrico',
+    metaDesc: 'Generatore parametrico di Underware per openGrid: canali, raccordi, ponti, ganci, supporti e avvolgicavo. Esporta 3MF e STL.',
+    // read aloud, not shown
+    language: 'Lingua', viewMode: 'Orientamento del pezzo', categories: 'Categorie', listBtnN: 'Lista di stampa, pezzi: {n}', resetName: 'Ripristina: {name}', less: 'Diminuisci', more: 'Aumenta', quantity: 'quantità', dirDown: 'verso il basso',
+    dirUp: 'verso l’alto', jointName: 'Uscita alla giunzione {n} · {side}', jointNameN: 'Uscita alla giunzione {n}', cellName: 'Apertura della cella {n} · {side}', cellNameN: 'Apertura della cella {n}', snapName: 'Snap sul binario: riga {r}, colonna {c}', ready: 'Pezzo pronto',
     catChannels: 'Canali', catChannelsD: 'Dritti, terminali e rampe', catJunctions: 'Curve e raccordi', catJunctionsD: 'L, T, X, S/Z, Y e hub',
     catOpen: 'Pezzi aperti', catOpenD: 'Uscite laterali e celle aperte', catBridges: 'Ponti', catBridgesD: 'Passano sotto altri canali',
     catAccessories: 'Accessori', catAccessoriesD: 'Ganci, supporti e avvolgicavo', catFavourites: 'Preferiti', catSnaps: 'Snap openGrid',
+    snapBase: 'Snap base', snapGrip: 'Snap con presa', snapCompat: 'Snap di compatibilità',
     shT: 'Raccordo T', shX: 'Incrocio X', shS: 'S / Z', shY: 'Raccordo Y', shHub: 'Hub',
     holderObject: 'Oggetto', holderMounting: 'Montaggio', holderFloor: 'Fondo aperto',
     gallery: 'Scegli un pezzo', galleryHint: 'Parti da un modello e poi regola le misure.', changePart: 'Cambia pezzo', customPart: 'Personalizzato', close: 'Chiudi',
@@ -103,9 +109,14 @@ export const STRINGS = {
   },
   en: {
     appTitle: 'Parametric Underware',
+    metaDesc: 'Parametric generator for Underware for openGrid: channels, junctions, bridges, hooks, holders and cable winders. Export 3MF/STL.',
+    // read aloud, not shown
+    language: 'Language', viewMode: 'Part orientation', categories: 'Categories', listBtnN: 'Print list, parts: {n}', resetName: 'Reset: {name}', less: 'Decrease', more: 'Increase', quantity: 'quantity', dirDown: 'down',
+    dirUp: 'up', jointName: 'Exit at joint {n} · {side}', jointNameN: 'Exit at joint {n}', cellName: 'Opening of cell {n} · {side}', cellNameN: 'Opening of cell {n}', snapName: 'Snap on the rail: row {r}, column {c}', ready: 'Part ready',
     catChannels: 'Channels', catChannelsD: 'Straight, end pieces and ramps', catJunctions: 'Curves and junctions', catJunctionsD: 'L, T, X, S/Z, Y and hub',
     catOpen: 'Open pieces', catOpenD: 'Side exits and open cells', catBridges: 'Bridges', catBridgesD: 'Pass under other channels',
     catAccessories: 'Accessories', catAccessoriesD: 'Hooks, holders and cable winders', catFavourites: 'Favourites', catSnaps: 'openGrid snaps',
+    snapBase: 'Base snap', snapGrip: 'Grip snap', snapCompat: 'Compatibility snap',
     shT: 'T junction', shX: 'X junction', shS: 'S / Z', shY: 'Y junction', shHub: 'Hub',
     holderObject: 'Object', holderMounting: 'Mounting', holderFloor: 'Open floor',
     gallery: 'Choose a part', galleryHint: 'Start from a model, then adjust the sizes.', changePart: 'Change part', customPart: 'Custom', close: 'Close',
@@ -230,4 +241,5 @@ export function setLang(next, persist = true) {
   for (const el of document.querySelectorAll('[data-i18n-label]')) el.label = t(el.dataset.i18nLabel);
   for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
   for (const el of document.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
+  for (const el of document.querySelectorAll('[data-i18n-content]')) el.setAttribute('content', t(el.dataset.i18nContent));
 }

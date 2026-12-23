@@ -4,6 +4,7 @@
 // the innermost snap of a rail to shorten it (or remove it). The same click works on the plate in the 3D view.
 import { snapPlan, snapPatch, toggleSnap } from '../geometry.js';
 import { t } from './i18n.js';
+import { keepPlanFocus, planSwitch } from './focus.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -20,11 +21,11 @@ export function createSnaps({ set, hover }) {
   const el = document.createElement('div');
   el.className = 'snaps';
   el.innerHTML = `
-    <div class="seg" data-quick>${Object.keys(QUICK).map((k) => `<button type="button" data-q="${k}"></button>`).join('')}</div>
+    <div class="seg" data-quick role="group">${Object.keys(QUICK).map((k) => `<button type="button" data-q="${k}"></button>`).join('')}</div>
     <svg role="group"></svg>`;
-  const svg = el.querySelector('svg');
+  const svg = el.querySelector('svg'), quick = el.querySelector('[data-quick]');
 
-  el.querySelector('[data-quick]').addEventListener('click', (e) => {
+  quick.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     const p = b && q && snapPatch(q, QUICK[b.dataset.q]);
     if (p) set(p);
@@ -36,7 +37,6 @@ export function createSnaps({ set, hover }) {
     const Y = (z) => Dz - z; // the open end (z = Dz, top as printed) at the top of the drawing
     const pad = 4;
     svg.setAttribute('viewBox', [-pad, -pad - 5, W + 2 * pad, Dz + 2 * pad + 11].join(' '));
-    svg.setAttribute('aria-label', t('holderMount'));
     svg.replaceChildren();
     const mk = (tag, attrs, parent = svg) => {
       const e = document.createElementNS(SVG_NS, tag);
@@ -56,33 +56,33 @@ export function createSnaps({ set, hover }) {
       const yc = Y(zs[lens[i] - 1]);
       mk('path', { d: `M${x - R} ${yc} L${x - R} 0 L${x + R} 0 L${x + R} ${yc} A${R} ${R} 0 0 1 ${x - R} ${yc} Z`, class: 'sn-rail' });
     });
-    let n = 0;
     zs.forEach((z, j) => xs.forEach((x, i) => {
       const on = j < lens[i], yc = Y(z);
-      n++;
       const tip = t('snapTip', { n: `${j + 1}·${i + 1}`, state: t(on ? 'snapOn' : 'snapOff') });
-      const g = mk('g', { class: `sn-slot${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip });
+      const g = mk('g', { class: `sn-slot${on ? ' on' : ''}` });
+      const shapes = mk('g', {}, g);
+      mk('title', {}, shapes).textContent = tip; // on the switch itself it would be read as a description
       // click area: the grid cell of the snap (the first row reaches the open end)
       const y0 = Math.max(0, yc - P / 2), y1 = Math.min(Dz, yc + P / 2);
-      mk('rect', { x: x - P / 2 + 0.6, y: y0 + 0.6, width: P - 1.2, height: y1 - y0 - 1.2, rx: 2, class: 'sn-hit' }, g);
-      if (!on) mk('circle', { cx: x, cy: yc, r: R * 0.7, class: 'sn-free' }, g);
-      mk('circle', { cx: x, cy: yc, r: 2, class: 'sn-dot' }, g);
-      mk('title', {}, g).textContent = tip;
-      const toggle = () => { const p = toggleSnap(q, i, j); if (p) set(p); };
-      g.addEventListener('click', toggle);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-      g.addEventListener('pointerenter', () => hover({ i, j }));
-      g.addEventListener('pointerleave', () => hover(null));
+      mk('rect', { x: x - P / 2 + 0.6, y: y0 + 0.6, width: P - 1.2, height: y1 - y0 - 1.2, rx: 2, class: 'sn-hit' }, shapes);
+      if (!on) mk('circle', { cx: x, cy: yc, r: R * 0.7, class: 'sn-free' }, shapes);
+      mk('circle', { cx: x, cy: yc, r: 2, class: 'sn-dot' }, shapes);
+      planSwitch(g, {
+        key: `snap:${i}:${j}`, name: t('snapName', { r: j + 1, c: i + 1 }), on,
+        toggle: () => { const p = toggleSnap(q, i, j); if (p) set(p); },
+        enter: () => hover({ i, j }), leave: () => hover(null),
+      });
     }));
     mk('text', { x: W / 2, y: Dz + pad + 3.5, class: 'sn-cap' }).textContent = t('snapsView');
-    return { cols: xs.length, rows: zs.length };
   }
 
   return {
     el,
     update(nq) {
       q = nq;
-      const { cols, rows } = draw();
+      const { xs: { length: cols }, zs: { length: rows } } = snapPlan(q);
+      keepPlanFocus(svg, draw);
+      for (const x of [quick, svg]) x.setAttribute('aria-label', t('holderMount'));
       for (const b of el.querySelectorAll('[data-q]')) {
         b.textContent = t(LABELS[b.dataset.q]);
         const k = b.dataset.q;

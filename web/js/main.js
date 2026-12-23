@@ -7,12 +7,13 @@ import { createViewer } from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
 import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
-import { build, newest } from './builder.js';
+import { build, buildError, newest } from './builder.js';
 import { createGallery, clearPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
 import { fileName } from './naming.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
+import { arrows, choose, guardHeldKeys, holdFocus, passFocus, say } from './focus.js';
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,12 +46,15 @@ function onTheme() {
 
 // ---------------- toast ----------------
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 1900) {
   const el = $('toast');
+  // outside an open dialog it is behind the backdrop, and not read aloud
+  const host = document.querySelector('dialog[open]') ?? document.body;
+  if (el.parentElement !== host) host.append(el);
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 // ---------------- 3D view ----------------
@@ -211,40 +215,57 @@ function renderStats() {
   );
 }
 
+const langBtns = $('lang').querySelectorAll('button'), modeBtns = $('viewMode').querySelectorAll('button');
 function syncUI() {
   const q = state.getClamped();
   panel.update(q);
   partHeader(q);
   $('undo').disabled = !state.canUndo();
   $('redo').disabled = !state.canRedo();
-  for (const b of $('lang').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === getLang()));
-  for (const b of $('viewMode').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === viewer.getMode()));
+  passFocus($('undo'), $('redo'));
+  choose(langBtns, (b) => b.dataset.v === getLang());
+  choose(modeBtns, (b) => b.dataset.v === viewer.getMode());
 }
 
 // ---------------- build ----------------
-const buildError = (e) => (e.fatal ? t('errWasm') : t('errBuild')) + (e.message || e);
+let buildFault = null;    // error of the last build: its text follows the language
+/** Show the error of the last build, or none; said: what a screen reader hears when there is none. */
+function showFault(e, said = '') {
+  buildFault = e;
+  $('err').hidden = !e;
+  if (e) $('err').textContent = buildError(e);
+  say($('live'), e ? buildError(e) : said);
+}
 let busyTimer = 0;
+// a busy stretch goes from the first rebuild until the newest one settles; only a long one is announced
+let busy = false, announced = false, announceTimer = 0;
 let runs = 0; // the busy sign and the error belong to the newest run
 async function rebuild() {
   const run = ++runs;
   clearTimeout(busyTimer);
   busyTimer = setTimeout(() => { $('busy').hidden = false; }, 150);
+  if (!busy) {
+    busy = true;
+    announced = false;
+    announceTimer = setTimeout(() => { announced = true; say($('live'), t('busy')); }, 1000);
+  }
   try {
     const r = await build(state.getParams());
     if (!r) return; // replaced by a newer request
     last = r;
-    $('err').hidden = true;
     viewer.show(r, gridOx(r));
     renderStats();
     state.writeHash();
+    showFault(null, run === runs && announced ? t('ready') : '');
   } catch (e) {
     console.error(e);
     if (run !== runs) return;
-    $('err').textContent = buildError(e);
-    $('err').hidden = false;
+    showFault(e);
   } finally {
     if (run === runs) {
       clearTimeout(busyTimer);
+      clearTimeout(announceTimer);
+      busy = false;
       $('busy').hidden = true;
     }
   }
@@ -264,14 +285,16 @@ function download(bytes, name, mime) {
 // `last` can be older than the settings on the panel, so a file waits for the newest build
 function fileBtn(id, save) {
   $(id).addEventListener('click', async () => {
+    const giveBack = holdFocus($(id));
     $(id).disabled = true; // one file per click, also when the build is slow
     try {
       const r = await newest();
       if (r) save(r);
     } catch (e) {
-      toast(buildError(e));
+      toast(buildError(e), 6000);
     } finally {
       $(id).disabled = false;
+      giveBack();
     }
   });
 }
@@ -299,7 +322,8 @@ $('favBtn').addEventListener('click', () => {
 });
 
 // ---------------- view toolbar ----------------
-for (const b of $('viewMode').querySelectorAll('button')) b.addEventListener('click', () => { viewer.setMode(b.dataset.v); syncUI(); });
+for (const b of modeBtns) b.addEventListener('click', () => { viewer.setMode(b.dataset.v); syncUI(); });
+arrows($('viewMode'), () => modeBtns);
 for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => viewer.frame(b.dataset.view, true));
 function toggleBtn(id, fn) {
   $(id).addEventListener('click', () => {
@@ -312,6 +336,7 @@ toggleBtn('gridBtn', (on) => viewer.setGrid(on));
 toggleBtn('dimsBtn', (on) => viewer.setDims(on));
 
 // ---------------- history and keyboard ----------------
+guardHeldKeys();
 $('undo').addEventListener('click', state.undo);
 $('redo').addEventListener('click', state.redo);
 document.addEventListener('keydown', (e) => {
@@ -330,9 +355,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- language ----------------
-for (const b of $('lang').querySelectorAll('button')) {
-  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); });
+for (const b of langBtns) {
+  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showFault(buildFault); });
 }
+arrows($('lang'), () => langBtns);
 
 // ---------------- start ----------------
 // pasted/edited links: apply the settings in the new hash

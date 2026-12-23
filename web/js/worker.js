@@ -1,6 +1,7 @@
 // Geometry worker: builds parts off the main thread, so the interface never freezes.
 // Request: { id, params }  ->  reply: { id, result } or { id, error }. The mesh arrays are transferred.
-// An error has fatal: true when the engine could not be loaded, broken: true when it crashed: this worker is of no more use.
+// An error has fatal: true when the engine could not be loaded, broken: true when it crashed or threw a C++
+// exception, which arrives as a bare number: this worker is of no more use.
 import Module from '../vendor/manifold.js';
 import { buildPart, describe } from '../geometry.js';
 
@@ -28,7 +29,8 @@ self.onmessage = async ({ data }) => {
     };
     self.postMessage({ id, result }, [mesh.vertProperties.buffer, mesh.triVerts.buffer]);
   } catch (e) {
-    const broken = e instanceof WebAssembly.RuntimeError; // its memory can be damaged
-    self.postMessage({ id, error: String(e?.message || e), ...(broken && { broken }) });
+    const thrown = typeof e === 'number';
+    const broken = thrown || e instanceof WebAssembly.RuntimeError; // its memory can be damaged
+    self.postMessage({ id, error: thrown ? `engine exception (${e})` : String(e?.message || e), ...(broken && { broken }) });
   }
 };

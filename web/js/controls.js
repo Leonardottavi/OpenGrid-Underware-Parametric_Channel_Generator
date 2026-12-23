@@ -7,6 +7,7 @@ import { createExits } from './exits.js';
 import { createSnaps } from './snaps.js';
 import { createArms } from './arms.js';
 import { createJoints } from './joints.js';
+import { arrows, choose } from './focus.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -44,7 +45,13 @@ export function createPanel(root, { set, hover }) {
   const wcells = createJoints({ set, hover, mode: 'cells' });
 
   function control(c) {
-    const reset = h('button', { class: 'reset', type: 'button', onclick: () => set({ [c.key]: DEFAULTS[c.key] }) }, '↺');
+    const reset = h('button', {
+      class: 'reset', type: 'button',
+      onclick: () => {
+        set({ [c.key]: DEFAULTS[c.key] });
+        if (reset.hidden) el.querySelector('input').focus(); // back at its default, the button is gone
+      },
+    }, '↺');
     const label = h('span', { class: 'lbl' });
     const axis = h('b', { class: 'axtag', 'aria-hidden': 'true' });
     const unit = h('em');
@@ -54,7 +61,7 @@ export function createPanel(root, { set, hover }) {
 
     if (c.type === 'cells' || c.type === 'mm') {
       const range = h('input', { type: 'range', 'aria-label': c.key });
-      const out = c.type === 'cells' ? h('output') : null;
+      const out = c.type === 'cells' ? h('output', { 'aria-live': 'off' }) : null;
       const field = c.type === 'mm' ? h('input', { type: 'number', inputmode: 'decimal', 'aria-label': c.key }) : null;
       range.addEventListener('input', () => set({ [c.key]: +range.value }));
       field?.addEventListener('change', () => field.value !== '' && set({ [c.key]: +field.value }));
@@ -72,6 +79,7 @@ export function createPanel(root, { set, hover }) {
           if (document.activeElement !== field) field.value = +(+v).toFixed(2);
         }
         if (out) out.textContent = c.fmt ? tr(c.fmt(q, v)) : `${v}×`;
+        range.setAttribute('aria-valuetext', out ? out.textContent : `${num(v)} mm`);
       };
     } else if (c.type === 'seg') {
       const seg = h('div', { class: 'seg', role: 'radiogroup' });
@@ -81,12 +89,11 @@ export function createPanel(root, { set, hover }) {
         seg.append(b);
         return b;
       });
+      arrows(seg, () => btns);
       el.append(head, seg);
       update = (q) => {
-        for (const b of btns) {
-          b.textContent = b.dataset.label === 'mm' ? 'mm' : t(b.dataset.label);
-          b.setAttribute('aria-checked', String(b.dataset.v === q[c.key]));
-        }
+        for (const b of btns) b.textContent = b.dataset.label === 'mm' ? 'mm' : t(b.dataset.label);
+        choose(btns, (b) => b.dataset.v === q[c.key]);
       };
     } else if (c.type === 'check') {
       const box = h('input', { type: 'checkbox', onchange: (e) => set({ [c.key]: e.target.checked }) });
@@ -106,8 +113,11 @@ export function createPanel(root, { set, hover }) {
       el.append(head, snaps.el);
       update = (q) => snaps.update(q);
     }
-    if (c.hint) el.append(h('small', { class: 'hint' }));
-    const hint = el.querySelector('.hint');
+    const hint = c.hint ? h('small', { class: 'hint', id: `hint-${c.key}` }) : null;
+    if (hint) {
+      for (const x of el.querySelectorAll('input, [role=radiogroup], .snaps svg')) x.setAttribute('aria-describedby', hint.id);
+      el.append(hint);
+    }
 
     return {
       c, el,
@@ -126,7 +136,7 @@ export function createPanel(root, { set, hover }) {
         head.hidden = !c.label;
         const differs = (c.type === 'cells' || c.type === 'mm') && q[c.key] !== DEFAULTS[c.key];
         reset.hidden = !differs;
-        if (differs) reset.title = t('reset', { v: DEFAULTS[c.key] });
+        if (differs) { reset.title = t('reset', { v: DEFAULTS[c.key] }); reset.setAttribute('aria-label', t('resetName', { name })); }
         if (hint) hint.textContent = t(c.hint);
         update(q);
       },

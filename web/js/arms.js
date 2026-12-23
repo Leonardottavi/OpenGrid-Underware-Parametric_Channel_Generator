@@ -4,6 +4,7 @@
 // Y+ = end arm, X− = left branch (X only).
 import { armRoom, armWidth } from '../geometry.js';
 import { t } from './i18n.js';
+import { passFocus, say } from './focus.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => {
@@ -22,12 +23,12 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
-// arm: axis label, length key, width key (null = widthUnits), direction in the plan, limits
+// arm: axis label, text key of its name, length key, direction in the plan, least length
 export const ARMS = [
-  { id: 'A', axis: 'Y−', len: 'armA', dir: [0, -1], min: 0 },
-  { id: 'B', axis: 'X+', len: 'armB', dir: [1, 0], min: 0 },
-  { id: 'C', axis: 'Y+', len: 'armC', dir: [0, 1], min: 0 },
-  { id: 'D', axis: 'X−', len: 'armD', dir: [-1, 0], min: 0, xOnly: true },
+  { id: 'A', axis: 'Y−', name: 'armStart', len: 'armA', dir: [0, -1], min: 0 },
+  { id: 'B', axis: 'X+', name: 'armRight', len: 'armB', dir: [1, 0], min: 0 },
+  { id: 'C', axis: 'Y+', name: 'armEnd', len: 'armC', dir: [0, 1], min: 0 },
+  { id: 'D', axis: 'X−', name: 'armLeft', len: 'armD', dir: [-1, 0], min: 0, xOnly: true },
 ];
 const WKEY = { A: 'widthUnits', B: 'widthB', C: 'widthC', D: 'widthD' };
 const LEN_MAX = 8, W_MAX = 6;
@@ -47,37 +48,47 @@ export function createArms({ set }) {
   const el = h('div', { class: 'arms' }, svg, table);
   let q = null;
 
-  const stepper = (get, put, min, max) => {
+  // two buttons around a value; put(d): one step down (-1) or up (1)
+  const stepper = (signs, put) => {
     const out = h('output');
-    const minus = h('button', { type: 'button', class: 'st', onclick: () => put(get() - 1) }, '−');
-    const plus = h('button', { type: 'button', class: 'st', onclick: () => put(get() + 1) }, '+');
-    return { el: h('div', { class: 'stepper' }, minus, out, plus), update() { const v = get(); out.textContent = v; minus.disabled = v <= min(); plus.disabled = v >= max; } };
-  };
-
-  // position across the junction: one step = one cell (two half cells), arrows along the axis it moves on
-  const half = (s) => (s ? `${s < 0 ? '−' : '+'}${Math.floor(Math.abs(s) / 2) || ''}${Math.abs(s) % 2 ? '½' : ''}` : '0');
-  const shifter = (a) => {
-    const k = `shift${a.id}`, across = a.dir[0] === 0; // Y arms move along X, X arms along Y
-    const out = h('output');
-    const minus = h('button', { type: 'button', class: 'st', onclick: () => set({ [k]: q[k] - 2 }) }, across ? '←' : '↓');
-    const plus = h('button', { type: 'button', class: 'st', onclick: () => set({ [k]: q[k] + 2 }) }, across ? '→' : '↑');
+    const [minus, plus] = signs.map((s, i) => h('button', { type: 'button', class: 'st', onclick: () => put(i ? 1 : -1) }, s));
     return {
       el: h('div', { class: 'stepper' }, minus, out, plus),
-      update() {
-        const d = armRoom(q, a.id), s = q[k] || 0;
-        out.textContent = d ? half(s) : '—';
-        minus.disabled = s - 2 < -d; plus.disabled = s + 2 > d;
-        minus.title = plus.title = d ? t(across ? 'armPosX' : 'armPosY') : t('armPosNone');
+      /** ends: [no lower, no higher]; acts: what each button does; of: the arm and what is changed. */
+      update({ text, ends, acts = ['less', 'more'], of, title }) {
+        say(out, text);
+        [minus, plus].forEach((b, i) => {
+          b.disabled = ends[i];
+          b.setAttribute('aria-label', `${t(acts[i])}: ${of}`);
+          if (title) b.title = title;
+        });
+        passFocus(minus, plus);
       },
     };
   };
+
+  const half = (s) => (s ? `${s < 0 ? '−' : '+'}${Math.floor(Math.abs(s) / 2) || ''}${Math.abs(s) % 2 ? '½' : ''}` : '0');
   const rows = ARMS.map((a) => {
-    const len = stepper(() => q[a.len], (v) => set({ [a.len]: v }), () => a.min, LEN_MAX);
-    const wid = stepper(() => armWidth(q, a.id), (v) => set(widthPatch(q, a.id, v)), () => 1, W_MAX);
-    const pos = shifter(a);
+    const k = `shift${a.id}`, across = a.dir[0] === 0; // Y arms move along X, X arms along Y
+    const len = stepper(['−', '+'], (d) => set({ [a.len]: q[a.len] + d }));
+    const wid = stepper(['−', '+'], (d) => set(widthPatch(q, a.id, armWidth(q, a.id) + d)));
+    // position across the junction: one step = one cell (two half cells), arrows along the axis it moves on
+    const pos = stepper(across ? ['←', '→'] : ['↓', '↑'], (d) => set({ [k]: q[k] + 2 * d }));
     const name = h('b', { class: 'axtag', 'data-a': a.axis[0] }, a.axis);
     const row = h('div', { class: 'arm-row', 'data-arm': a.id }, name, len.el, wid.el, pos.el);
-    return { a, row, name, len, wid, pos };
+    return {
+      a, row, name,
+      update() {
+        const of = (what) => `${t(a.name)}, ${t(what)}`;
+        const l = q[a.len], w = armWidth(q, a.id), s = q[k] || 0, room = armRoom(q, a.id);
+        len.update({ text: `${l}`, ends: [l <= a.min, l >= LEN_MAX], of: of('armLen') });
+        wid.update({ text: `${w}`, ends: [w <= 1, w >= W_MAX], of: of('armWid') });
+        pos.update({
+          text: room ? half(s) : '—', ends: [s - 2 < -room, s + 2 > room], acts: across ? ['dirLeft', 'dirRight'] : ['dirDown', 'dirUp'],
+          of: of('armPos'), title: t(room ? (across ? 'armPosX' : 'armPosY') : 'armPosNone'),
+        });
+      },
+    };
   });
   const head = [h('span'), h('span', { class: 'colh' }), h('span', { class: 'colh' }), h('span', { class: 'colh' })];
   table.append(h('div', { class: 'arm-row arm-head' }, ...head), ...rows.map((r) => r.row));
@@ -127,7 +138,7 @@ export function createArms({ set }) {
         r.row.hidden = r.a.xOnly && q.shape !== 'X';
         if (r.row.hidden) continue;
         r.name.title = t(`arm${r.a.id}Tip`);
-        r.len.update(); r.wid.update(); r.pos.update();
+        r.update();
       }
       draw();
     },

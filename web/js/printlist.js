@@ -2,17 +2,22 @@
 // already laid out on the print bed.
 import { transformMesh } from '../geometry.js';
 import { t } from './i18n.js';
-import { queue } from './builder.js';
+import { buildError, queue } from './builder.js';
 import { printList, fromHash } from './state.js';
 import { picture } from './gallery.js';
 import { fileName } from './naming.js';
 import { meshesTo3MF, meshBounds, arrange } from './export.js';
 import { h } from './controls.js';
+import { holdFocus, keepFocus, say } from './focus.js';
+
+/** Name of a part of the list, also when it was saved without one. */
+const partName = (it) => it.name || fileName(fromHash(it.hash), '3mf');
 
 export function createPrintList(dialog, { onEdit, download, toast }) {
   const body = dialog.querySelector('#listBody');
   const summary = dialog.querySelector('#listSummary');
   const badge = document.getElementById('listCount');
+  const btn = document.getElementById('listBtn');
   const dl = dialog.querySelector('#listDownload');
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   let shown = []; // ids on screen: Clear must not remove what another tab added since
@@ -26,13 +31,24 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
     shown = items.map((x) => x.id);
     badge.hidden = n === 0;
     badge.textContent = n;
-    summary.textContent = t('listParts', { n });
+    btn.setAttribute('aria-label', n ? t('listBtnN', { n }) : t('list'));
+    say(summary, t('listParts', { n }));
     dl.disabled = preparing || n === 0;
+    // a removed part gives the focus to an Edit button, not to the next Remove: there is no undo
+    keepFocus(body, () => drawRows(items), (i) => {
+      const rows = body.querySelectorAll('.litem');
+      return rows[Math.min(i, rows.length - 1)]?.querySelector('.acts button') ?? dialog.querySelector('[data-close]');
+    });
+  }
+
+  function drawRows(items) {
     if (!items.length) { body.replaceChildren(h('p', { class: 'empty' }, t('listEmpty'))); return; }
     body.replaceChildren(...items.map((it) => {
       const img = h('img', { alt: '' });
       picture(`fav:${it.hash}`, fromHash(it.hash)).then((u) => { if (u) img.src = u; });
       const qty = h('output', {}, `${it.qty || 1}`);
+      const part = partName(it);
+      const button = (act, name, text, onclick) => h('button', { type: 'button', 'data-focus': `${act}:${it.id}`, 'aria-label': name, onclick }, text);
       const step = (d) => {
         const now = printList.all().find((x) => x.id === it.id); // another tab may have changed or removed it
         if (now) printList.update(it.id, { qty: Math.max(1, Math.min(50, (now.qty || 1) + d)) });
@@ -42,11 +58,11 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
         img,
         h('div', {}, h('b', {}, it.name), h('small', {}, fileName(fromHash(it.hash), '3mf')),
           h('div', { class: 'acts' },
-            h('button', { type: 'button', onclick: () => { dialog.close(); onEdit(it.hash); } }, t('listEdit')),
-            h('button', { type: 'button', onclick: () => { printList.remove(it.id); render(); } }, t('remove')))),
+            button('edit', `${t('listEdit')}: ${part}`, t('listEdit'), () => { dialog.close(); onEdit(it.hash); }),
+            button('remove', `${t('remove')}: ${part}`, t('remove'), () => { printList.remove(it.id); render(); }))),
         h('div', { class: 'qty' },
-          h('button', { type: 'button', 'aria-label': '−', onclick: () => step(-1) }, '−'), qty,
-          h('button', { type: 'button', 'aria-label': '+', onclick: () => step(1) }, '+')));
+          button('less', `${t('less')}: ${t('quantity')}, ${part}`, '−', () => step(-1)), qty,
+          button('more', `${t('more')}: ${t('quantity')}, ${part}`, '+', () => step(1))));
     }));
   }
 
@@ -54,26 +70,31 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
     render(); // another tab may have changed the list: the file must hold what is on screen
     const items = printList.all().map((x) => ({ ...x })); // changes made from here on are for the next file
     if (!items.length) return;
+    const giveBack = holdFocus(dl);
     preparing = dl.disabled = true;
     const label = dl.querySelector('span');
+    let part = ''; // the one being built, for the message
     try {
       const objects = [];
       let k = 0;
       for (const it of items) {
         label.textContent = t('listBuilding', { n: ++k, m: items.length });
+        part = partName(it);
         const r = await queue(fromHash(it.hash), true); // before the pictures that wait
         const mesh = transformMesh(r.mesh, r.printTransform);
         for (let i = 0; i < (it.qty || 1); i++) objects.push({ mesh, name: it.qty > 1 ? `${it.name} (${i + 1})` : it.name });
       }
+      part = '';
       const offsets = arrange(objects.map((o) => meshBounds(o.mesh)));
       objects.forEach((o, i) => { o.offset = offsets[i]; });
       download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${objects.length}parts.3mf`, 'model/3mf');
     } catch (e) {
-      toast(String(e.message || e));
+      toast(buildError(e, part), 6000);
     } finally {
       label.textContent = t('listDownload');
       preparing = false;
       dl.disabled = !shown.length;
+      giveBack();
     }
   }
 
