@@ -5,10 +5,10 @@
 // Control types:
 //   cells  – integer slider shown as "N×"             mm    – slider + number field with a unit
 //   seg    – segmented buttons (options)               check – checkbox
-//   mask   – one toggle per snap slot position         exits – side exit / opening editor (channels)
+//   exits  – side exit / opening editor (channels)     joints – exits or cells of curves, T, X, S and Y
+//   snaps  – snap positions on the rail                arms  – length, width and position of each arm
 // Optional fields: label (key or q => key), aria (name for screen readers when there is no label), unit, min/max (number or q => number), step, numMin/numMax
-// (number field limits when wider than the slider), show(q), hint, fmt(q, value), patch (extra values set
-// together with the control, e.g. the legacy holderMount when the slot mask is edited).
+// (number field limits when wider than the slider), show(q), hint, fmt(q, value).
 
 import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
 
@@ -92,7 +92,7 @@ const C = {
   hookWall: { type: 'mm', label: 'hookWall', min: 2, max: 8, step: 0.1, hint: 'hookHint' },
 
   holderWidthMode: { axis: 'X', type: 'seg', label: 'holderWidthLbl', options: [['cells', 'cells'], ['mm', 'objectMm']] },
-  holderWidth: { type: 'mm', aria: 'holderWidth', min: 20, max: 250, step: 0.5, show: (q) => q.holderWidthMode !== 'cells', patch: { holderWidthMode: 'mm' } },
+  holderWidth: { type: 'mm', aria: 'holderWidth', min: 20, max: 250, step: 0.5, show: (q) => q.holderWidthMode !== 'cells' },
   holderWidthCells: { type: 'cells', aria: 'holderWidthLbl', unit: 'cellsOG', min: 1, max: HOLDER_MAX_CELLS, show: (q) => q.holderWidthMode === 'cells', hint: 'holderWidthCellsHint' },
   holderDepthMode: { axis: 'Y', type: 'seg', label: 'holderDepth', options: [['cells', 'cells'], ['mm', 'freeMm']] },
   holderDepth: { type: 'cells', aria: 'holderDepth', unit: 'cellsOG', min: 1, max: HOLDER_MAX_CELLS, show: (q) => q.holderDepthMode !== 'mm' },
@@ -100,7 +100,7 @@ const C = {
   holderHeight: { axis: 'Z', type: 'mm', label: 'holderHeight', min: 5, max: 120, step: 0.5 },
   holderClear: { type: 'mm', label: 'holderClear', min: 0, max: 3, step: 0.1 },
   holderWall: { type: 'mm', label: 'holderWall', min: 2, max: 6, step: 0.1 },
-  holderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint', patch: { holderMount: 0 } },
+  holderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint' },
   holderWindow: { type: 'check', label: 'holderWindow', hint: 'holderWindowHint' },
   holderWindowW: { axis: 'X', type: 'mm', label: 'holderWindowW', min: HOLDER_WIN_MIN, max: holderWindowMax, step: 0.5, get: holderWindowW, show: (q) => q.holderWindow, hint: 'holderWindowWHint' },
   holderWindowL: { axis: 'Y', type: 'mm', label: 'holderWindowL', min: (q) => Math.min(HOLDER_WIN_MIN, holderWindowSpan(q).max), max: (q) => holderWindowSpan(q).max, step: 0.5, get: holderWindowL, show: (q) => q.holderWindow && holderWindowSpan(q).max > HOLDER_WIN_MIN, hint: 'holderWindowLHint' },
