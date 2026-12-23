@@ -7,7 +7,7 @@ import { createViewer } from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
 import { CELL_SHAPES, wallCells, wallJoints } from '../geometry.js';
-import { build } from './builder.js';
+import { build, newest } from './builder.js';
 import { createGallery, clearPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
 import { fileName } from './naming.js';
@@ -213,6 +213,7 @@ function syncUI() {
 }
 
 // ---------------- build ----------------
+const buildError = (e) => (e.fatal ? t('errWasm') : t('errBuild')) + (e.message || e);
 let busyTimer = 0;
 async function rebuild() {
   clearTimeout(busyTimer);
@@ -227,7 +228,7 @@ async function rebuild() {
     state.writeHash();
   } catch (e) {
     console.error(e);
-    $('err').textContent = (e.fatal ? t('errWasm') : t('errBuild')) + (e.message || e);
+    $('err').textContent = buildError(e);
     $('err').hidden = false;
   } finally {
     clearTimeout(busyTimer);
@@ -243,9 +244,22 @@ function download(bytes, name, mime) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-const printMesh = () => transformMesh(last.mesh, last.printTransform);
-$('dlstl').addEventListener('click', () => last && download(meshToSTL(printMesh()), fileName(last.params, 'stl'), 'model/stl'));
-$('dl3mf').addEventListener('click', () => last && download(meshTo3MF(printMesh(), fileName(last.params, '').slice(0, -1)), fileName(last.params, '3mf'), 'model/3mf'));
+// `last` can be older than the settings on the panel, so a download waits for the newest build
+function downloadBtn(id, ext, toBytes) {
+  $(id).addEventListener('click', async () => {
+    $(id).disabled = true; // one file per click, also when the build is slow
+    try {
+      const r = await newest();
+      if (r) download(toBytes(transformMesh(r.mesh, r.printTransform), r.params), fileName(r.params, ext), `model/${ext}`);
+    } catch (e) {
+      toast(buildError(e));
+    } finally {
+      $(id).disabled = false;
+    }
+  });
+}
+downloadBtn('dlstl', 'stl', meshToSTL);
+downloadBtn('dl3mf', '3mf', (mesh, q) => meshTo3MF(mesh, fileName(q, '').slice(0, -1)));
 $('share').addEventListener('click', async () => {
   state.writeHash();
   try { await navigator.clipboard.writeText(location.href); toast(t('copied')); } catch { toast(t('copyFail')); }

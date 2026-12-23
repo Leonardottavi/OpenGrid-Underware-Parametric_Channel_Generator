@@ -6,6 +6,7 @@ let seq = 0;
 const waiting = new Map();
 let busy = false;
 let mainNext = null;          // latest main-lane request not yet sent
+let newestBuild = Promise.resolve(null); // promise of the last build() call
 const background = [];        // queued background requests
 
 worker.onmessage = ({ data }) => {
@@ -39,11 +40,25 @@ function pump() {
 
 /** Build the edited part. Resolves with the result, or with null when a newer request replaced it. */
 export function build(params) {
-  return new Promise((resolve, reject) => {
+  newestBuild = new Promise((resolve, reject) => {
     if (mainNext) mainNext.resolve(null);
     mainNext = { params: structuredClone(params), resolve, reject };
     pump();
   });
+  return newestBuild;
+}
+
+/** Outcome of the newest build(), also when newer ones arrive while waiting. Null when there was none. */
+export async function newest() {
+  for (;;) {
+    const asked = newestBuild;
+    try {
+      const r = await asked;
+      if (asked === newestBuild) return r;
+    } catch (e) {
+      if (asked === newestBuild) throw e; // the error of an older build no longer matters
+    }
+  }
 }
 
 /** Build in the background (after the edited part). */

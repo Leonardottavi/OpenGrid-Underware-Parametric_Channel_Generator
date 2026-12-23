@@ -2,6 +2,7 @@
 // state must not stop the page, and must not cost the user the values and entries that are still good.
 // A link must not stop it through the grid values either (clampParams in web/geometry/params.js).
 // Two open tabs must keep each other's stored items, also through the buttons of web/js/printlist.js.
+// newest() of web/js/builder.js gives the newest build; the buttons are not covered here.
 import { execFile } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
@@ -331,6 +332,49 @@ for (const [what, error, emptied, want] of [
   await done;
   check(`Download enabled after ${what}`, () => !dl.disabled, want);
 }
+
+// 7. newest() of the worker client, in a copy of its own: the result or the error of the newest build. The
+// worker answers in the order of the requests, and a request that was replaced is never sent.
+while (jobs.length) await answerJob(null);
+const builder = await import(`../web/js/builder.js?copy=${++copies}`);
+const request = (lane) => { builder[lane]({}).catch(() => {}); };
+/** Ask now; what comes out: the result, { error } or, after a second, "still waiting". */
+const askNewest = () => Promise.race([
+  (async () => builder.newest())().catch((e) => ({ error: e.message })),
+  new Promise((done) => { setTimeout(done, 1000, 'still waiting'); }),
+]);
+const checkNewest = async (name, asked, want) => { const got = await Promise.all(asked); check(`newest build ${name}`, () => got, want); };
+
+request('queue');
+await checkNewest('is null while only a background job was requested', [askNewest()], [null]);
+await answerJob('picture');
+
+request('build');
+const during = askNewest();
+await answerJob('first');
+request('queue');
+const besideJob = askNewest();
+await answerJob('picture');
+await checkNewest('asked [while it runs, after it with a background job running, after that job]', [during, besideJob, askNewest()], ['first', 'first', 'first']);
+
+request('build'); // sent, and fails below
+const whileOld = askNewest();
+request('build'); // waits, and is replaced by the next one
+const whileReplaced = askNewest();
+request('build');
+await answerJob(undefined, 'old error');
+request('build'); // arrives while the third one runs
+await answerJob('third');
+await answerJob('last');
+await checkNewest('with newer requests while waiting, asked [before an older one failed, before one was replaced]', [whileOld, whileReplaced], ['last', 'last']);
+
+request('build');
+const beforeError = askNewest();
+await answerJob(undefined, 'no part');
+await checkNewest('that failed, asked [before, after]', [beforeError, askNewest()], [{ error: 'no part' }, { error: 'no part' }]);
+request('build');
+await answerJob('repaired');
+await checkNewest('after a failed one', [askNewest()], ['repaired']);
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);
