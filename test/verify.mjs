@@ -227,10 +227,16 @@ check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).
   const { allCases, measure, loadBaseline } = await import('./baseline.mjs');
   const base = loadBaseline();
   let bad = 0, n = 0;
+  // same cases on both sides: a missing or a left-over entry means nobody compares that part
+  const names = allCases().map(([name]) => name), known = new Set(names);
+  for (const name of names) if (!Object.hasOwn(base, name)) { bad++; console.log(`FAIL baseline ${name}: not recorded`); }
+  for (const name of Object.keys(base)) if (!known.has(name)) { bad++; console.log(`FAIL baseline ${name}: recorded, but no such case`); }
+  if (known.size !== names.length) { bad++; console.log('FAIL baseline: two cases share a name'); }
   for (const [name, p] of allCases()) {
+    if (!Object.hasOwn(base, name)) continue;
     const m = measure(wasm, p), b = base[name];
     n++;
-    if (!b || Math.abs(m.volume - b.volume) > 1e-3 * Math.max(1, b.volume / 1e4) || m.genus !== b.genus || m.size.some((v, i) => Math.abs(v - b.size[i]) > 1e-3)) {
+    if (m.status !== 'NoError' || b.status !== 'NoError' || Math.abs(m.volume - b.volume) > 1e-3 * Math.max(1, b.volume / 1e4) || m.genus !== b.genus || m.size.some((v, i) => Math.abs(v - b.size[i]) > 1e-3)) {
       bad++; console.log(`FAIL baseline ${name}: ${JSON.stringify(m)} vs ${JSON.stringify(b)}`);
     }
   }

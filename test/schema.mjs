@@ -2,11 +2,16 @@
 //   - every text key used (labels, units, hints, options, groups, shapes, presets, HTML, t('…') calls)
 //     exists in both languages, and both languages have the same keys;
 //   - every control maps to a parameter with a default, its limits are ordered for every preset,
-//     and the defaults and presets are inside the limits (clampParams leaves them as they are).
-import { readFileSync, readdirSync } from 'node:fs';
+//     and the defaults and presets are inside the limits (clampParams leaves them as they are);
+//   - facts written by hand in more than one file agree: version, constants, defaults, choices and ranges of
+//     the OpenSCAD file, presets of test/cases.mjs, libraries in web/vendor. A known difference is listed with
+//     both values and its reason, so a change on either side still fails.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { STRINGS } from '../web/js/i18n.js';
 import { SHAPES, CATEGORIES, PRESETS, ALL_CONTROLS } from '../web/js/parts.js';
 import { DEFAULTS, clampParams } from '../web/geometry.js';
+import * as WEB from '../web/geometry/params.js';
+import { PRESETS as TEST_PRESETS } from './cases.mjs';
 
 let fail = 0;
 const check = (ok, msg) => { if (!ok) { fail++; console.log('FAIL ' + msg); } };
@@ -31,6 +36,7 @@ for (const [lang, s] of Object.entries(STRINGS)) for (const [k, v] of Object.ent
 }
 const used = new Set();
 const use = (k, where) => { if (k == null) return; used.add(k); check(k in it, `missing text "${k}" (${where})`); };
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const val = (x, q) => (typeof x === 'function' ? x(q) : x);
 
 // configurations to evaluate functions of the registry with: defaults of each shape + every preset
@@ -106,12 +112,173 @@ for (const f of readdirSync(dir)) {
   for (const m of src.matchAll(/['"]([A-Za-z][A-Za-z0-9]+)['"]/g)) if (m[1] in it) used.add(m[1]);
 }
 
+const scad = read('openscad/underware_opengrid_channel.scad');
+
 // 5. one version everywhere
 {
   const { VERSION } = await import('../web/js/version.js');
-  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-  const scad = readFileSync(new URL('../openscad/underware_opengrid_channel.scad', import.meta.url), 'utf8').match(/version (\d+\.\d+\.\d+)/)?.[1];
-  check(VERSION === pkg && scad === pkg, `version: package ${pkg}, web ${VERSION}, OpenSCAD ${scad}`);
+  const pkg = JSON.parse(read('package.json')).version, sv = scad.match(/version (\d+\.\d+\.\d+)/)?.[1];
+  check(VERSION === pkg && sv === pkg, `version: package ${pkg}, web ${VERSION}, OpenSCAD ${sv}`);
+}
+
+// 6. constants of the two geometries
+{
+  const NAMES = { BASE_HEIGHT: 'BASE_H' }; // the others have the same name in both files
+  const NO_TWIN = { // web constant without an OpenSCAD name: why
+    D2R: 'OpenSCAD angles are in degrees',
+    HOLDER_MAX_CELLS: 'a slider maximum there, compared with the ranges',
+    HOLDER_MAX_LEN: 'a slider maximum there, compared with the ranges',
+    LATCH_TOP: 'literal, below', HOLDER_WIN_MIN: 'literal, below', HOLDER_RIM_MIN: 'literal, below',
+  };
+  const SCAD_ONLY = { HB: 'size of the cutting blocks, no dimension of a part' };
+  const theirs = {};
+  // NAME = number, sqrt(number) or NAME + number
+  for (const [, name, expr] of scad.matchAll(/(?<=^|; *)([A-Z][A-Z0-9_]+) = ([^;]+);/gm)) {
+    const m = expr.match(/^(?:([\d.]+)|sqrt\(([\d.]+)\)|([A-Z_]+) \+ ([\d.]+))$/);
+    if (m && (!m[3] || m[3] in theirs)) theirs[name] = m[1] ? +m[1] : m[2] ? Math.sqrt(+m[2]) : theirs[m[3]] + +m[4];
+  }
+  const ours = Object.entries(WEB).filter(([, v]) => typeof v === 'number');
+  const same = (a, b) => Math.abs(a - b) < 1e-9; // false when one is missing
+  for (const [k, v] of ours) if (!(k in NO_TWIN)) check(same(v, theirs[NAMES[k] ?? k]), `constant ${k}: web ${v}, OpenSCAD ${theirs[NAMES[k] ?? k]}`);
+  for (const k of ['pitch', 'edge_gap']) {
+    const v = +scad.match(new RegExp(`^${k} = ([\\d.]+);`, 'm'))?.[1], w = DEFAULTS[k === 'pitch' ? 'pitch' : 'edgeGap'];
+    check(same(v, w), `constant ${k}: web ${w}, OpenSCAD ${v}`);
+  }
+  const back = new Set(ours.map(([k]) => NAMES[k] ?? k));
+  for (const k of Object.keys(theirs)) check(back.has(k) || k in SCAD_ONLY, `constant ${k}: only in OpenSCAD`);
+  // copies written as plain numbers: every match in the file must hold the value
+  const literal = (what, want, path, re) => {
+    const got = [...read(path).matchAll(re)].map((m) => +m[1]);
+    check(got.length && got.every((v) => same(v, want)), `${what}: expected ${want} in ${path}, found ${got.join(', ') || 'nothing'}`);
+  };
+  const SCAD = 'openscad/underware_opengrid_channel.scad';
+  literal('LATCH_TOP', WEB.LATCH_TOP, SCAD, /half_len(?: - 2| \+ 2), H \+ ([\d.]+)\]/g);
+  literal('HOLDER_WIN_MIN', WEB.HOLDER_WIN_MIN, SCAD, /clampf\(holder_window_width, ([\d.]+),/g);
+  literal('HOLDER_WIN_MIN', WEB.HOLDER_WIN_MIN, SCAD, /clampf\(holder_window_length, min\(([\d.]+),/g);
+  literal('2 x HOLDER_RIM_MIN', 2 * WEB.HOLDER_RIM_MIN, SCAD, /clampf\(holder_window_width, [\d.]+, ho_Wi - ([\d.]+)\)/g);
+  const exit = +read('web/geometry/params.js').match(/EXIT_HALF = ([\d.]+)/)?.[1];
+  literal('half width of a side exit', exit, SCAD, /k \* S [+-] ([\d.]+)/g);
+  literal('half width of a side exit', exit, SCAD, /\[yk [+-] ([\d.]+), BIG\]/g);
+  literal('half width of a side exit', exit, 'web/geometry/channels.js', /\[yc [+-] ([\d.]+), BIG\]/g);
+  literal('half width of a side exit', exit, 'web/js/exits.js', /'ex-joint', on, yc - ([\d.]+),/g);
+  literal('half width of a side exit', exit, 'web/js/joints.js', /y: j\.y - ([\d.]+), .*height: 13/g);
+}
+
+// 7. OpenSCAD Customizer: defaults, choices and ranges
+{
+  const NAMES = {
+    curve_radius: 'radius', width_right: 'widthB', width_end: 'widthC', width_left: 'widthD',
+    exits_left: 'exitsL', exits_right: 'exitsR', exits_joints: 'exitsJ', opens_left: 'opensL', opens_right: 'opensR', opens_cells: 'opensJ',
+    holder_window_width: 'holderWindowW', holder_window_length: 'holderWindowL', slot_position: 'slotPos', slot_position_mm: 'slotPosMm',
+  };
+  const SWITCH = { // a checkbox there, a two-way choice here: [web key, value when off, value when on]
+    use_free_length: ['lengthMode', 'units', 'mm'], holder_use_cell_width: ['holderWidthMode', 'mm', 'cells'], holder_use_free_depth: ['holderDepthMode', 'cells', 'mm'],
+  };
+  const SCAD_ONLY = { exits_preset: 'shortcut for the exit strings; the web app writes them out' };
+  const WEB_ONLY = { winderCable: 'only for the capacity estimate', pitch: 'constant, above', edgeGap: 'constant, above' };
+  // web limits that follow another parameter are read where they are widest
+  const WIDE = { radius: 0, bridgeCross: 4, floorThickness: 1.2, hookCells: 6, hookInner: 60, holderWidth: 250, holderHeight: 120, holderClear: 3,
+    holderDepthMode: 'mm', holderDepthMm: WEB.HOLDER_MAX_LEN, winderCells: 8, winderThick: 4, hookDepth: 3 };
+  const CASE = { armB: { shape: 'L' }, shiftA: { widthUnits: 1, widthC: 6 }, shiftB: { widthB: 1, widthD: 6 }, shiftC: { widthUnits: 6, widthC: 1 }, shiftD: { widthB: 6, widthD: 1 } };
+  // Ranges that differ today: [slider, number field, clampParams, OpenSCAD slider, why].
+  // "open" = nobody has decided yet whether the difference is wanted.
+  const LINK = 'a share link may go past the sliders';
+  const FIXED = 'the web maximum follows another parameter, an OpenSCAD slider cannot';
+  const KNOWN = {
+    widthUnits: ['1..6', '1..6', '1..12', '1..6', LINK],
+    lengthUnits: ['1..12', '1..12', '1..20', '1..12', LINK],
+    lengthMm: ['10..336', '10..560', '10..560', '10..336', 'longer only when typed'],
+    radius: ['0..4', '0..4', '0..6', '0..4', LINK],
+    armA: ['0..8', '0..8', '0..12', '0..8', LINK],
+    armB: ['0..8', '0..8', '0..12', '0..8', LINK],
+    armC: ['0..8', '0..8', '0..12', '0..8', LINK],
+    armD: ['0..8', '0..8', '0..12', '0..8', LINK],
+    widthB: ['1..6', '1..6', '0..6', '0..6', '0 = as wide as the start arm; the plan shows the resulting width'],
+    widthC: ['1..6', '1..6', '0..6', '0..6', 'as widthB'],
+    widthD: ['1..6', '1..6', '0..6', '0..6', 'as widthB'],
+    wallHeight: ['10..60', '8..80', '6.2..80', '10..60', 'lower and higher only when typed; the lowest is floor + 5'],
+    wallHeightEnd: ['10..60', '8..80', '6.2..80', '10..80', 'open: as wallHeight, but this OpenSCAD slider goes to 80'],
+    openHeight: ['-', '-', '0..15.4', '0..10', 'open: the web app limits it to the lower wall - floor - 2, OpenSCAD does not'],
+    holderWindowW: ['10..250', '10..250', '0..250', '0..250', '0 = automatic; the slider shows the resulting width'],
+    holderWindowL: ['10..250', '10..250', '0..250', '0..256', FIXED],
+    holderStopHeight: ['1..123', '1..123', '1..123', '1..120', FIXED],
+    winderPocket: ['8..103', '8..103', '8..103', '8..100', FIXED],
+    slotPosMm: ['12.15..71.85', '12.15..71.85', '12.15..71.85', '0..112', FIXED],
+    shiftA: ['-', '-', '-5..5', '-10..10', 'open: past 5 the OpenSCAD slider changes nothing (widest arm 6, narrowest 1)'],
+    shiftB: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
+    shiftC: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
+    shiftD: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
+  };
+  const [, lenMax, wMax] = read('web/js/arms.js').match(/LEN_MAX = (\d+), W_MAX = (\d+)/) ?? [];
+  const range = (lo, hi) => `${+(+lo).toFixed(2)}..${+(+hi).toFixed(2)}`;
+  const covered = new Set(Object.keys(WEB_ONLY)), listed = new Set();
+  let params = 0;
+  for (const [, name, raw, note] of scad.split('/* [Hidden] */')[0].matchAll(/^(\w+) = ([^;]+);(?: *\/\/ *\[(.*)\])?/gm)) {
+    params++;
+    if (name in SCAD_ONLY) continue;
+    const def = JSON.parse(raw);
+    if (name in SWITCH) {
+      const [key, off, on] = SWITCH[name]; covered.add(key);
+      check((def ? on : off) === DEFAULTS[key], `default ${name}: OpenSCAD ${def}, web ${key} ${DEFAULTS[key]}`);
+      continue;
+    }
+    const key = NAMES[name] ?? name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+    covered.add(key);
+    check(key in DEFAULTS, `OpenSCAD parameter ${name}: no web parameter ${key}`);
+    check(def === DEFAULTS[key], `default ${name}: OpenSCAD ${JSON.stringify(def)}, web ${JSON.stringify(DEFAULTS[key])}`);
+    const c = ALL_CONTROLS[key];
+    if (typeof def === 'string' && note) {
+      const theirs = note.split(/, */).map((o) => o.split(':')[0]);
+      for (const v of theirs) check(clampParams({ ...DEFAULTS, [key]: v })[key] === v, `choice ${name}="${v}": the web app does not accept it`);
+      const ours = key === 'shape' ? WEB.SHAPES : c?.options?.map(([v]) => v);
+      if (ours) check([...ours].sort().join() === [...theirs].sort().join(), `choices ${name}: OpenSCAD ${theirs}, web ${ours}`);
+    }
+    if (typeof def !== 'number') continue;
+    const shape = Object.keys(SHAPES).find((s) => SHAPES[s].groups.some((gr) => gr.controls.includes(c))) ?? 'X';
+    const cfg = { ...DEFAULTS, ...WIDE, shape, ...CASE[key] }, q = clampParams(cfg);
+    const limit = (v) => clampParams({ ...cfg, [key]: v })[key];
+    let slider = '-', typed = '-';
+    if (c?.max !== undefined) { slider = range(val(c.min, q), val(c.max, q)); typed = range(val(c.numMin ?? c.min, q), val(c.numMax ?? c.max, q)); }
+    else if (key === 'armD') slider = typed = range(0, lenMax); // T / X plan (arms.js)
+    else if (/^width[BCD]$/.test(key)) slider = typed = range(1, wMax);
+    const got = [slider, typed, range(limit(-1e9), limit(1e9)), range(...(note ?? '').split(':').filter((_, i, a) => i === 0 || i === a.length - 1))];
+    const agree = new Set(got.filter((x) => x !== '-')).size === 1;
+    if (KNOWN[key]) listed.add(key);
+    const want = KNOWN[key]?.slice(0, 4);
+    check(want ? !agree && want.join() === got.join() : agree,
+      `range ${name}: slider ${got[0]}, number field ${got[1]}, clampParams ${got[2]}, OpenSCAD ${got[3]}${want ? ` (listed as ${want.join(', ')})` : ''}`);
+  }
+  check(params > 0, 'no OpenSCAD parameter found');
+  for (const k of Object.keys(DEFAULTS)) check(covered.has(k), `web parameter ${k}: not in the OpenSCAD file`);
+  for (const k of Object.keys(KNOWN)) check(listed.has(k), `known range ${k}: no such parameter`);
+}
+
+// 8. the presets of the regression baseline are those of the app
+{
+  const app = Object.fromEntries(PRESETS.map((p) => [p.id, p.params]));
+  const text = (o) => o && JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+  for (const id of new Set([...Object.keys(app), ...Object.keys(TEST_PRESETS)])) {
+    check(text(app[id]) === text(TEST_PRESETS[id]), `preset ${id}: app ${text(app[id])}, test/cases.mjs ${text(TEST_PRESETS[id])}`);
+  }
+}
+
+// 9. web/vendor holds the locked releases (needs an install; the tests themselves run without one)
+{
+  const url = (path) => new URL(`../${path}`, import.meta.url);
+  const pairs = [...JSON.parse(read('package.json')).scripts.vendor.matchAll(/\['(node_modules\/[^']+)','(web\/vendor\/[^']+)'\]/g)];
+  const lock = JSON.parse(read('package-lock.json')).packages;
+  // line ends aside: Git stores the text files with LF
+  const bytes = (path) => { const b = readFileSync(url(path)); return path.endsWith('.js') ? Buffer.from(b.toString('utf8').replace(/\r\n/g, '\n')) : b; };
+  const shipped = readdirSync(url('web/vendor/')).map((f) => `web/vendor/${f}`);
+  check(pairs.length, 'package.json: no file list in the vendor script');
+  for (const f of shipped) check(pairs.some(([, , to]) => to === f), `${f}: not copied by npm run vendor`);
+  for (const [, from, to] of pairs) {
+    const pkg = from.split('/').slice(0, 2).join('/');
+    if (!existsSync(url(`${pkg}/package.json`))) { console.log(`skipped: ${to} not compared, ${pkg} is not installed`); continue; }
+    const have = JSON.parse(read(`${pkg}/package.json`)).version;
+    check(have === lock[pkg]?.version, `${pkg}: installed ${have}, locked ${lock[pkg]?.version}`);
+    check(existsSync(url(from)) && shipped.includes(to) && bytes(from).equals(bytes(to)), `${to} differs from ${from} (${have})`);
+  }
 }
 
 const unused = Object.keys(it).filter((k) => !used.has(k));
