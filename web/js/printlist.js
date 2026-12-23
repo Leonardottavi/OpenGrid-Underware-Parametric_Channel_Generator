@@ -15,14 +15,14 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   const badge = document.getElementById('listCount');
   const dl = dialog.querySelector('#listDownload');
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
-  dialog.querySelector('#listClear').addEventListener('click', () => { printList.clear(); render(); });
+  let shown = []; // ids on screen: Clear must not remove what another tab added since
+  dialog.querySelector('#listClear').addEventListener('click', () => { printList.remove(...shown); render(); });
   dl.addEventListener('click', downloadAll);
-
-  const total = () => printList.all().reduce((s, x) => s + (x.qty || 1), 0);
 
   function render() {
     const items = printList.all();
-    const n = total();
+    const n = items.reduce((s, x) => s + (x.qty || 1), 0);
+    shown = items.map((x) => x.id);
     badge.hidden = n === 0;
     badge.textContent = n;
     summary.textContent = t('listParts', { n });
@@ -32,7 +32,11 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       const img = h('img', { alt: '' });
       picture(`fav:${it.hash}`, fromHash(it.hash)).then((u) => { if (u) img.src = u; });
       const qty = h('output', {}, `${it.qty || 1}`);
-      const step = (d) => { printList.update(it.id, { qty: Math.max(1, Math.min(50, (it.qty || 1) + d)) }); render(); };
+      const step = (d) => {
+        const now = printList.all().find((x) => x.id === it.id); // another tab may have changed or removed it
+        if (now) printList.update(it.id, { qty: Math.max(1, Math.min(50, (now.qty || 1) + d)) });
+        render();
+      };
       return h('div', { class: 'litem' },
         img,
         h('div', {}, h('b', {}, it.name), h('small', {}, fileName(fromHash(it.hash), '3mf')),
@@ -46,6 +50,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   }
 
   async function downloadAll() {
+    render(); // another tab may have changed the list: the file must hold what is on screen
     const items = printList.all();
     if (!items.length) return;
     dl.disabled = true;
@@ -61,7 +66,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       }
       const offsets = arrange(objects.map((o) => meshBounds(o.mesh)));
       objects.forEach((o, i) => { o.offset = offsets[i]; });
-      download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${total()}parts.3mf`, 'model/3mf');
+      download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${objects.length}parts.3mf`, 'model/3mf');
     } catch (e) {
       toast(String(e.message || e));
     } finally {

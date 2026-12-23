@@ -1,7 +1,9 @@
 // Start-up checks of web/js/state.js and web/js/controls.js: a damaged link, stored list or stored panel
 // state must not stop the page, and must not cost the user the values and entries that are still good.
 // A link must not stop it through the grid values either (clampParams in web/geometry/params.js).
+// Two open tabs must keep each other's stored items, also through the buttons of web/js/printlist.js.
 import { execFile } from 'node:child_process';
+import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 import { DEFAULTS, clampParams } from '../web/geometry.js';
 import { SHAPES } from '../web/js/parts.js';
@@ -21,7 +23,8 @@ Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
 });
-const freshState = (content) => { store = content; return import(`../web/js/state.js?copy=${++copies}`); };
+const openTab = () => import(`../web/js/state.js?copy=${++copies}`); // one more tab on the same store
+const freshState = (content) => { store = content; return openTab(); };
 
 // 1. link: a value that cannot be decoded is skipped, the others are kept
 const { fromHash } = await freshState({});
@@ -123,17 +126,18 @@ const answers = await Promise.all(hostile.map(([hash]) => inChild(hash)));
 hostile.forEach(([hash, want], i) => check(`link "${hash}" answers [pitch, edgeGap]`, () => answers[i], want));
 
 // 4. stored panel state: anything but a plain object counts as nothing saved, and a group toggled
-// afterwards is saved. The stub has only what createPanel touches for a bridge: no layout, no real queries.
+// afterwards is saved. The stub has only what createPanel touches for a bridge and createPrintList: no layout,
+// no real queries, but the same query gives the same element again.
 class Stub {
-  attrs = {}; kids = []; on = {}; dataset = {}; style = { setProperty() {} };
+  attrs = {}; kids = []; on = {}; found = {}; dataset = {}; style = { setProperty() {} };
   setAttribute(k, v) { this.attrs[k] = v; }
   addEventListener(k, fn) { this.on[k] = fn; }
   append(...kids) { this.kids.push(...kids); }
   replaceChildren(...kids) { this.kids = kids; }
-  querySelector() { return new Stub(); }
+  querySelector(q) { return this.found[q] ??= new Stub(); }
   querySelectorAll() { return []; }
 }
-globalThis.document = { createElement: () => new Stub(), createElementNS: () => new Stub() };
+globalThis.document = { createElement: () => new Stub(), createElementNS: () => new Stub(), getElementById: () => new Stub() };
 /** Build the panel, close the group "shape": [is "shape" open, is "thick" open, what is saved then]. */
 const panelFrom = async (content) => {
   store = { 'uw-groups': content };
@@ -157,6 +161,129 @@ for (const [what, content, want] of [
   const got = await panelFrom(content).catch((e) => e);
   check(`panel from uw-groups ${what}`, () => { if (got instanceof Error) throw got; return got; }, want);
 }
+
+// 5. two open tabs, both loaded before the first change: the second change keeps the first one, and the
+// first tab shows both
+const KEYS = { printList: 'uw-printlist', favourites: 'uw-favourites' };
+for (const [list, what, first, second, want] of [
+  ['favourites', 'add, then add', (l) => l.add({ ...NEW }), (l) => l.add({ ...X }), [A, B, NEW, X]],
+  ['printList', 'add, then update', (l) => l.add({ ...NEW }), (l) => l.update('a', { qty: 5 }), [{ ...A, qty: 5 }, B, NEW]],
+  ['printList', 'add, then remove of two', (l) => l.add({ ...NEW }), (l) => l.remove('a', 'b'), [NEW]],
+  ['printList', 'remove, then add', (l) => l.remove('a'), (l) => l.add({ ...NEW }), [B, NEW]],
+  ['printList', 'update, then update of another item', (l) => l.update('a', { qty: 5 }), (l) => l.update('b', { qty: 2 }), [{ ...A, qty: 5 }, { ...B, qty: 2 }]],
+]) {
+  const one = (await freshState({ [KEYS[list]]: JSON.stringify([A, B]) }))[list];
+  const two = (await openTab())[list];
+  check(`${list} in two tabs, ${what}: [stored, shown by the first]`, () => {
+    first(one);
+    second(two);
+    return [JSON.parse(store[KEYS[list]]), one.all()];
+  }, [want, want]);
+}
+const adder = await loadList([A, B]);
+const remover = (await openTab()).printList;
+check('printList does not store its own item again after another tab removed it', () => {
+  adder.add({ ...NEW });
+  remover.remove('n');
+  adder.add({ ...X });
+  return JSON.parse(store['uw-printlist']);
+}, [A, B, X]);
+const emptied = await loadList([A]);
+check('printList is empty when the stored key is gone', () => { delete store['uw-printlist']; return emptied.all(); }, []);
+
+// storage that fails: this page keeps its items, and does not erase what another tab saves later
+const working = { ...localStorage };
+const refuse = () => { throw new Error('refused'); };
+for (const [what, content, broken, want] of [
+  ['writes rejected', [A], { setItem: refuse }, [A, NEW, X]],
+  ['writes rejected and damaged text', '[broken', { setItem: refuse }, [NEW, X]],
+  ['reads and writes rejected', [A], { getItem: refuse, setItem: refuse }, [A, NEW, X]],
+]) {
+  const l = await loadList(content);
+  Object.assign(localStorage, broken);
+  check(`printList with ${what} keeps two added items`, () => { l.add({ ...NEW }); l.add({ ...X }); return structuredClone(l.all()); }, want);
+  Object.assign(localStorage, working);
+  const other = (await openTab()).printList;
+  check(`printList after ${what} keeps an item another tab saved`, () => {
+    other.add({ ...B, id: 'o' });
+    l.add({ ...B, id: 'p' });
+    return JSON.parse(store['uw-printlist']).filter((x) => x.id === 'o').length;
+  }, 1);
+}
+
+// an entry that can be read but not written back: JSON.stringify runs out of stack on this depth, JSON.parse does not
+const deep = `{"id":"e","name":"E","hash":"","x":${'{"0":'.repeat(5000)}1${'}'.repeat(5000)}}`;
+for (const [what, change, want] of [
+  ['add', (l) => l.add({ ...NEW }), ['a 3', 'e 1', 'n 1']],
+  ['update', (l) => l.update('a', { qty: 5 }), ['a 5', 'e 1']],
+  ['remove', (l) => l.remove('a'), ['e 1']],
+]) {
+  const l = await loadList([A]);
+  const text = `[${JSON.stringify(A)},${deep}]`;
+  store['uw-printlist'] = text; // saved by another tab
+  check(`printList ${what} with an entry too deep to save: [shown, stored text unchanged]`, () => {
+    change(l);
+    return [l.all().map((x) => `${x.id} ${x.qty ?? 1}`), store['uw-printlist'] === text];
+  }, [want, true]);
+}
+
+// 6. buttons of the print list, with another tab open. The page finds "three" through its import map, and the
+// worker is a list of jobs answered by hand: null is a part without a picture.
+registerHooks({
+  resolve: (name, context, next) => next(name === 'three' ? new URL('../web/vendor/three.module.min.js', import.meta.url).href : name, context),
+});
+const jobs = [];
+globalThis.Worker = class { postMessage({ id }) { jobs.push((result) => this.onmessage({ data: { id, result } })); } };
+const answerJob = (result) => { jobs.shift()(result); return new Promise((done) => { setImmediate(done); }); };
+const triangle = { mesh: { vertProperties: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), triVerts: [0, 1, 2], numProp: 3 } };
+
+store = { 'uw-printlist': JSON.stringify([A, B]) };
+const { createPrintList } = await import('../web/js/printlist.js');
+const dialog = new Stub();
+let file = [new Uint8Array(), ''];
+createPrintList(dialog, { onEdit() {}, toast() {}, download: (...args) => { file = args; } });
+const otherTab = (await openTab()).printList;
+const labelled = (el, label) => (el.attrs?.['aria-label'] === label ? el : el.kids?.map((k) => labelled(k, label)).find(Boolean));
+const rowButton = (row, label) => labelled(dialog.querySelector('#listBody').kids[row], label);
+const texts = (el) => el.kids?.flatMap(texts) ?? [el];
+const onScreen = (name) => texts(dialog.querySelector('#listBody')).includes(name);
+const storedQty = () => JSON.parse(store['uw-printlist'])[0].qty;
+
+check('"+" and "−" start from the quantity another tab stored', () => {
+  otherTab.update('a', { qty: 10 });
+  rowButton(0, '+').on.click();
+  const plus = storedQty();
+  otherTab.update('a', { qty: 20 });
+  rowButton(0, '−').on.click();
+  return [plus, storedQty()];
+}, [11, 19]);
+
+// "+" on both parts while the second is built: too late for the first, so neither the total before nor after is right
+while (jobs.length) await answerJob(null);
+const finished = dialog.querySelector('#listDownload').on.click();
+await answerJob(triangle);
+for (const row of [0, 1]) rowButton(row, '+').on.click();
+while (jobs.length) await answerJob(triangle);
+await finished;
+check('the file name of a download has the number of parts in the file', () => +file[1].match(/\d+/)[0], new TextDecoder().decode(file[0]).split('<object ').length - 1);
+
+check('"Clear" keeps an item that was not on screen, and shows it: [stored, on screen]', () => {
+  otherTab.add({ ...NEW });
+  dialog.querySelector('#listClear').on.click();
+  return [JSON.parse(store['uw-printlist']), onScreen(NEW.name)];
+}, [[NEW], true]);
+
+check('"+" on a part another tab removed: [stored, removed part on screen, other part on screen]', () => {
+  otherTab.add({ ...B });
+  otherTab.remove('n');
+  rowButton(0, '+').on.click();
+  return [JSON.parse(store['uw-printlist']), onScreen(NEW.name), onScreen(B.name)];
+}, [[B], false, true]);
+
+const shownBefore = onScreen(B.name);
+store['uw-printlist'] = '[]';
+await dialog.querySelector('#listDownload').on.click();
+check('a download of a list another tab emptied takes the old rows away: [on screen before, after]', () => [shownBefore, onScreen(B.name)], [true, false]);
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

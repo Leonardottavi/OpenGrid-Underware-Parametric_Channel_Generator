@@ -87,20 +87,36 @@ function repair(x) {
   if (typeof x.id !== 'string' || !x.id) x.id = uid();
   return x;
 }
+/** A list in localStorage. Other tabs change it too, so every method starts from what is stored now. */
 function stored(key) {
-  let items = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || '[]');
-    // keep only usable entries; an empty hash is valid (all defaults)
-    if (Array.isArray(saved)) items = saved.filter((x) => typeof x?.hash === 'string').map(repair);
-  } catch { /* storage blocked or not JSON: start empty */ }
-  const save = () => { try { localStorage.setItem(key, JSON.stringify(items)); } catch { /* storage full or blocked */ } };
+  let items = [], text = null; // text: what was last read or written, null = nothing stored
+  const read = () => {
+    let now;
+    try { now = localStorage.getItem(key); } catch { return items; } // storage blocked: the list lives in this page
+    // unchanged: keep the list, it may hold items that could not be saved and ids given by repair
+    if (now === text) return items;
+    text = now; // before parsing, so that damaged text is not read again over items added since
+    items = [];
+    try {
+      const saved = JSON.parse(text);
+      // keep only usable entries; an empty hash is valid (all defaults)
+      if (Array.isArray(saved)) items = saved.filter((x) => typeof x?.hash === 'string').map(repair);
+    } catch { /* not JSON: empty */ }
+    return items;
+  };
+  const save = () => {
+    try {
+      const now = JSON.stringify(items); // inside try: it throws on an entry nested too deep
+      localStorage.setItem(key, now);
+      text = now;
+    } catch { /* not saved (storage full or blocked, or no text): the change stays in this page */ }
+  };
+  read();
   return {
-    all: () => items,
-    add(item) { items.push(item); save(); return item; },
-    remove(id) { items = items.filter((x) => x.id !== id); save(); },
-    update(id, patch) { const x = items.find((i) => i.id === id); if (x) Object.assign(x, patch); save(); },
-    clear() { items = []; save(); },
+    all: read,
+    add(item) { read().push(item); save(); return item; },
+    remove(...ids) { items = read().filter((x) => !ids.includes(x.id)); save(); },
+    update(id, patch) { const x = read().find((i) => i.id === id); if (x) Object.assign(x, patch); save(); },
   };
 }
 export const favourites = stored('uw-favourites');
