@@ -16,6 +16,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   const dl = dialog.querySelector('#listDownload');
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   let shown = []; // ids on screen: Clear must not remove what another tab added since
+  let preparing = false; // a download is being built: a second one must wait
   dialog.querySelector('#listClear').addEventListener('click', () => { printList.remove(...shown); render(); });
   dl.addEventListener('click', downloadAll);
 
@@ -26,7 +27,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
     badge.hidden = n === 0;
     badge.textContent = n;
     summary.textContent = t('listParts', { n });
-    dl.disabled = n === 0;
+    dl.disabled = preparing || n === 0;
     if (!items.length) { body.replaceChildren(h('p', { class: 'empty' }, t('listEmpty'))); return; }
     body.replaceChildren(...items.map((it) => {
       const img = h('img', { alt: '' });
@@ -51,9 +52,9 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
 
   async function downloadAll() {
     render(); // another tab may have changed the list: the file must hold what is on screen
-    const items = printList.all();
+    const items = printList.all().map((x) => ({ ...x })); // changes made from here on are for the next file
     if (!items.length) return;
-    dl.disabled = true;
+    preparing = dl.disabled = true;
     const label = dl.querySelector('span');
     try {
       const objects = [];
@@ -71,7 +72,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       toast(String(e.message || e));
     } finally {
       label.textContent = t('listDownload');
-      dl.disabled = false;
+      preparing = false;
+      dl.disabled = !shown.length;
     }
   }
 

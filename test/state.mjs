@@ -233,17 +233,19 @@ registerHooks({
   resolve: (name, context, next) => next(name === 'three' ? new URL('../web/vendor/three.module.min.js', import.meta.url).href : name, context),
 });
 const jobs = [];
-globalThis.Worker = class { postMessage({ id }) { jobs.push((result) => this.onmessage({ data: { id, result } })); } };
-const answerJob = (result) => { jobs.shift()(result); return new Promise((done) => { setImmediate(done); }); };
+globalThis.Worker = class { postMessage({ id }) { jobs.push((result, error) => this.onmessage({ data: { id, result, error } })); } };
+const answerJob = (result, error) => { jobs.shift()(result, error); return new Promise((done) => { setImmediate(done); }); };
 const triangle = { mesh: { vertProperties: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), triVerts: [0, 1, 2], numProp: 3 } };
 
 store = { 'uw-printlist': JSON.stringify([A, B]) };
 const { createPrintList } = await import('../web/js/printlist.js');
+const { printList: pageItems } = await import('../web/js/state.js'); // the copy the buttons use
+const { t } = await import('../web/js/i18n.js');
 const dialog = new Stub();
 let file = [new Uint8Array(), ''];
-createPrintList(dialog, { onEdit() {}, toast() {}, download: (...args) => { file = args; } });
+const page = createPrintList(dialog, { onEdit() {}, toast() {}, download: (...args) => { file = args; } });
 const otherTab = (await openTab()).printList;
-const labelled = (el, label) => (el.attrs?.['aria-label'] === label ? el : el.kids?.map((k) => labelled(k, label)).find(Boolean));
+const labelled = (el, label) => (el.attrs?.['aria-label'] === label || el.kids?.includes(label) ? el : el.kids?.map((k) => labelled(k, label)).find(Boolean));
 const rowButton = (row, label) => labelled(dialog.querySelector('#listBody').kids[row], label);
 const texts = (el) => el.kids?.flatMap(texts) ?? [el];
 const onScreen = (name) => texts(dialog.querySelector('#listBody')).includes(name);
@@ -258,7 +260,7 @@ check('"+" and "−" start from the quantity another tab stored', () => {
   return [plus, storedQty()];
 }, [11, 19]);
 
-// "+" on both parts while the second is built: too late for the first, so neither the total before nor after is right
+// "+" on both parts while the second is built: the file keeps the parts of the click, so a total taken after is wrong
 while (jobs.length) await answerJob(null);
 const finished = dialog.querySelector('#listDownload').on.click();
 await answerJob(triangle);
@@ -284,6 +286,51 @@ const shownBefore = onScreen(B.name);
 store['uw-printlist'] = '[]';
 await dialog.querySelector('#listDownload').on.click();
 check('a download of a list another tab emptied takes the old rows away: [on screen before, after]', () => [shownBefore, onScreen(B.name)], [true, false]);
+
+// one download at a time, of the list as it was at the click. The stub ignores "disabled" on a click: read it.
+const dl = dialog.querySelector('#listDownload');
+const clear = () => dialog.querySelector('#listClear').on.click();
+const addOnPage = (item) => { pageItems.add({ ...item }); page.render(); };
+addOnPage(A);
+addOnPage(B);
+check('Download is enabled by parts added after a click on an empty list', () => !dl.disabled, true);
+
+while (jobs.length) await answerJob(null); // the pictures: the next job is the first part of the download
+file = [new Uint8Array(), ''];
+const enabledAfter = [];
+let download;
+for (const [what, act] of [
+  ['the click', () => { download = dl.on.click(); }],
+  ['"−"', () => rowButton(0, '−').on.click()],
+  ['"+"', () => rowButton(1, '+').on.click()],
+  ['a part added', () => addOnPage(NEW)], // before Remove, which gives the page a new array
+  ['Remove', () => rowButton(1, t('remove')).on.click()],
+  ['Clear', clear],
+  ['a part added after Clear', () => addOnPage(NEW)],
+]) {
+  act();
+  if (!dl.disabled) enabledAfter.push(what);
+}
+while (jobs.length) await answerJob(triangle);
+await download;
+check('Download stays disabled while a download is prepared: enabled after', () => enabledAfter, []);
+check('a download holds the parts and quantities of the click', () => [...new TextDecoder().decode(file[0]).matchAll(/<object [^>]*name="([^"]*)"/g)].map((m) => m[1]),
+  ['Elbow (1)', 'Elbow (2)', 'Elbow (3)', 'All defaults']);
+check('Download is enabled after a finished download, list with parts', () => !dl.disabled, true);
+
+for (const [what, error, emptied, want] of [
+  ['a finished download, list emptied meanwhile', undefined, true, false],
+  ['a failed download, list emptied meanwhile', 'no part', true, false],
+  ['a failed download, list with parts', 'no part', false, true],
+]) {
+  clear();
+  addOnPage(A);
+  const done = dl.on.click();
+  if (emptied) clear();
+  while (jobs.length) await answerJob(triangle, error);
+  await done;
+  check(`Download enabled after ${what}`, () => !dl.disabled, want);
+}
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);
