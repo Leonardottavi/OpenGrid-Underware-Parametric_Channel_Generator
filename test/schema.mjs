@@ -128,7 +128,7 @@ const scad = read('openscad/underware_opengrid_channel.scad');
     D2R: 'OpenSCAD angles are in degrees',
     HOLDER_MAX_CELLS: 'a slider maximum there, compared with the ranges',
     HOLDER_MAX_LEN: 'a slider maximum there, compared with the ranges',
-    LATCH_TOP: 'literal, below', HOLDER_WIN_MIN: 'literal, below', HOLDER_RIM_MIN: 'literal, below',
+    LATCH_TOP: 'literal, below', EXIT_HALF: 'literal, below', HOLDER_WIN_MIN: 'literal, below', HOLDER_RIM_MIN: 'literal, below',
   };
   const SCAD_ONLY = { HB: 'size of the cutting blocks, no dimension of a part' };
   const theirs = {};
@@ -146,9 +146,10 @@ const scad = read('openscad/underware_opengrid_channel.scad');
   }
   const back = new Set(ours.map(([k]) => NAMES[k] ?? k));
   for (const k of Object.keys(theirs)) check(back.has(k) || k in SCAD_ONLY, `constant ${k}: only in OpenSCAD`);
-  // copies written as plain numbers: every match in the file must hold the value
+  const exit = +read('web/geometry/params.js').match(/EXIT_HALF = ([\d.]+)/)?.[1];
+  // copies written as plain numbers, or in web/ as a product with EXIT_HALF: every match in the file must hold the value
   const literal = (what, want, path, re) => {
-    const got = [...read(path).matchAll(re)].map((m) => +m[1]);
+    const got = [...read(path).matchAll(re)].map((m) => m[1].replace('EXIT_HALF', exit).split('*').reduce((a, b) => a * b, 1));
     check(got.length && got.every((v) => same(v, want)), `${what}: expected ${want} in ${path}, found ${got.join(', ') || 'nothing'}`);
   };
   const SCAD = 'openscad/underware_opengrid_channel.scad';
@@ -156,12 +157,13 @@ const scad = read('openscad/underware_opengrid_channel.scad');
   literal('HOLDER_WIN_MIN', WEB.HOLDER_WIN_MIN, SCAD, /clampf\(holder_window_width, ([\d.]+),/g);
   literal('HOLDER_WIN_MIN', WEB.HOLDER_WIN_MIN, SCAD, /clampf\(holder_window_length, min\(([\d.]+),/g);
   literal('2 x HOLDER_RIM_MIN', 2 * WEB.HOLDER_RIM_MIN, SCAD, /clampf\(holder_window_width, [\d.]+, ho_Wi - ([\d.]+)\)/g);
-  const exit = +read('web/geometry/params.js').match(/EXIT_HALF = ([\d.]+)/)?.[1];
   literal('half width of a side exit', exit, SCAD, /k \* S [+-] ([\d.]+)/g);
   literal('half width of a side exit', exit, SCAD, /\[yk [+-] ([\d.]+), BIG\]/g);
-  literal('half width of a side exit', exit, 'web/geometry/channels.js', /\[yc [+-] ([\d.]+), BIG\]/g);
-  literal('half width of a side exit', exit, 'web/js/exits.js', /'ex-joint', on, yc - ([\d.]+),/g);
-  literal('half width of a side exit', exit, 'web/js/joints.js', /y: j\.y - ([\d.]+), .*height: 13/g);
+  literal('half width of a side exit', exit, 'web/geometry/channels.js', /\[yc [+-] ([^,]+), BIG\]/g);
+  literal('half width of a side exit', exit, 'web/js/exits.js', /'ex-joint', on, yc - ([^,]+),/g);
+  literal('width of a side exit', 2 * exit, 'web/js/exits.js', /'ex-joint', on, yc - [^,]+, ([^,]+),/g);
+  literal('half width of a side exit', exit, 'web/js/joints.js', /y: j\.y - ([^,]+),/g);
+  literal('width of a side exit', 2 * exit, 'web/js/joints.js', /y: j\.y - [^,]+, .*?height: ([^,]+),/g);
 }
 
 // 7. OpenSCAD Customizer: defaults, choices and ranges
@@ -179,10 +181,12 @@ const scad = read('openscad/underware_opengrid_channel.scad');
   // web limits that follow another parameter are read where they are widest
   const WIDE = { radius: 0, bridgeCross: 4, floorThickness: 1.2, hookCells: 6, hookInner: 60, holderWidth: 250, holderHeight: 120, holderClear: 3,
     holderDepthMode: 'mm', holderDepthMm: WEB.HOLDER_MAX_LEN, winderCells: 8, winderThick: 4, hookDepth: 3 };
-  const CASE = { armB: { shape: 'L' }, shiftA: { widthUnits: 1, widthC: 6 }, shiftB: { widthB: 1, widthD: 6 }, shiftC: { widthUnits: 6, widthC: 1 }, shiftD: { widthB: 6, widthD: 1 } };
+  // (only the start arm can be 12 cells wide; the others are as wide when their own width is 0)
+  const CASE = { armB: { shape: 'L' }, openHeight: { wallHeight: 80 }, shiftA: { widthUnits: 1, widthC: 6 },
+    shiftB: { widthUnits: 12, widthB: 1 }, shiftC: { widthUnits: 12, widthC: 1 }, shiftD: { widthUnits: 12, widthD: 1 } };
   // Ranges that differ today: [slider, number field, clampParams, OpenSCAD slider, why].
-  // "open" = nobody has decided yet whether the difference is wanted.
   const LINK = 'a share link may go past the sliders';
+  const WIDER = 'past 5 only with a start arm wider than 6 cells, from a share link';
   const FIXED = 'the web maximum follows another parameter, an OpenSCAD slider cannot';
   const KNOWN = {
     widthUnits: ['1..6', '1..6', '1..12', '1..6', LINK],
@@ -197,17 +201,16 @@ const scad = read('openscad/underware_opengrid_channel.scad');
     widthC: ['1..6', '1..6', '0..6', '0..6', 'as widthB'],
     widthD: ['1..6', '1..6', '0..6', '0..6', 'as widthB'],
     wallHeight: ['10..60', '8..80', '6.2..80', '10..60', 'lower and higher only when typed; the lowest is floor + 5'],
-    wallHeightEnd: ['10..60', '8..80', '6.2..80', '10..80', 'open: as wallHeight, but this OpenSCAD slider goes to 80'],
-    openHeight: ['-', '-', '0..15.4', '0..10', 'open: the web app limits it to the lower wall - floor - 2, OpenSCAD does not'],
+    wallHeightEnd: ['10..60', '8..80', '6.2..80', '10..60', 'as wallHeight'],
+    openHeight: ['-', '-', '0..76.8', '0..10', 'the limit is the lower wall - floor - 2, a slider cannot follow it; compared by the "stub" cases'],
     holderWindowW: ['10..250', '10..250', '0..250', '0..250', '0 = automatic; the slider shows the resulting width'],
     holderWindowL: ['10..250', '10..250', '0..250', '0..256', FIXED],
     holderStopHeight: ['1..123', '1..123', '1..123', '1..120', FIXED],
     winderPocket: ['8..103', '8..103', '8..103', '8..100', FIXED],
     slotPosMm: ['12.15..71.85', '12.15..71.85', '12.15..71.85', '0..112', FIXED],
-    shiftA: ['-', '-', '-5..5', '-10..10', 'open: past 5 the OpenSCAD slider changes nothing (widest arm 6, narrowest 1)'],
-    shiftB: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
-    shiftC: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
-    shiftD: ['-', '-', '-5..5', '-10..10', 'open: as shiftA'],
+    shiftB: ['-', '-', '-11..11', '-5..5', WIDER],
+    shiftC: ['-', '-', '-11..11', '-5..5', WIDER],
+    shiftD: ['-', '-', '-11..11', '-5..5', WIDER],
   };
   const [, lenMax, wMax] = read('web/js/arms.js').match(/LEN_MAX = (\d+), W_MAX = (\d+)/) ?? [];
   const range = (lo, hi) => `${+(+lo).toFixed(2)}..${+(+hi).toFixed(2)}`;
@@ -269,7 +272,7 @@ const scad = read('openscad/underware_opengrid_channel.scad');
   const lock = JSON.parse(read('package-lock.json')).packages;
   // line ends aside: Git stores the text files with LF
   const bytes = (path) => { const b = readFileSync(url(path)); return path.endsWith('.js') ? Buffer.from(b.toString('utf8').replace(/\r\n/g, '\n')) : b; };
-  const shipped = readdirSync(url('web/vendor/')).map((f) => `web/vendor/${f}`);
+  const shipped = readdirSync(url('web/vendor/')).filter((f) => !f.startsWith('.')).map((f) => `web/vendor/${f}`);
   check(pairs.length, 'package.json: no file list in the vendor script');
   for (const f of shipped) check(pairs.some(([, , to]) => to === f), `${f}: not copied by npm run vendor`);
   for (const [, from, to] of pairs) {

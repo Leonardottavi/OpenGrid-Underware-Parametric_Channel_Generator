@@ -222,6 +222,50 @@ check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).
     part.delete();
   }
 }
+// switches given as text, as a caller that skips fromHash does: '0', 'false' and '' are off, other text is on
+for (const key of ['latches', 'capStart', 'capEnd']) {
+  const wrong = [['false', false], ['0', false], ['', false], ['true', true], ['1', true], ['no', true], [false, false], [true, true], [0, false], [1, true]]
+    .filter(([value, on]) => !!clampParams({ [key]: value })[key] !== on);
+  check(`switch ${key}: text, booleans and numbers`, !wrong.length, wrong.map(([value, on]) => `${JSON.stringify(value)} must be ${on ? 'on' : 'off'}`).join(', '));
+}
+// memory: a build frees every Manifold and CrossSection it was given. Counted on a library of its own, by wrapping
+// its functions: only what the outermost call returns counts, so what the library makes and leaks inside does not.
+{
+  const lib = await Module();
+  lib.setup();
+  let made = [], depth = 0;
+  const isSolid = (x) => x instanceof lib.Manifold, isObject = (x) => isSolid(x) || x instanceof lib.CrossSection;
+  const wrap = (owner, name) => {
+    const inner = owner[name];
+    owner[name] = function (...args) {
+      depth++;
+      let out;
+      try { out = inner.apply(this, args); } finally { depth--; }
+      if (!depth) for (const x of [out].flat()) if (isObject(x)) made.push({ x, name, at: new Error().stack.match(/web\/geometry\/\w+\.js:\d+/)?.[0] });
+      return out;
+    };
+  };
+  for (const cls of [lib.Manifold, lib.CrossSection]) {
+    for (const name of Object.keys(cls)) if (typeof cls[name] === 'function') wrap(cls, name);
+    const methods = Object.getPrototypeOf(cls.prototype); // the class behind the constructor that setup() installs
+    for (const name of Object.keys(methods)) if (typeof methods[name] === 'function' && !['constructor', 'delete', 'isDeleted'].includes(name)) wrap(methods, name);
+  }
+  for (const [what, p] of [
+    ['plain channel', {}],
+    ['ramp', { shape: 'ramp' }],
+    ['wide exit with a flare', { lengthUnits: 3, opensL: '010' }],
+    ['hub', { shape: 'hub' }],
+  ]) {
+    made = [];
+    buildChannel(lib, p);
+    const kept = made.filter(({ x }) => !x.isDeleted()), solids = made.filter(({ x }) => isSolid(x)).length;
+    const places = {};
+    for (const { x, name, at } of kept) { const k = `${isSolid(x) ? 'Manifold' : 'CrossSection'} of ${name} at ${at}`; places[k] = (places[k] ?? 0) + 1; }
+    check(`memory ${what}: every object freed`, solids > 0 && made.length > solids && !kept.length,
+      `${solids} Manifold and ${made.length - solids} CrossSection made, ${kept.length} not freed${Object.entries(places).map(([k, n]) => `\n     ${n} ${k}`).join('')}`);
+    for (const { x } of kept) x.delete();
+  }
+}
 // regression: every preset and OpenSCAD case still matches the recorded baseline
 {
   const { allCases, measure, loadBaseline } = await import('./baseline.mjs');

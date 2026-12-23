@@ -39,13 +39,13 @@ width_end = 0; // [0:1:6]
 width_left = 0; // [0:1:6]
 // T/X: an arm narrower than the junction sits off its centre by this many half cells (- = towards X-/Y-);
 // snapped so the arm's walls stay on the grid (an odd gap in cells allows only odd values, e.g. -1 / 1)
-shift_a = 0; // [-10:1:10]
+shift_a = 0; // [-5:1:5]
 // T/X: same for the X+ arm (- = towards Y-)
-shift_b = 0; // [-10:1:10]
+shift_b = 0; // [-5:1:5]
 // T/X: same for the Y+ arm (- = towards X-)
-shift_c = 0; // [-10:1:10]
+shift_c = 0; // [-5:1:5]
 // X: same for the X- arm (- = towards Y-)
-shift_d = 0; // [-10:1:10]
+shift_d = 0; // [-5:1:5]
 
 /* [S / Z / Y] */
 // Sideways offset (cells)
@@ -69,7 +69,7 @@ wall_height = 18.6; // [10:0.1:60]
 // Wall height as multiple of 18.6 mm (ramp: start height)
 height_mult = 1; // [0.5:0.25:4]
 // Ramp: end height in mm
-wall_height_end = 37.2; // [10:0.1:80]
+wall_height_end = 37.2; // [10:0.1:60]
 // Ramp: end height as multiple of 18.6 mm
 height_mult_end = 2; // [0.5:0.25:4]
 
@@ -88,16 +88,16 @@ cap_end = false;
 latches = true;
 
 /* [Side exits] */
-// Straight/ramp: which joints get a side exit
+// Which joints get a side exit. Custom: the strings below. Left and Right: straight/ramp only, other shapes read exits_joints
 exits_preset = "custom"; // [custom:Custom, none:None, all:All, left:Left only, right:Right only]
-// Custom: one character per joint from the start, 1 = exit, 0 = wall. Left side (e.g. "0101")
+// Straight/ramp, Custom: one character per joint from the start, 1 = exit, 0 = wall ("*" = all). Left side (e.g. "0101")
 exits_left = "";
-// Custom: same for the right side
+// Straight/ramp, Custom: same for the right side
 exits_right = "";
-// Curve/T/X/S/Y: one character per wall joint, 1 = exit (order as in the web app: runs in layout order,
-// left wall then right wall, along the run; joints at junctions, open ends and tight curves are skipped)
+// Curve/T/X/S/Y: one character per wall joint, 1 = exit ("*" = all); order as in the web app: runs in layout
+// order, left wall then right wall, along the run; joints at junctions, open ends and tight curves are skipped
 exits_joints = "";
-// Wall stub left above the floor at the exits (mm)
+// Wall stub left above the floor at the exits (mm), at most the lower wall height - floor - 2
 open_height = 2.6; // [0:0.1:10]
 
 /* [Open pieces] */
@@ -216,6 +216,8 @@ ARC_EPS = 0.02;    // arcs overlap their neighbours by this angle (deg)
 
 function clampi(v, lo, hi) = max(lo, min(hi, round(v)));
 function clampf(v, lo, hi) = max(lo, min(hi, v));
+// exit and opening strings: one character per place, "*" = all
+function bit_on(str, i) = str == "*" || (i < len(str) && str[i] == "1");
 // snap slots of hook, holder and winder: stop position along the depth (snap centre) and open end (1 = far end, -1 = z 0)
 SLOT_END_MIN = SLOT_WB + 2;
 // snap rows of holders and winders: half a cell from the open end, then one per cell (stop keeps 2 mm)
@@ -249,9 +251,12 @@ tf = floor_thickness;
 minH = tf + CH + 1;
 is_linear = shape == "straight" || shape == "ramp";
 is_path = shape == "S" || shape == "Y";
-H0 = max(minH, height_mode == "mult" ? height_mult * BASE_H : wall_height);
-H1 = shape == "ramp" ? max(minH, height_mode == "mult" ? height_mult_end * BASE_H : wall_height_end) : H0;
+min_mult = ceil(minH / BASE_H * 4) / 4;   // lowest quarter step that clears the floor
+function wall_h(mm, mult) = height_mode == "mult" ? clampf(mult, min_mult, 4) * BASE_H : max(minH, mm);
+H0 = wall_h(wall_height, height_mult);
+H1 = shape == "ramp" ? wall_h(wall_height_end, height_mult_end) : H0;
 H = max(H0, H1);   // built at the tallest height, the ramp lowers the floor
+z_exit = tf + clampf(open_height, 0, min(H0, H1) - tf - 2);   // sill of the side exits: always below the lower wall top
 Xo = hw - g;
 Xi = Xo - tw;
 tc = (tw + tf) / 2;
@@ -431,7 +436,7 @@ wcand = !cell_shape ? [] : [for (ri = [0 : 1 : len(runs) - 1]) let (r = runs[ri]
       let (w = rw(r, sd * xo, yA + S / 2)) [r[0], r[1], r[2], yA, yA + S, sd, xo, xo - tw, w[0], w[1], ri]];
 wcells = [for (i = [0 : 1 : len(wcand) - 1])
   if (len([for (j = [0 : 1 : i - 1]) if (norm([wcand[j][8] - wcand[i][8], wcand[j][9] - wcand[i][9]]) < 0.5) 1]) == 0) wcand[i]];
-wsel = [for (i = [0 : 1 : len(wcells) - 1]) if (opens_cells == "*" || (i < len(opens_cells) && opens_cells[i] == "1")) i];
+wsel = [for (i = [0 : 1 : len(wcells) - 1]) if (bit_on(opens_cells, i)) i];
 // consecutive open cells of the same run and side make one opening
 function cg_next(a, b) = wcells[b][10] == wcells[a][10] && wcells[b][5] == wcells[a][5] && abs(wcells[b][3] - wcells[a][4]) < 1e-6;
 function cg_end(i) = (i + 1 < len(wsel) && cg_next(wsel[i], wsel[i + 1])) ? cg_end(i + 1) : i;
@@ -445,13 +450,12 @@ function cell_op(gr) = let (a = wcells[gr[0]], b = wcells[gr[1]], r = runs[a[10]
     plainA = !openA && !capA && arc_wall(pA), plainB = !openB && !capB && arc_wall(pB))
   [s, yA, yB, false, capA, capB, capA ? y0 + tw : (openA ? y0 - 1 : yA), capB ? y1 - tw : (openB ? y1 + 1 : yB),
    !openA && !capA && !plainA, !openB && !capB && !plainB, y0, y1, [r[0], r[1], r[2]], xo];
-function jexit_on(i) = exits_preset == "all" ? true : exits_preset == "none" ? false : (i < len(exits_joints) && exits_joints[i] == "1");
+function jexit_on(i) = exits_preset == "all" ? true : exits_preset == "none" ? false : bit_on(exits_joints, i);
 module joint_exits() {
-  zc = tf + open_height;
   BIG = 1000;
   for (i = [0 : 1 : len(wjoints) - 1]) if (jexit_on(i)) let (j = wjoints[i], yk = j[3])
     translate([j[1], j[2], 0]) rotate([0, 0, j[0]]) let (
-      win = [[yk - 4.5, zc], [yk + 4.5, zc], [yk + 6.5, zc + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, zc + 2]])
+      win = [[yk - 4.5, z_exit], [yk + 4.5, z_exit], [yk + 6.5, z_exit + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, z_exit + 2]])
       if (j[4] < 0) prismX(win, -j[5] - 5, -j[6] + 2); else prismX(win, j[6] - 2, j[5] + 5);
 }
 
@@ -460,11 +464,11 @@ function exit_on(str, i, side) =
   : exits_preset == "none" ? false
   : exits_preset == "left" ? side == "L"
   : exits_preset == "right" ? side == "R"
-  : (i < len(str) && str[i] == "1");
+  : bit_on(str, i);
 
 // whole-cell openings: intervals of open cells per side, merged with the open corner
 nc = (shape == "straight" && !use_free_length) ? LU - (corner != "none" ? 1 : 0) : shape == "L" ? A + B : 0;
-function bits(str, n) = [for (i = [0 : 1 : n - 1]) str == "*" || (i < len(str) && str[i] == "1")];
+function bits(str, n) = [for (i = [0 : 1 : n - 1]) bit_on(str, i)];
 function run_end(b, i) = (i + 1 < len(b) && b[i + 1]) ? run_end(b, i + 1) : i;
 function intervals(b, i = 0) = i >= len(b) ? [] : !b[i] ? intervals(b, i + 1)
   : let (j = run_end(b, i)) concat([[i, j + 1]], intervals(b, j + 1));
@@ -640,11 +644,10 @@ module ramp_shell() {
 }
 
 module exits() {
-  zc = tf + open_height;
   BIG = 1000;
   for (i = [0 : len(joints) - 1]) {
     yk = joints[i];
-    win = [[yk - 4.5, zc], [yk + 4.5, zc], [yk + 6.5, zc + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, zc + 2]];
+    win = [[yk - 4.5, z_exit], [yk + 4.5, z_exit], [yk + 6.5, z_exit + 2], [yk + 6.5, BIG], [yk - 6.5, BIG], [yk - 6.5, z_exit + 2]];
     if (exit_on(exits_left, i, "L")) prismX(win, -Xo - 5, -Xi + 2);
     if (exit_on(exits_right, i, "R")) prismX(win, Xi - 2, Xo + 5);
   }

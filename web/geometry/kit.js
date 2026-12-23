@@ -67,11 +67,11 @@ export function finish(k, body, q, printTransform = null) {
 // snap slots in a top plate at Y = Yt: dovetail along Z, open at the far end, round stop at zc
 // open = 1: the slot runs from the stop to the far end (z = Dz); -1: to z = 0
 export function snapSlots(k, xs, Yt, Dz, zc, open = 1) {
-  const { Manifold, CrossSection, keep, prismZ } = k;
+  const { Manifold, keep, cs, prismZ } = k;
   const Ys = Yt - SLOT_DEPTH, y1 = Ys + SLOT_B, y2 = Yt - SLOT_T;
   const slots = [];
   for (const xc of xs) {
-    const rev = keep(keep(keep(CrossSection.ofPolygons([[[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]]]))
+    const rev = keep(keep(cs([[0, Ys], [SLOT_WB, Ys], [SLOT_WB, y1], [SLOT_WT, y2], [SLOT_WT, Yt + 1], [0, Yt + 1]])
       .revolve(96)).rotate([-90, 0, 0]));
     slots.push(keep(rev.translate([xc, 0, zc])));
     slots.push(prismZ([[xc - SLOT_WB, Ys], [xc + SLOT_WB, Ys], [xc + SLOT_WB, y1], [xc + SLOT_WT, y2], [xc + SLOT_WT, Yt + 1],
@@ -81,7 +81,7 @@ export function snapSlots(k, xs, Yt, Dz, zc, open = 1) {
 }
 
 // Profile (CrossSection in XY) extruded along Z from 0 to Dz, with the edges of both end faces
-// chamfered in 3 steps of 0.2 mm. Optional end segments use a different profile:
+// chamfered by HOOK_CHAMFER in 3 equal steps. Optional end segments use a different profile:
 // ends.p0 from 0 to ends.z0, ends.p1 from ends.z1 to Dz (e.g. the holder's end stops).
 export function chamferedExtrude(k, prof, Dz, ends = {}) {
   const { Manifold, keep, prismZ } = k;
@@ -90,10 +90,12 @@ export function chamferedExtrude(k, prof, Dz, ends = {}) {
   const layers = [prismZ(prof, z0, z1)];
   if (z0 > HOOK_CHAMFER) layers.push(prismZ(p0, HOOK_CHAMFER, z0));
   if (z1 < Dz - HOOK_CHAMFER) layers.push(prismZ(p1, z1, Dz - HOOK_CHAMFER));
-  for (let i = 0; i < 3; i++) {
-    const d = -(HOOK_CHAMFER - (i + 0.5) * 0.2);
-    layers.push(prismZ(keep(p0.offset(d, 'Round', 2, 48)), i * 0.2, (i + 1) * 0.2),
-      prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - (i + 1) * 0.2, Dz - i * 0.2));
+  // (rounded: the plain quotient is a hair under 0.2 and moves vertices of the mesh)
+  const n = 3, step = +(HOOK_CHAMFER / n).toFixed(4);
+  for (let i = 0; i < n; i++) {
+    const d = -(HOOK_CHAMFER - (i + 0.5) * step);
+    layers.push(prismZ(keep(p0.offset(d, 'Round', 2, 48)), i * step, (i + 1) * step),
+      prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - (i + 1) * step, Dz - i * step));
   }
   return keep(Manifold.union(layers));
 }

@@ -51,6 +51,14 @@ export const SCAD_CASES = [
   ['w2 100mm', ['width_units=2', 'use_free_length=true', 'length_mm=100', 'cap_end=true'], { widthUnits: 2, lengthMode: 'mm', lengthMm: 100, capEnd: true }],
   ['w3 right', ['width_units=3', 'exits_preset="right"', 'length_units=4'], { widthUnits: 3, lengthUnits: 4, exitsR: '*' }],
   ['custom ex', ['length_units=5', 'exits_left="0101"', 'exits_right="1"'], { lengthUnits: 5, exitsL: '0101', exitsR: '1' }],
+  ['exits left', ['length_units=4', 'exits_preset="left"'], { lengthUnits: 4, exitsL: '*' }],
+  ['exits star', ['length_units=4', 'exits_left="*"', 'exits_right="*"'], { lengthUnits: 4, exitsL: '*', exitsR: '*' }],
+  // wall stub at the exits: from 0 up to 2 mm below the inside of the lower wall
+  ['stub below 0', ['length_units=3', 'open_height=-1', 'exits_preset="all"'], { lengthUnits: 3, openHeight: -1, exitsL: '*', exitsR: '*' }],
+  ['stub ramp', ['shape="ramp"', 'length_units=3', 'wall_height=30', 'wall_height_end=10', 'open_height=8', 'exits_preset="all"'],
+    { shape: 'ramp', lengthUnits: 3, wallHeight: 30, wallHeightEnd: 10, openHeight: 8, exitsL: '*', exitsR: '*' }],
+  ['stub L', ['shape="L"', 'wall_height=10', 'open_height=8', 'exits_preset="all"'], { shape: 'L', wallHeight: 10, openHeight: 8, exitsJ: '*' }],
+  ['no latches', ['latches=false'], { latches: false }],
   ['mult 2x', ['height_mode="mult"', 'height_mult=2'], { heightMode: 'mult', heightMult: 2 }],
   ['1L', ['shape="L"'], { shape: 'L' }],
   ['T', ['shape="T"'], { shape: 'T' }],
@@ -95,6 +103,9 @@ export const SCAD_CASES = [
   ['3L W2', ['shape="L"', 'curve_radius=3', 'width_units=2', 'wall_height=25'], { shape: 'L', radius: 3, widthUnits: 2, wallHeight: 25 }],
   ['ramp 1-2', ['shape="ramp"', 'height_mode="mult"', 'height_mult=1', 'height_mult_end=2', 'length_units=3'],
     { shape: 'ramp', heightMode: 'mult', heightMult: 1, heightMultEnd: 2, lengthUnits: 3 }],
+  // multiples too low for the floor: both ends go up to the next quarter step
+  ['ramp low mult', ['shape="ramp"', 'floor_thickness=5', 'height_mode="mult"', 'height_mult=0.5', 'height_mult_end=0.5'],
+    { shape: 'ramp', floorThickness: 5, heightMode: 'mult', heightMult: 0.5, heightMultEnd: 0.5 }],
   ['ramp down', ['shape="ramp"', 'wall_height=40', 'wall_height_end=18.6', 'length_units=2', 'cap_end=true', 'exits_preset="all"'],
     { shape: 'ramp', wallHeight: 40, wallHeightEnd: 18.6, lengthUnits: 2, capEnd: true, exitsL: '*', exitsR: '*' }],
   ['ramp W2', ['shape="ramp"', 'height_mode="mult"', 'height_mult=1', 'height_mult_end=3', 'length_units=4', 'width_units=2', 'wall_thickness=3', 'exits_right="101"'],
@@ -118,6 +129,7 @@ export const SCAD_CASES = [
     { lengthUnits: 3, opensL: '111', capStart: true, capEnd: true, widthUnits: 2 }],
   ['hub', ['shape="hub"'], { shape: 'hub' }],
   ['hub w2', ['shape="hub"', 'width_units=2', 'wall_height=25'], { shape: 'hub', widthUnits: 2, wallHeight: 25 }],
+  ['hub w3', ['shape="hub"', 'width_units=3'], { shape: 'hub', widthUnits: 3 }],
   ['bridge 2x', ['shape="bridge"', 'bridge_cross=2'], { shape: 'bridge', bridgeCross: 2 }],
   ['bridge half', ['shape="bridge"', 'bridge_cross=1', 'bridge_half=true', 'cross_height=25'], { shape: 'bridge', bridgeCross: 1, bridgeHalf: true, crossHeight: 25 }],
   ['hook 1W', ['shape="hook"'], { shape: 'hook' }],
@@ -158,6 +170,7 @@ export const SCAD_CASES = [
     { shape: 'holder', holderWindow: false, holderWidth: 30, holderHeight: 12, holderWall: 4, holderClear: 0 }],
   // snap slot position along the depth
   ['slot hook bot', ['shape="hook"', 'hook_depth=2', 'slot_position="bottom"'], { shape: 'hook', hookDepth: 2, slotPos: 'bottom' }],
+  ['slot hook mid', ['shape="hook"', 'hook_depth=2', 'slot_position="center"'], { shape: 'hook', hookDepth: 2, slotPos: 'center' }],
   ['slot hook mm', ['shape="hook"', 'hook_depth=2', 'slot_position="mm"', 'slot_position_mm=1'], { shape: 'hook', hookDepth: 2, slotPos: 'mm', slotPosMm: 1 }],
   // snap rails of holders and winders: one digit per column = snaps on that rail
   ['rail 303', ['shape="holder"', 'holder_depth=3', 'holder_slots="303"', 'holder_stop="start"'],

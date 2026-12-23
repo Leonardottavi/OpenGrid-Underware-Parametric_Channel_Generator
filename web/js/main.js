@@ -6,7 +6,7 @@ import { createPanel, h } from './controls.js';
 import { createViewer } from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
-import { CELL_SHAPES, wallCells, wallJoints } from '../geometry.js';
+import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
 import { build, newest } from './builder.js';
 import { createGallery, clearPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
@@ -69,7 +69,7 @@ const JOINT_SHAPES = ['L', 'T', 'X', 'S', 'Y'];
 function wallJointAt(q, p) {
   const js = wallJoints(q);
   // (where whole cells can be opened too, only the exit window itself picks the joint)
-  let best = -1, bd = CELL_SHAPES.includes(q.shape) ? 6.5 : 9;
+  let best = -1, bd = CELL_SHAPES.includes(q.shape) ? EXIT_HALF : 9;
   js.forEach((j, i) => { const d = Math.hypot(p.x - j.x, p.y - j.yw); if (d < bd) { bd = d; best = i; } });
   return best >= 0 ? { i: best, side: 'joint' } : null;
 }
@@ -129,7 +129,8 @@ function jointMarker(q, i) {
   const H = Math.max(q.H0, q.H1), zBot = q.floorThickness + q.openHeight, zTop = H + 3.6;
   const ctr = toWorld(j, j.s * (j.xo - (j.xo - j.xi) / 2), j.y);
   const across = j.xo - j.xi + 1.2, alongY = Math.abs(Math.sin(j.rot * Math.PI / 180)) < 0.5;
-  viewer.marker({ scale: [alongY ? across : 13, alongY ? 13 : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
+  const along = 2 * EXIT_HALF;
+  viewer.marker({ scale: [alongY ? across : along, alongY ? along : across, zTop - zBot], pos: [ctr.x, ctr.y, (zBot + zTop) / 2] });
 }
 function wallCellMarker(q, i) {
   const c = wallCells(q)[i];
@@ -152,7 +153,7 @@ function marker(i, side, cell = false) {
   const H = q.H0 + (q.H1 - q.H0) * (yc - y0) / (y1 - y0);
   const zBot = (Hmax - H) + q.floorThickness + q.openHeight, zTop = Hmax + 3.6;
   viewer.marker({
-    scale: [Xo - Xi + 1.2, cell ? q.pitch - 16 : 13, zTop - zBot],
+    scale: [Xo - Xi + 1.2, cell ? q.pitch - 16 : 2 * EXIT_HALF, zTop - zBot],
     pos: [(side === 'L' ? -1 : 1) * (Xo - (Xo - Xi) / 2), yc, (zBot + zTop) / 2],
   });
 }

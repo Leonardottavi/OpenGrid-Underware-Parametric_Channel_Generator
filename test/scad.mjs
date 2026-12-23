@@ -16,7 +16,8 @@ const only = process.argv[2] ? new RegExp(process.argv[2], 'i') : null;
 
 // Allowed differences. A part mirrored left to right keeps its volume and often its box (side exits do not
 // change the box), so the centre of mass is compared too: that one moves.
-const VOL_PCT = 0.2, BOX_MM = 0.001, CENTRE_MM = 0.01; // (arcs are cut into segments differently: up to 0.007 mm on the centre)
+// (arcs are cut into segments differently: up to 0.007 mm on the centre, 0.004 mm on the box of an S with offset 6)
+const VOL_PCT = 0.2, BOX_MM = 0.01, CENTRE_MM = 0.01;
 
 const stlPoints = (stl) => [...stl.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)].map((m) => [+m[1], +m[2], +m[3]]);
 /** The web mesh in the frame OpenSCAD exports. Both sides share origin and axes, except that the .scad file

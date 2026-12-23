@@ -91,7 +91,7 @@ export const DEFAULTS = Object.freeze({
 export const CH = 4;            // outer bottom chamfer
 export const LATCH_HALF = 7.5;  // half length of a latch along the wall
 export const LATCH_TOP = 3.4;   // latch height above the wall top
-const EXIT_HALF = 6.5;   // half width of a side exit
+export const EXIT_HALF = 6.5;   // half width of a side exit
 export const SQ2 = Math.SQRT2;
 export const D2R = Math.PI / 180;
 // hook snap slot (dovetail), measured on the original hooks
@@ -111,6 +111,8 @@ export const ARC_EPS = 0.02;
 
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
 const num = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+// a link or a caller may give a switch as text, and the text 'false' would count as true
+const flag = (v) => (typeof v === 'string' ? !['', '0', 'false'].includes(v) : !!v);
 const pick = (v, list) => (list.includes(v) ? v : list[0]);
 export const linear = (s) => s === 'straight' || s === 'ramp';
 export const pathShape = (s) => s === 'S' || s === 'Y';
@@ -184,6 +186,7 @@ export function clampParams(p) {
   q.pitch = num(q.pitch, 20, 50, DEFAULTS.pitch);
   q.edgeGap = num(q.edgeGap, 0, 5, DEFAULTS.edgeGap);
   q.shape = pick(q.shape, SHAPES);
+  for (const k of ['latches', 'capStart', 'capEnd']) q[k] = flag(q[k]);
   q.widthUnits = int(q.widthUnits, 1, 12);
   if (q.shape === 'hub') q.widthUnits = int(q.widthUnits, 1, 3);
   q.lengthUnits = int(q.lengthUnits, 1, 20);

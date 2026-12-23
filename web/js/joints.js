@@ -1,7 +1,7 @@
 // Side exits of curves, T, X, S and Y: a top view of the whole piece (X to the right, Y up) with every
 // openGrid joint where the wall can get an exit window, as on the straight channels. Click to toggle.
 // In 'cells' mode (T, X, S, Y) the targets are the wall cells that can be opened whole (clip included).
-import { channelLayout, wallCells, wallJoints } from '../geometry.js';
+import { EXIT_HALF, channelLayout, wallCells, wallJoints } from '../geometry.js';
 import { t } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -74,7 +74,7 @@ export function createJoints({ set, hover, mode = 'joints' }) {
       const tip = cells ? t('cellTipN', { n: i + 1, state: t(on ? 'openOn' : 'openOff') }) : t('jointTipN', { n: i + 1, state: t(on ? 'exitOn' : 'exitOff') });
       const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}`, tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': tip }, frame(j));
       if (cells) mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.yA + 3, width: j.xo - j.xi + 4, height: j.yB - j.yA - 6, rx: 1.5 }, gEl);
-      else mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - 6.5, width: j.xo - j.xi + 4, height: 13, rx: 1.5 }, gEl);
+      else mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - EXIT_HALF, width: j.xo - j.xi + 4, height: 2 * EXIT_HALF, rx: 1.5 }, gEl);
       mk('title', {}, gEl).textContent = tip;
       const toggle = () => set((cells ? toggleCell : toggleJoint)(q, i));
       gEl.addEventListener('click', toggle);

@@ -5,7 +5,7 @@
 // The "ramp" is a straight run whose wall height changes linearly: the latch plane stays
 // flat (it sits on the grid) and the floor slopes; for printing it is rotated so the floor
 // lies on the bed (see result.printTransform).
-import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
+import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, EXIT_HALF, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
 import { finish, makeLatch } from './kit.js';
 
 const sameWidths = (q) => ['B', 'C'].concat(q.shape === 'X' ? ['D'] : []).every((a) => armWidth(q, a) === q.widthUnits);
@@ -397,7 +397,7 @@ export function buildChannelPart(k, q) {
     const floorZone = keep(keep(shell.intersect(zbox(-1, zA))).transform(shear.m));
     // walls: everything above the sheared floor zone (0.5 mm overlap)
     const above = keep(zbox(zA - 0.5, ZT + 10).transform(shear.m));
-    const walls = keep(shell.intersect(zbox(zA - 0.5, ZT + 10)).intersect(above));
+    const walls = keep(keep(shell.intersect(zbox(zA - 0.5, ZT + 10))).intersect(above));
     shell = keep(Manifold.union([floorZone, walls]));
   }
 
@@ -438,7 +438,7 @@ export function buildChannelPart(k, q) {
     const rf = tw + g + 0.01, rc = CH + g - 0.3; // (rc < rf + tf: the floor overlaps the wall end)
     const flare = (yc, dir) => {
       const cx2 = s * (Xo + g);
-      let m = keep(keep(k.CrossSection.circle(rf, 48).extrude(H)).translate([cx2, yc, 0]));
+      let m = keep(keep(keep(k.CrossSection.circle(rf, 48)).extrude(H)).translate([cx2, yc, 0]));
       const xx = s < 0 ? [-Xo - g, -Xi] : [Xi, Xo + g];
       m = keep(m.intersect(box(xx[0], dir > 0 ? yc : yc - rf, 0, xx[1], dir > 0 ? yc + rf : yc, H)));
       const xf = s < 0 ? [-Xo - g, -Xo + CH + 0.5] : [Xo - CH - 0.5, Xo + g];
@@ -520,13 +520,14 @@ export function buildChannelPart(k, q) {
   if (subs.length) body = keep(body.subtract(keep(Manifold.union(subs))));
   if (adds.length) body = keep(Manifold.union([body, ...adds]));
 
+  // side exit window with 45° chamfered lower corners (as in the originals)
+  const zc = tf + q.openHeight, sill = EXIT_HALF - 2;
+  const win = (yc) => [[yc - sill, zc], [yc + sill, zc], [yc + EXIT_HALF, zc + 2], [yc + EXIT_HALF, BIG], [yc - EXIT_HALF, BIG], [yc - EXIT_HALF, zc + 2]];
+
   // ---------- side exits (straight / ramp), chosen per joint ----------
   if (linear(q.shape)) {
     const joints = exitJoints(q);
     const cuts = [];
-    const zc = tf + q.openHeight;
-    // 13 mm wide window with 45° chamfered lower corners (as in the originals)
-    const win = (yc) => [[yc - 4.5, zc], [yc + 4.5, zc], [yc + 6.5, zc + 2], [yc + 6.5, BIG], [yc - 6.5, BIG], [yc - 6.5, zc + 2]];
     joints.forEach((yc, i) => {
       if (q.exitsL[i] === '1') cuts.push(prismX(win(yc), -Xo - 5, -Xi + 2));
       if (q.exitsR[i] === '1') cuts.push(prismX(win(yc), Xi - 2, Xo + 5));
@@ -540,8 +541,6 @@ export function buildChannelPart(k, q) {
 
   // ---------- side exits on the other channel shapes (any wall joint, see wallJoints) ----------
   if (!linear(q.shape) && q.exitsJ && q.exitsJ.includes('1')) {
-    const zc = tf + q.openHeight;
-    const win = (yc) => [[yc - 4.5, zc], [yc + 4.5, zc], [yc + 6.5, zc + 2], [yc + 6.5, BIG], [yc - 6.5, BIG], [yc - 6.5, zc + 2]];
     const cuts = [];
     wallJoints(q).forEach((j, i) => {
       if (q.exitsJ[i] !== '1') return;
@@ -580,9 +579,9 @@ export function buildHub(k, q) {
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     const px = sx * h, py = sy * h;
     const inCell = (m) => keep(m.intersect(box(-h, -h, -1, h, h, H + 10)));
-    parts.push(inCell(keep(keep(CrossSection.circle(Rp, 48).extrude(H)).translate([px, py, 0]))));
+    parts.push(inCell(keep(keep(keep(CrossSection.circle(Rp, 48)).extrude(H)).translate([px, py, 0]))));
     // corbel under the latch: from the post up to a triangle at the wall top
-    const disc = keep(keep(CrossSection.circle(Rp, 48).extrude(0.01)).translate([px, py, H - 5]));
+    const disc = keep(keep(keep(CrossSection.circle(Rp, 48)).extrude(0.01)).translate([px, py, H - 5]));
     const tri = keep(keep(k.cs([[px, py], [px - sx * legs, py], [px, py - sy * legs]]).extrude(0.01)).translate([0, 0, H - 0.01]));
     parts.push(inCell(keep(Manifold.hull([inCell(disc), tri]))));
     subs.push(keep(keep(Manifold.cylinder(Rc + 1, Rc + 1, 0, 48)).translate([px, py, -1])));
@@ -614,16 +613,16 @@ export function buildBridge(k, q) {
   const cavity = sweep(sideInner(0, BIG));
   // wall tops: full height at the ends, lowered under the crossed channels
   const zc = H - D; // bottom of the crossed channels
-  let top = keep(CrossSection.ofPolygons([[[-1, -BIG], [Lt + 1, -BIG], [Lt + 1, H], [-1, H]]]));
+  let top = k.cs([[-1, -BIG], [Lt + 1, -BIG], [Lt + 1, H], [-1, H]]);
   const cuts = [];
   for (let j = 0; j < N; j++) {
     const l = S * (1 + j) + g, r = S * (2 + j) - g;
-    const ch = keep(CrossSection.ofPolygons([[[l, zc + CH], [l + CH, zc], [r - CH, zc], [r, zc + CH], [r, BIG], [l, BIG]]]));
+    const ch = k.cs([[l, zc + CH], [l + CH, zc], [r - CH, zc], [r, zc + CH], [r, BIG], [l, BIG]]);
     cuts.push(keep(ch.offset(BRIDGE_CLEAR, 'Miter', 4)));
   }
   const capZ = zc + CH - BRIDGE_CLEAR * SQ2 - 0.3;
-  cuts.push(keep(CrossSection.ofPolygons([[[S + g - BRIDGE_CLEAR, capZ], [Lt - S - g + BRIDGE_CLEAR, capZ],
-    [Lt - S - g + BRIDGE_CLEAR, BIG], [S + g - BRIDGE_CLEAR, BIG]]])));
+  cuts.push(k.cs([[S + g - BRIDGE_CLEAR, capZ], [Lt - S - g + BRIDGE_CLEAR, capZ],
+    [Lt - S - g + BRIDGE_CLEAR, BIG], [S + g - BRIDGE_CLEAR, BIG]]));
   top = keep(top.subtract(keep(CrossSection.union(cuts))));
   const yEnd = q.bridgeHalf ? Lt / 2 : Lt;
   let body = keep(Manifold.intersection([outer, prismX(top, -Xo - 1, Xo + 1), box(-Xo - 1, 0, -BIG, Xo + 1, yEnd, BIG)]));

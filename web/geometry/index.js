@@ -7,7 +7,7 @@ export { CELL_SHAPES, cellOpenings, channelLayout, wallCells, wallJoints } from 
 import { buildHolder, buildHook, buildWinder, holderLayout, winderLayout } from './accessories.js';
 import { finish, makeKit } from './kit.js';
 
-export { BASE_HEIGHT, SHAPES, DEFAULTS, clampParams, armWidth, armRoom, snapShift, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
+export { BASE_HEIGHT, EXIT_HALF, SHAPES, DEFAULTS, clampParams, armWidth, armRoom, snapShift, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
 export { hookLayout, holderLayout, winderLayout, snapPlan, snapPatch, toggleSnap } from './accessories.js';
 
 export function describe(p) {

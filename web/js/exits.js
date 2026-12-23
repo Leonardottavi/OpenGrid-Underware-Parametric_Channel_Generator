@@ -2,7 +2,7 @@
 // (left wall on top, start on the left), quick buttons, and the open corner of the last cell.
 // Curves / corners (L): a top view of the piece where every cell of both arms has a wall stretch on the
 // outer and the inner side that can be removed.
-import { exitJoints, openCells } from '../geometry.js';
+import { EXIT_HALF, exitJoints, openCells } from '../geometry.js';
 import { t } from './i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -175,7 +175,7 @@ export function createExits({ set, hover }) {
       for (const side of ['L', 'R']) {
         const on = (side === 'L' ? q.exitsL : q.exitsR)[i] === '1';
         const tip = t('jointTip', { n: i + 1, side: t(side === 'L' ? 'sideLeft' : 'sideRight'), state: t(on ? 'exitOn' : 'exitOff') });
-        target('ex-joint', on, yc - 6.5, 13, side, tip, () => set(toggleExit(q, i, side)), () => hover(i, side, false));
+        target('ex-joint', on, yc - EXIT_HALF, 2 * EXIT_HALF, side, tip, () => set(toggleExit(q, i, side)), () => hover(i, side, false));
       }
     });
   }
