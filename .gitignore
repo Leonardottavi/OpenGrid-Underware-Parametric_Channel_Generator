@@ -20,3 +20,11 @@ desktop.ini
 .claude/settings.local.json
 .env
 .env.*
+
+# CYPRESS (agent tooling and knowledge graph, kept local)
+/.cypress/
+/.claude/
+/docs/graph/
+/AGENTS.md
+/CLAUDE.md
+/EXPERT_SEED_INSTALL_PROMPT.md
