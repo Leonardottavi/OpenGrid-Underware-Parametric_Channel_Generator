@@ -55,6 +55,7 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   const marker = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), markerMat);
   marker.visible = false;
   modelGroup.add(marker);
+  let markerKey = ''; // the marker on screen, '' for none
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat);
   ground.receiveShadow = true;
   scene.add(ground);
@@ -76,6 +77,7 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
     edgeMat.opacity = dark ? 0.4 : 0.18;
     shadowMat.opacity = dark ? 0.35 : 0.16;
+    requestFrame();
   }
 
   function resize() {
@@ -83,6 +85,7 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    requestFrame();
   }
   new ResizeObserver(resize).observe(wrap);
 
@@ -148,6 +151,7 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     sc.left = sc.bottom = -span / 2; sc.right = sc.top = span / 2; sc.near = 1; sc.far = span * 3;
     sc.updateProjectionMatrix();
     buildDims(b);
+    requestFrame();
   }
 
   // dimension lines along three edges of the bounding box, with HTML labels
@@ -207,12 +211,23 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     controls.update();
   }
 
-  (function loop() {
-    controls.update();
-    renderer.render(scene, camera);
-    placeLabels();
-    requestAnimationFrame(loop);
-  })();
+  // Drawing on demand: whatever changes the picture calls requestFrame(), and the loop sleeps in between.
+  const SETTLE = 60; // updates that spend the damping: 0.88^60 leaves less than a thousandth of it
+  let pending = 0, stale = false, settling = 0;
+  const wake = () => { pending ||= requestAnimationFrame(loop); };
+  function requestFrame() { stale = true; wake(); }
+  function settle() { settling = SETTLE; wake(); }
+  function loop() {
+    pending = 0;
+    controls.update(); // emits 'change' if the camera moved
+    if (stale) {
+      stale = false;
+      renderer.render(scene, camera);
+      placeLabels();
+    }
+    if (settling > 0) { settling--; wake(); }
+  }
+  controls.addEventListener('change', () => { requestFrame(); settle(); });
 
   // picking (side exits): reports the hit point in the part's own frame
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -226,8 +241,14 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   }
   let downAt = null;
   const el = renderer.domElement;
+  // three has rebuilt its own state by now, all but the clear colour
+  el.addEventListener('webglcontextrestored', applyTheme);
   el.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
-  el.addEventListener('pointermove', (e) => { if (!e.buttons && onHover) el.style.cursor = onHover(hit(e)) ? 'pointer' : ''; });
+  el.addEventListener('pointermove', (e) => {
+    // a drag against a pole emits no 'change' but stores damping, which would hold back the way out
+    if (e.buttons) settle();
+    else if (onHover) el.style.cursor = onHover(hit(e)) ? 'pointer' : '';
+  });
   el.addEventListener('pointerleave', () => onHover?.(null));
   el.addEventListener('pointerup', (e) => {
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
@@ -254,14 +275,16 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     },
     setMode(m) { mode = m; if (current) { orient(); frame('iso', true); } },
     getMode: () => mode,
-    setGrid(on) { showGrid = on; if (gridObj) gridObj.visible = on; },
+    setGrid(on) { showGrid = on; if (gridObj) gridObj.visible = on; requestFrame(); },
     setDims(on) { showDims = on; if (current) decorate(); },
     frame,
     marker(m) {
-      if (!m) { marker.visible = false; return; }
-      marker.scale.set(...m.scale);
-      marker.position.set(...m.pos);
-      marker.visible = true;
+      const key = m ? [...m.scale, ...m.pos].join() : '';
+      if (key === markerKey) return; // every pointer move over the part comes here
+      markerKey = key;
+      marker.visible = !!m;
+      if (m) { marker.scale.set(...m.scale); marker.position.set(...m.pos); }
+      requestFrame();
     },
     applyTheme() { applyTheme(); if (current) decorate(); },
     screenshot() {
