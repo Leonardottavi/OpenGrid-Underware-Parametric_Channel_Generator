@@ -111,7 +111,7 @@ export const ARC_EPS = 0.02;
 
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
 const num = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
-// a link or a caller may give a switch as text, and the text 'false' would count as true
+// a direct caller may give a switch as text, and the text 'false' would count as true (links arrive as booleans: fromHash)
 const flag = (v) => (typeof v === 'string' ? !['', '0', 'false'].includes(v) : !!v);
 const pick = (v, list) => (list.includes(v) ? v : list[0]);
 export const linear = (s) => s === 'straight' || s === 'ramp';

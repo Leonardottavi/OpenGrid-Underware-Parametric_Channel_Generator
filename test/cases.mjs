@@ -113,6 +113,8 @@ export const SCAD_CASES = [
   ['S', ['shape="S"'], { shape: 'S' }],
   ['Z right', ['shape="S"', 'path_style="straight"', 'offset_dir="right"'], { shape: 'S', pathStyle: 'straight', offsetDir: 'right' }],
   ['S W2 2x3', ['shape="S"', 'width_units=2', 'offset_units=2', 'trans_units=1', 'arm_a=0'], { shape: 'S', widthUnits: 2, offsetUnits: 2, transUnits: 1, armA: 0 }],
+  // the widest difference between the arc segments of the two models: see BOX_MM in test/scad.mjs
+  ['S offset 6', ['shape="S"', 'offset_units=6', 'trans_units=1'], { shape: 'S', offsetUnits: 6, transUnits: 1 }],
   ['Y1', ['shape="Y"'], { shape: 'Y' }],
   ['Y1s right', ['shape="Y"', 'path_style="straight"', 'y_branches="right"'], { shape: 'Y', pathStyle: 'straight', yBranches: 'right' }],
   ['Y2', ['shape="Y"', 'y_branches="both"', 'y_main=false'], { shape: 'Y', yBranches: 'both', yMain: false }],

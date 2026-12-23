@@ -94,8 +94,9 @@ exits_preset = "custom"; // [custom:Custom, none:None, all:All, left:Left only, 
 exits_left = "";
 // Straight/ramp, Custom: same for the right side
 exits_right = "";
-// Curve/T/X/S/Y: one character per wall joint, 1 = exit ("*" = all); order as in the web app: runs in layout
-// order, left wall then right wall, along the run; joints at junctions, open ends and tight curves are skipped
+// Order as in the web app: runs in layout order, left wall then right wall, along the run; joints at junctions,
+// open ends and tight curves are skipped. The Customizer shows only the line directly above the parameter.
+// Curve/T/X/S/Y: one character per wall joint, 1 = exit, 0 = wall ("*" = all)
 exits_joints = "";
 // Wall stub left above the floor at the exits (mm), at most the lower wall height - floor - 2
 open_height = 2.6; // [0:0.1:10]
@@ -252,7 +253,7 @@ minH = tf + CH + 1;
 is_linear = shape == "straight" || shape == "ramp";
 is_path = shape == "S" || shape == "Y";
 min_mult = ceil(minH / BASE_H * 4) / 4;   // lowest quarter step that clears the floor
-function wall_h(mm, mult) = height_mode == "mult" ? clampf(mult, min_mult, 4) * BASE_H : max(minH, mm);
+function wall_h(mm, mult) = height_mode == "mult" ? clampf(mult, min_mult, 4) * BASE_H : clampf(mm, minH, 80);
 H0 = wall_h(wall_height, height_mult);
 H1 = shape == "ramp" ? wall_h(wall_height_end, height_mult_end) : H0;
 H = max(H0, H1);   // built at the tallest height, the ramp lowers the floor

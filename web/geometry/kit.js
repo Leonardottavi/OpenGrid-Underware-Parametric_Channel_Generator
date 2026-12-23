@@ -92,10 +92,12 @@ export function chamferedExtrude(k, prof, Dz, ends = {}) {
   if (z1 < Dz - HOOK_CHAMFER) layers.push(prismZ(p1, z1, Dz - HOOK_CHAMFER));
   // (rounded: the plain quotient is a hair under 0.2 and moves vertices of the mesh)
   const n = 3, step = +(HOOK_CHAMFER / n).toFixed(4);
+  // the last layer always reaches the body: n rounded steps can stop short of it and leave loose pieces
+  const zAt = (i) => (i < n ? i * step : Math.max(n * step, HOOK_CHAMFER));
   for (let i = 0; i < n; i++) {
     const d = -(HOOK_CHAMFER - (i + 0.5) * step);
-    layers.push(prismZ(keep(p0.offset(d, 'Round', 2, 48)), i * step, (i + 1) * step),
-      prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - (i + 1) * step, Dz - i * step));
+    layers.push(prismZ(keep(p0.offset(d, 'Round', 2, 48)), zAt(i), zAt(i + 1)),
+      prismZ(keep(p1.offset(d, 'Round', 2, 48)), Dz - zAt(i + 1), Dz - zAt(i)));
   }
   return keep(Manifold.union(layers));
 }

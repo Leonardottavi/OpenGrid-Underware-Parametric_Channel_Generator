@@ -8,6 +8,15 @@
 import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, EXIT_HALF, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
 import { finish, makeLatch } from './kit.js';
 
+// Segments of an arc of outer radius r. revolve() puts all of them into the sweep, not into a full circle, so a
+// shorter arc gets fewer: the many slivers of a wide S or Y took the union up to 20 s. A quarter turn has steps of
+// 0.4 mm up to r = 41; above that they grow with the square root of r, which keeps the distance to the true arc.
+const arcSegments = (r, sweepDeg = 90) => {
+  const step = 0.4 * Math.max(1, Math.sqrt(r / 41));
+  const quarter = 4 * Math.max(16, Math.ceil(((Math.PI / 2) * r) / step / 4));
+  return Math.round(quarter * Math.min(1, sweepDeg / 90));
+};
+
 const sameWidths = (q) => ['B', 'C'].concat(q.shape === 'X' ? ['D'] : []).every((a) => armWidth(q, a) === q.widthUnits);
 
 // ---------------- layout: shape -> runs + arcs ----------------
@@ -350,10 +359,9 @@ export function buildChannelPart(k, q) {
 
   // ---------- arcs (revolved profiles) ----------
   for (const a of arcs) {
-    // full-circle segment count, multiple of 4 so quarter arcs end exactly on the joints
-    const full = 4 * Math.max(16, Math.ceil((2 * Math.PI * (a.R + Xo)) / 1.6 / 4));
+    const segments = arcSegments(a.R + Xo, a.sweepDeg);
     // tiny overlap at both ends so the arc always fuses with its neighbours
-    const ring = (pts, eps) => place(keep(k.cs(pts).revolve(full, a.sweepDeg + 2 * eps)), a.startDeg - eps, a.cx, a.cy);
+    const ring = (pts, eps) => place(keep(k.cs(pts).revolve(segments, a.sweepDeg + 2 * eps)), a.startDeg - eps, a.cx, a.cy);
     outers.push(ring(sideOuter(a.R), ARC_EPS));
     cavities.push(ring(sideInner(a.R), ARC_EPS));
   }
@@ -368,14 +376,14 @@ export function buildChannelPart(k, q) {
     const s = q.cornerEnd === 'left' ? -1 : 1;
     const a = (q.lengthUnits - 1) * S;
     const cx = s * (Xo + g), Rw = 2 * Xo + g;
-    const full = 4 * Math.max(16, Math.ceil((2 * Math.PI * Rw) / 1.6 / 4));
+    const segments = arcSegments(Rw);
     const outerProf = [[0, 0], [Rw - CH, 0], [Rw, CH], [Rw, H], [0, H]];
     const Ri = Rw - tw;
     const innerProf = F.chamferOk
       ? [[0, tf], [Ri - (Xi - F.xa), tf], [Ri, F.zb], [Ri, ZT], [0, ZT]]
       : [[0, tf], [Ri, tf], [Ri, ZT], [0, ZT]];
-    outers.push(place(keep(k.cs(outerProf).revolve(full, 90)), s < 0 ? 0 : 90, cx, a));
-    cavities.push(place(keep(k.cs(innerProf).revolve(full, 100)), s < 0 ? 0 : 80, cx, a));
+    outers.push(place(keep(k.cs(outerProf).revolve(segments, 90)), s < 0 ? 0 : 90, cx, a));
+    cavities.push(place(keep(k.cs(innerProf).revolve(segments, 100)), s < 0 ? 0 : 80, cx, a));
     opening.push({ s, ka: q.lengthUnits - 1, kb: q.lengthUnits, a, b: a + S, corner: true, cx });
   }
 

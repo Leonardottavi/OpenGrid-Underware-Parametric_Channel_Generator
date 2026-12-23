@@ -266,6 +266,16 @@ for (const key of ['latches', 'capStart', 'capEnd']) {
     for (const { x } of kept) x.delete();
   }
 }
+// wide curves: the build time goes with the triangles, which goes unnoticed on small parts. No time limit: machines differ.
+for (const [p, maxTri, volume, size] of [
+  [{ shape: 'S', widthUnits: 12 }, 8000, 145517.892, [362.4, 196, 22]],
+  [{ shape: 'Y', widthUnits: 6, yBranches: 'both' }, 8000, 77238.743, [222.4, 168, 22]],
+]) {
+  const r = buildChannel(wasm, p), name = `wide curve ${JSON.stringify(p)}`;
+  check(`${name}: same part`, r.status === 'NoError' && r.genus === 0 && Math.abs(r.volume / volume - 1) < 1e-5 && r.size.every((v, i) => Math.abs(v - size[i]) < 1e-3),
+    `status ${r.status} genus ${r.genus} vol ${r.volume.toFixed(3)} (${volume}) size ${r.size.map((v) => v.toFixed(3)).join(' x ')}`);
+  check(`${name}: fewer than ${maxTri} triangles`, r.numTri < maxTri, `${r.numTri}`);
+}
 // regression: every preset and OpenSCAD case still matches the recorded baseline
 {
   const { allCases, measure, loadBaseline } = await import('./baseline.mjs');
