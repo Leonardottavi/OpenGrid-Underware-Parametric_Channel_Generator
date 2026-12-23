@@ -3,6 +3,8 @@
 // A link must not stop it through the grid values either (clampParams in web/geometry/params.js).
 // Two open tabs must keep each other's stored items, also through the buttons of web/js/printlist.js.
 // newest() of web/js/builder.js gives the newest build; the buttons are not covered here.
+// The worker client replaces a worker that broke, web/js/worker.js refuses an invalid part, a failed picture is
+// built again, and a 3MF is valid XML whatever the names hold.
 import { execFile } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
@@ -228,14 +230,25 @@ for (const [what, change, want] of [
   }, [want, true]);
 }
 
-// 6. buttons of the print list, with another tab open. The page finds "three" through its import map, and the
-// worker is a list of jobs answered by hand: null is a part without a picture.
-registerHooks({
-  resolve: (name, context, next) => next(name === 'three' ? new URL('../web/vendor/three.module.min.js', import.meta.url).href : name, context),
-});
+// 6. buttons of the print list, with another tab open. The page finds "three" through its import map; a picture
+// needs WebGL, so here it is the result as text. The worker is a list of jobs answered by hand: null is a part
+// without a picture. A job may be sent during the call that asks for it or a moment later: tick() before reading the list.
+const REPLACED = { three: new URL('../web/vendor/three.module.min.js', import.meta.url).href, './thumbs.js': 'data:text/javascript,export const thumbnail = String;' };
+registerHooks({ resolve: (name, context, next) => next(REPLACED[name] ?? name, context) });
 const jobs = [];
-globalThis.Worker = class { postMessage({ id }) { jobs.push((result, error) => this.onmessage({ data: { id, result, error } })); } };
-const answerJob = (result, error) => { jobs.shift()(result, error); return new Promise((done) => { setImmediate(done); }); };
+let refusals = 0; // how many times "new Worker" throws from now on: never endless, so a client that retries for ever stops
+globalThis.Worker = class {
+  terminated = false;
+  constructor() { if (refusals > 0) { refusals--; throw new Error('refused'); } }
+  terminate() { this.terminated = true; }
+  postMessage({ id, params }) {
+    if (!this.terminated) jobs.push({ worker: this, id, params, reply: (data) => this.onmessage({ data: { id, ...data } }) });
+  }
+};
+const tick = () => new Promise((done) => { setImmediate(done); });
+const takeJob = async () => { await tick(); return jobs.shift(); }; // undefined: nothing was sent
+const answerJob = async (result, error) => { (await takeJob())?.reply({ result, error }); await tick(); };
+const answerAll = async (result, error) => { await tick(); while (jobs.length) await answerJob(result, error); };
 const triangle = { mesh: { vertProperties: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), triVerts: [0, 1, 2], numProp: 3 } };
 
 store = { 'uw-printlist': JSON.stringify([A, B]) };
@@ -262,11 +275,11 @@ check('"+" and "−" start from the quantity another tab stored', () => {
 }, [11, 19]);
 
 // "+" on both parts while the second is built: the file keeps the parts of the click, so a total taken after is wrong
-while (jobs.length) await answerJob(null);
+await answerAll(null);
 const finished = dialog.querySelector('#listDownload').on.click();
 await answerJob(triangle);
 for (const row of [0, 1]) rowButton(row, '+').on.click();
-while (jobs.length) await answerJob(triangle);
+await answerAll(triangle);
 await finished;
 check('the file name of a download has the number of parts in the file', () => +file[1].match(/\d+/)[0], new TextDecoder().decode(file[0]).split('<object ').length - 1);
 
@@ -296,7 +309,7 @@ addOnPage(A);
 addOnPage(B);
 check('Download is enabled by parts added after a click on an empty list', () => !dl.disabled, true);
 
-while (jobs.length) await answerJob(null); // the pictures: the next job is the first part of the download
+await answerAll(null); // the pictures: the next job is the first part of the download
 file = [new Uint8Array(), ''];
 const enabledAfter = [];
 let download;
@@ -312,7 +325,7 @@ for (const [what, act] of [
   act();
   if (!dl.disabled) enabledAfter.push(what);
 }
-while (jobs.length) await answerJob(triangle);
+await answerAll(triangle);
 await download;
 check('Download stays disabled while a download is prepared: enabled after', () => enabledAfter, []);
 check('a download holds the parts and quantities of the click', () => [...new TextDecoder().decode(file[0]).matchAll(/<object [^>]*name="([^"]*)"/g)].map((m) => m[1]),
@@ -328,14 +341,41 @@ for (const [what, error, emptied, want] of [
   addOnPage(A);
   const done = dl.on.click();
   if (emptied) clear();
-  while (jobs.length) await answerJob(triangle, error);
+  await answerAll(triangle, error);
   await done;
   check(`Download enabled after ${what}`, () => !dl.disabled, want);
 }
 
+clear();
+for (const radius of [5, 6, 7]) addOnPage({ ...A, id: `r${radius}`, hash: `radius=${radius}` });
+await tick(); // the first picture is being built, the other two wait
+const overtaking = dl.on.click();
+const order = [];
+for (let i = 0; i < 4; i++) {
+  const job = await takeJob();
+  order.push(job?.params.radius);
+  job?.reply({ result: triangle });
+}
+await answerAll(triangle);
+await overtaking;
+check('a download is built before the pictures that wait, with none between its parts: radius of the first 4 jobs', () => order, [5, 5, 6, 7]);
+
+const { picture, clearPictures } = await import(`../web/js/gallery.js?copy=${++copies}`); // no pictures yet
+const again = async (...answer) => { const url = picture('k', {}); await answerJob(...answer); return url; };
+const urls = [await again(undefined, 'no part'), await again('good'), await again('built twice')];
+check('a picture that failed is built again, a good one is not', () => urls, ['', 'good', 'good']);
+clearPictures(); // a theme change
+picture('k', {});
+clearPictures();
+const newer = picture('k', {});
+await answerJob(undefined, 'no part'); // the older request
+await answerJob('newer');
+const kept = [await newer, await again('built twice')];
+check('a picture stays when an older request for it failed', () => kept, ['newer', 'newer']);
+
 // 7. newest() of the worker client, in a copy of its own: the result or the error of the newest build. The
 // worker answers in the order of the requests, and a request that was replaced is never sent.
-while (jobs.length) await answerJob(null);
+await answerAll(null);
 const builder = await import(`../web/js/builder.js?copy=${++copies}`);
 const request = (lane) => { builder[lane]({}).catch(() => {}); };
 /** Ask now; what comes out: the result, { error } or, after a second, "still waiting". */
@@ -358,6 +398,7 @@ await answerJob('picture');
 await checkNewest('asked [while it runs, after it with a background job running, after that job]', [during, besideJob, askNewest()], ['first', 'first', 'first']);
 
 request('build'); // sent, and fails below
+await tick();
 const whileOld = askNewest();
 request('build'); // waits, and is replaced by the next one
 const whileReplaced = askNewest();
@@ -375,6 +416,140 @@ await checkNewest('that failed, asked [before, after]', [beforeError, askNewest(
 request('build');
 await answerJob('repaired');
 await checkNewest('after a failed one', [askNewest()], ['repaired']);
+
+// 8. a worker that broke is replaced. Each case has a client of its own; ask() notes under its name how a request ended.
+const newClient = async () => {
+  jobs.length = 0; // what a failed case left
+  const lanes = await import(`../web/js/builder.js?copy=${++copies}`);
+  const ended = {};
+  const ask = (lane, name) => { lanes[lane]({ name }).then((r) => { ended[name] = r; }, () => { ended[name] = 'rejected'; }); };
+  return { ask, ended };
+};
+/** Answer every job, at most 20 in case they never end; gives the jobs in the order they were sent. */
+const serve = async (answer = (job) => job.reply({ result: 'built' })) => {
+  const sent = [];
+  for (let job; sent.length < 20 && (job = await takeJob());) { sent.push(job); answer(job); }
+  await tick();
+  return sent;
+};
+const names = (sent) => sent.map((job) => job.params.name);
+
+for (const [what, breakIt] of [
+  ['onerror', (job) => job.worker.onerror({ message: 'lost' })],
+  ['a fatal reply', (job) => job.reply({ error: 'lost', fatal: true })],
+  ['a broken reply', (job) => job.reply({ error: 'lost', broken: true })],
+]) {
+  const { ask, ended } = await newClient();
+  ask('queue', 'running');
+  const lost = await takeJob();
+  ask('queue', 'picture');
+  ask('build', 'edited');
+  breakIt(lost);
+  const sent = await serve();
+  check(`waiting jobs after ${what}: [ended, sent, workers used, old one among them, old one terminated]`,
+    () => [ended, names(sent), new Set(sent.map((job) => job.worker)).size, sent.some((job) => job.worker === lost.worker), lost.worker.terminated],
+    [{ running: 'rejected', edited: 'built', picture: 'built' }, ['edited', 'picture'], 1, false, true]);
+
+  const idle = await newClient();
+  idle.ask('build', 'alone');
+  const last = await takeJob();
+  breakIt(last);
+  await tick();
+  idle.ask('build', 'next');
+  const [next] = await serve();
+  check(`next request after ${what} with nothing waiting: [ended, on a new worker]`, () => [idle.ended, !!next && next.worker !== last.worker], [{ alone: 'rejected', next: 'built' }, true]);
+}
+
+const plain = await newClient();
+plain.ask('queue', 'invalid');
+const refused = await takeJob();
+plain.ask('queue', 'next');
+refused.reply({ error: 'invalid mesh' });
+const after = await serve();
+check('a part that cannot be built does not cost the worker: [ended, on the same worker, terminated]', () => [plain.ended, after[0]?.worker === refused.worker, refused.worker.terminated],
+  [{ invalid: 'rejected', next: 'built' }, true, false]);
+
+const late = await newClient();
+late.ask('build', 'old');
+const old = await takeJob();
+late.ask('build', 'new');
+old.worker.onerror({ message: 'lost' });
+const current = await takeJob();
+for (const id of [old.id, current?.id]) {
+  for (const data of [{ result: 'late' }, { error: 'late', fatal: true }]) old.worker.onmessage?.({ data: { id, ...data } });
+}
+old.worker.onerror?.({ message: 'late' });
+await tick();
+const meanwhile = { ...late.ended };
+current?.reply({ result: 'built' });
+await tick();
+check('late messages of a replaced worker change nothing: [ended before the answer, after it]', () => [meanwhile, late.ended], [{ old: 'rejected' }, { old: 'rejected', new: 'built' }]);
+
+for (const [what, times, waiting] of [
+  ['once', 1, { edited: 'rejected', picture: 'built' }],
+  ['every time', 50, { edited: 'rejected', picture: 'rejected' }],
+]) {
+  const { ask, ended } = await newClient();
+  ask('queue', 'running');
+  const lost = await takeJob();
+  ask('queue', 'picture');
+  ask('build', 'edited');
+  refusals = times;
+  lost.worker.onerror({ message: 'lost' });
+  await serve();
+  refusals = 0;
+  ask('build', 'later');
+  await serve();
+  check(`a new worker that cannot start ${what}, then can: how the requests ended`, () => ended, { running: 'rejected', ...waiting, later: 'built' });
+}
+
+const hopeless = await newClient();
+for (const name of ['a', 'b', 'c']) hopeless.ask('queue', name);
+hopeless.ask('build', 'edited');
+const tried = await serve((job) => job.worker.onerror({ message: 'lost' }));
+check('a worker that always fails gets each job once: [sent, ended]', () => [names(tried).sort(), hopeless.ended],
+  [['a', 'b', 'c', 'edited'], { a: 'rejected', b: 'rejected', c: 'rejected', edited: 'rejected' }]);
+
+const start = await newClient();
+start.ask('queue', 'picture');
+start.ask('build', 'edited');
+const started = await serve();
+check('a build asked right after a picture is sent first', () => names(started), ['edited', 'picture']);
+
+// 9. the real worker with the real engine: only its "self" is replaced
+const replies = [];
+globalThis.self = { postMessage: (data) => { replies.push(data); } };
+await import('../web/js/worker.js');
+/** How the worker answers: [has a result with triangles, has an error text, says it is broken]. */
+const workerSays = async (params) => {
+  await self.onmessage({ data: { id: 1, params } });
+  const { result, error, broken } = replies.pop() ?? {};
+  return [result?.numTri > 0, typeof error === 'string' && error !== '', !!broken];
+};
+// a memory fault of the engine cannot be had at will: it is thrown while the part is built
+const throwing = (error) => ({ get shape() { throw error; } });
+for (const [what, params, want] of [
+  ['a good part', {}, [true, false, false]],
+  ['a part whose mesh is invalid', { pitch: 20, edgeGap: 5, wallThickness: 5 }, [false, true, false]],
+  ['a part that throws', throwing(new Error('no part')), [false, true, false]],
+  ['an engine that broke', throwing(new WebAssembly.RuntimeError('memory access out of bounds')), [false, true, true]],
+]) {
+  const got = await workerSays(params);
+  check(`worker, ${what}: [result, error, broken]`, () => got, want);
+}
+
+// 10. names in a 3MF: what XML 1.0 forbids is not written, not even as a character reference; the rest stays
+const { meshTo3MF } = await import('../web/js/export.js');
+const FORBIDDEN = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+const bad = [...Array(32).keys(), 0xD800, 0xDFFF, 0xFFFE, 0xFFFF].filter((c) => ![9, 10, 13].includes(c)).map((c) => String.fromCharCode(c));
+const good = '\t\n\r \x7F\u{D7FF}\u{E000}\u{FFFD}\u{10000}\u{10FFFF}é😀';
+const xml = new TextDecoder().decode(meshTo3MF(triangle.mesh, `${bad.join('-')}|${good}`));
+for (const [where, pattern] of [['part name', /<object [^>]*name="([^"]*)"/], ['title', /<metadata name="Title">([^<]*)</]]) {
+  check(`3MF ${where}: [forbidden characters, allowed ones kept]`, () => {
+    const text = xml.match(pattern)[1].replace(/&#(x?)([\da-f]+);/gi, (_, hex, n) => String.fromCodePoint(parseInt(n, hex ? 16 : 10)));
+    return [(text.match(FORBIDDEN) ?? []).length, text.endsWith(`|${good}`)];
+  }, [0, true]);
+}
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

@@ -8,9 +8,15 @@ import { favourites, fromHash } from './state.js';
 import { h } from './controls.js';
 
 const pics = new Map(); // key -> Promise<dataURL>
-/** Picture of a configuration, rendered once in the background and cached. */
+/** Picture of a configuration, rendered once in the background and cached; '' when it failed. */
 export function picture(key, params) {
-  if (!pics.has(key)) pics.set(key, queue(params).then((r) => (r ? thumbnail(r) : '')).catch(() => ''));
+  if (!pics.has(key)) {
+    const pic = queue(params).then((r) => (r ? thumbnail(r) : '')).catch(() => {
+      if (pics.get(key) === pic) pics.delete(key); // tried again at the next request; a newer picture stays
+      return '';
+    });
+    pics.set(key, pic);
+  }
   return pics.get(key);
 }
 export const clearPictures = () => pics.clear();

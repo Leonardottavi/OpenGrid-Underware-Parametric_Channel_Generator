@@ -1,11 +1,13 @@
 // Geometry worker: builds parts off the main thread, so the interface never freezes.
 // Request: { id, params }  ->  reply: { id, result } or { id, error }. The mesh arrays are transferred.
+// An error has fatal: true when the engine could not be loaded, broken: true when it crashed: this worker is of no more use.
 import Module from '../vendor/manifold.js';
 import { buildPart, describe } from '../geometry.js';
 
 const ready = Module().then((m) => { m.setup(); return m; });
 
-self.onmessage = async ({ data: { id, params } }) => {
+self.onmessage = async ({ data }) => {
+  const { id } = data;
   let wasm;
   try {
     wasm = await ready;
@@ -15,7 +17,8 @@ self.onmessage = async ({ data: { id, params } }) => {
   }
   try {
     const t0 = performance.now();
-    const r = buildPart(wasm, params);
+    const r = buildPart(wasm, data.params);
+    if (r.status !== 'NoError') throw new Error(`invalid mesh (${r.status})`); // it must not reach a print file
     const { vertProperties, triVerts, numProp } = r.mesh;
     const mesh = { vertProperties: new Float32Array(vertProperties), triVerts: new Uint32Array(triVerts), numProp };
     const result = {
@@ -25,6 +28,7 @@ self.onmessage = async ({ data: { id, params } }) => {
     };
     self.postMessage({ id, result }, [mesh.vertProperties.buffer, mesh.triVerts.buffer]);
   } catch (e) {
-    self.postMessage({ id, error: String(e?.message || e) });
+    const broken = e instanceof WebAssembly.RuntimeError; // its memory can be damaged
+    self.postMessage({ id, error: String(e?.message || e), ...(broken && { broken }) });
   }
 };

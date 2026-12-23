@@ -61,7 +61,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       let k = 0;
       for (const it of items) {
         label.textContent = t('listBuilding', { n: ++k, m: items.length });
-        const r = await queue(fromHash(it.hash));
+        const r = await queue(fromHash(it.hash), true); // before the pictures that wait
         const mesh = transformMesh(r.mesh, r.printTransform);
         for (let i = 0; i < (it.qty || 1); i++) objects.push({ mesh, name: it.qty > 1 ? `${it.name} (${i + 1})` : it.name });
       }

@@ -79,7 +79,8 @@ export function arrange(bounds, bed = 250, gap = 6) {
 }
 
 const f = (x) => (Math.round(x * 1e5) / 1e5).toString();
-const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+const NOT_XML = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu; // forbidden by XML 1.0, also as a reference
+const esc = (s) => String(s).replace(NOT_XML, '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 
 // ---- minimal ZIP writer (store, no compression) ----
 const CRC_TABLE = (() => {

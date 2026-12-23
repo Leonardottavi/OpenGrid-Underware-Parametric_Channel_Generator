@@ -2,7 +2,7 @@
 import { DEFAULTS, transformMesh, snapPlan, toggleSnap } from '../geometry.js';
 import * as state from './state.js';
 import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
-import { createPanel } from './controls.js';
+import { createPanel, h } from './controls.js';
 import { createViewer } from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
@@ -35,7 +35,13 @@ $('themeBtn').addEventListener('click', () => {
   onTheme();
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme);
-function onTheme() { themeIcon(); viewer.applyTheme(); clearPictures(); }
+function onTheme() {
+  themeIcon();
+  viewer.applyTheme();
+  clearPictures(); // they have the colours of the theme; a closed dialog asks for new ones when it opens
+  if ($('gallery').open) gallery.render();
+  if ($('listDlg').open) list.render();
+}
 
 // ---------------- toast ----------------
 let toastTimer = 0;
@@ -198,8 +204,10 @@ function renderStats() {
   rows.push(['stVolume', `${fmt(last.volume / 1000)} cm³`], ['stWeight', `≈ ${fmt((last.volume / 1000) * PLA_DENSITY)} g`]);
   const wide = rows.filter((r) => r[2]);
   const main = rows.filter((r) => !r[2]);
-  $('stats').innerHTML = [...main, ...wide].map(([k, v, w]) => `<div class="stat${w ? ' wide' : ''}"><span>${t(k)}</span><b title="${v}">${v}</b></div>`).join('')
-    + `<small>${last.numTri.toLocaleString()} ${t('triangles')} · ${Math.round(last.ms)} ms</small>`;
+  $('stats').replaceChildren(
+    ...[...main, ...wide].map(([k, v, w]) => h('div', { class: `stat${w ? ' wide' : ''}` }, h('span', {}, t(k)), h('b', { title: v }, v))),
+    h('small', {}, `${last.numTri.toLocaleString()} ${t('triangles')} · ${Math.round(last.ms)} ms`),
+  );
 }
 
 function syncUI() {
@@ -215,7 +223,9 @@ function syncUI() {
 // ---------------- build ----------------
 const buildError = (e) => (e.fatal ? t('errWasm') : t('errBuild')) + (e.message || e);
 let busyTimer = 0;
+let runs = 0; // the busy sign and the error belong to the newest run
 async function rebuild() {
+  const run = ++runs;
   clearTimeout(busyTimer);
   busyTimer = setTimeout(() => { $('busy').hidden = false; }, 150);
   try {
@@ -228,29 +238,35 @@ async function rebuild() {
     state.writeHash();
   } catch (e) {
     console.error(e);
+    if (run !== runs) return;
     $('err').textContent = buildError(e);
     $('err').hidden = false;
   } finally {
-    clearTimeout(busyTimer);
-    $('busy').hidden = true;
+    if (run === runs) {
+      clearTimeout(busyTimer);
+      $('busy').hidden = true;
+    }
   }
 }
 state.onChange(() => { syncUI(); rebuild(); });
 
 // ---------------- export ----------------
+function saveLink(href, name) {
+  const a = h('a', { href, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+}
 function download(bytes, name, mime) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.appendChild(a); a.click(); a.remove();
+  saveLink(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-// `last` can be older than the settings on the panel, so a download waits for the newest build
-function downloadBtn(id, ext, toBytes) {
+// `last` can be older than the settings on the panel, so a file waits for the newest build
+function fileBtn(id, save) {
   $(id).addEventListener('click', async () => {
     $(id).disabled = true; // one file per click, also when the build is slow
     try {
       const r = await newest();
-      if (r) download(toBytes(transformMesh(r.mesh, r.printTransform), r.params), fileName(r.params, ext), `model/${ext}`);
+      if (r) save(r);
     } catch (e) {
       toast(buildError(e));
     } finally {
@@ -258,8 +274,10 @@ function downloadBtn(id, ext, toBytes) {
     }
   });
 }
-downloadBtn('dlstl', 'stl', meshToSTL);
-downloadBtn('dl3mf', '3mf', (mesh, q) => meshTo3MF(mesh, fileName(q, '').slice(0, -1)));
+const downloadPart = (r, ext, toBytes) => download(toBytes(transformMesh(r.mesh, r.printTransform)), fileName(r.params, ext), `model/${ext}`);
+fileBtn('dlstl', (r) => downloadPart(r, 'stl', meshToSTL));
+fileBtn('dl3mf', (r) => downloadPart(r, '3mf', (mesh) => meshTo3MF(mesh, fileName(r.params, '').slice(0, -1))));
+fileBtn('shotBtn', (r) => saveLink(viewer.screenshot(), fileName(r.params, 'png')));
 $('share').addEventListener('click', async () => {
   state.writeHash();
   try { await navigator.clipboard.writeText(location.href); toast(t('copied')); } catch { toast(t('copyFail')); }
@@ -291,10 +309,6 @@ function toggleBtn(id, fn) {
 }
 toggleBtn('gridBtn', (on) => viewer.setGrid(on));
 toggleBtn('dimsBtn', (on) => viewer.setDims(on));
-$('shotBtn').addEventListener('click', () => {
-  const a = Object.assign(document.createElement('a'), { href: viewer.screenshot(), download: fileName(state.getParams(), 'png') });
-  document.body.appendChild(a); a.click(); a.remove();
-});
 
 // ---------------- history and keyboard ----------------
 $('undo').addEventListener('click', state.undo);

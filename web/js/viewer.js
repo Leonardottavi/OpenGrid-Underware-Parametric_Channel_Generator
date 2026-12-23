@@ -264,6 +264,9 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
       marker.visible = true;
     },
     applyTheme() { applyTheme(); if (current) decorate(); },
-    screenshot: () => renderer.domElement.toDataURL('image/png'),
+    screenshot() {
+      renderer.render(scene, camera); // show() only prepares the scene: the canvas can still hold the previous part
+      return renderer.domElement.toDataURL('image/png');
+    },
   };
 }
