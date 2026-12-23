@@ -1,5 +1,5 @@
 // Control panel generated from the part registry (parts.js).
-// renderPanel(root, shape) builds the groups of a shape; update(q) refreshes values, limits and visibility.
+// createPanel builds the groups of a shape; update(q) refreshes values, limits and visibility.
 import { DEFAULTS } from '../geometry.js';
 import { SHAPES } from './parts.js';
 import { t, getLang } from './i18n.js';
@@ -163,7 +163,6 @@ export function createPanel(root, { set, hover }) {
       }
       for (const it of items) it.update(q);
     },
-    marker: exits.marker,
   };
 }
 export { h, num };

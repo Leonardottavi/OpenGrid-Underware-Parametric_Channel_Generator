@@ -97,7 +97,7 @@ for (const p of [
   const q = r.params;
   const Hmax = Math.max(q.H0, q.H1);
   const topOk = Math.abs(r.bbox.max[2] - (Hmax + 3.4)) < 1e-3;
-  // printed: floor flat on the bed -> lowest vertices at z = 0, and >= 8 of them (floor corners)
+  // printed: floor flat on the bed -> lowest vertices at z = 0, and at least 4 of them (floor corners)
   const m = transformMesh(r.mesh, r.printTransform);
   const zs = [];
   for (let i = 2; i < m.vertProperties.length; i += m.numProp) zs.push(m.vertProperties[i]);

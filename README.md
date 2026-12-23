@@ -138,7 +138,7 @@ npm test
 ```
 
 - confronta volume e ingombro dei pezzi generati con i 3MF originali e controlla le regole dei pezzi;
-- confronta 92 configurazioni con i valori salvati in `test/baseline.json` (eventuali cambi di geometria
+- confronta le configurazioni di riferimento con i valori salvati in `test/baseline.json` (eventuali cambi di geometria
   non voluti); dopo una modifica voluta si aggiorna con `node test/baseline.mjs --write`;
 - controlla il registro dei pezzi: ogni testo esiste in italiano e inglese, limiti e preset sono coerenti.
 
@@ -152,5 +152,5 @@ Genera con OpenSCAD (WebAssembly) le stesse configurazioni e confronta i volumi 
 ## Note
 
 Per una T o una curva verso sinistra, specchia il pezzo nello slicer.
-Le uscite per singola giunzione si scelgono solo su dritti e rampe; sugli altri pezzi
-si usano le aperture a cella intera o i raccordi.
+Le uscite per singola giunzione si scelgono su tutti i canali, a ogni giunzione della griglia dove la parete c'è;
+per un passaggio più largo si usano le aperture a cella intera o i raccordi.

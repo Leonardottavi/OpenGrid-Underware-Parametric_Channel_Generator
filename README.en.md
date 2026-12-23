@@ -140,7 +140,7 @@ npm test
 ```
 
 - compares volume and size of the generated parts with the original 3MF files and checks the part rules;
-- compares 92 configurations with the values stored in `test/baseline.json` (unwanted geometry changes);
+- compares the reference configurations with the values stored in `test/baseline.json` (unwanted geometry changes);
   after an intended change, update it with `node test/baseline.mjs --write`;
 - checks the part registry: every text exists in Italian and English, limits and presets are consistent.
 
@@ -154,5 +154,5 @@ It is slow (a few minutes): narrow it with a filter, e.g. `npm run test:scad -- 
 ## Notes
 
 For a T or a curve to the left, mirror the part in the slicer.
-Per-joint side exits are only available on straight channels and ramps; on the other parts use
-whole-cell openings or the junction pieces.
+Per-joint side exits are available on every channel part, at each grid joint where the wall is there; for a wider
+opening use whole-cell openings or the junction pieces.

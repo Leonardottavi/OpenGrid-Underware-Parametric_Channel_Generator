@@ -182,7 +182,7 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 /* exits editor */
 .snaps { display: grid; gap: 8px; }
 .snaps svg { display: block; width: 100%; height: auto; max-height: 340px; overflow: visible; }
-.snaps .sn-plate { fill: var(--bg-2, rgba(127,127,127,.08)); stroke: var(--line-strong); stroke-width: .6; }
+.snaps .sn-plate { fill: rgba(127,127,127,.08); stroke: var(--line-strong); stroke-width: .6; }
 .snaps .sn-grid { stroke: var(--line-strong); stroke-width: .35; stroke-dasharray: 1.5 1.5; }
 .snaps .sn-slot { cursor: pointer; outline: none; }
 .snaps .sn-hit { fill: transparent; transition: fill .12s; }

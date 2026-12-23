@@ -109,10 +109,10 @@ export function createExits({ set, hover }) {
     };
     for (const a of [A, B]) {
       if (a.len <= 0) continue;
-      const g = arm(a), y0 = a === B ? 0 : 0;
-      mk('rect', { x: -Xo, y: y0, width: 2 * Xo, height: a.len, class: 'ex-floor' }, g);
-      mk('rect', { x: -Xo, y: y0, width: Xo - Xi, height: a.len, class: 'ex-wall' }, g);
-      mk('rect', { x: Xi, y: y0, width: Xo - Xi, height: a.len, class: 'ex-wall' }, g);
+      const g = arm(a);
+      mk('rect', { x: -Xo, y: 0, width: 2 * Xo, height: a.len, class: 'ex-floor' }, g);
+      mk('rect', { x: -Xo, y: 0, width: Xo - Xi, height: a.len, class: 'ex-wall' }, g);
+      mk('rect', { x: Xi, y: 0, width: Xo - Xi, height: a.len, class: 'ex-wall' }, g);
     }
     if (G.curve) { ring(R - Xo, R + Xo, 'ex-floor'); ring(R + Xi, R + Xo, 'ex-wall'); if (R - Xi > 0) ring(R - Xo, R - Xi, 'ex-wall'); }
     G.cells.forEach((c) => { const g = arm(c); for (const y of [c.yA, c.yB]) mk('line', { x1: -Xi, x2: Xi, y1: y, y2: y, class: 'ex-cell' }, g); });

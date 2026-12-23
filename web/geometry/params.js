@@ -19,7 +19,7 @@ export const DEFAULTS = Object.freeze({
   widthD: 0,             // X: width of the left branch, 0 = same
   shiftA: 0, shiftB: 0, shiftC: 0, shiftD: 0, // T / X: arm narrower than the junction, offset of its centre
                          // from the junction centre in half cells (− = X−/Y−), snapped so its walls sit on the grid
-  radius: 1,             // L: 0 = sharp corner, 1..4 = curve radius in cells
+  radius: 1,             // L: 0 = sharp corner, 1..6 = curve radius in cells (the panel offers up to 4)
   offsetUnits: 1,        // S/Y: sideways offset (cells)
   transUnits: 1,         // S/Y: length of the offset part (cells)
   offsetDir: 'left',     // S: 'left' | 'right'
@@ -81,8 +81,8 @@ export const DEFAULTS = Object.freeze({
   winderDepth: 1,        // winder: depth along the snap (cells)
   winderCable: 7,        // winder: cable diameter, only for the capacity estimate (mm)
   winderSlots: '',       // winder: snap rails, one digit per column like holderSlots ('' = all, one snap each)
-  slotPos: 'top',        // hook/holder/winder: where the snap stops along the depth: 'bottom' | 'center' | 'top' | 'mm'
-  slotPosMm: 14,         // hook/holder/winder: snap centre from the bottom (z = 0) when slotPos = 'mm'
+  slotPos: 'top',        // hook: where the snap stops along the depth: 'bottom' | 'center' | 'top' | 'mm'
+  slotPosMm: 14,         // hook: snap centre from the bottom (z = 0) when slotPos = 'mm'
   pitch: 28,             // openGrid pitch – do not change for openGrid
   edgeGap: 0.8,          // clearance between neighbouring parts on the grid
 });
