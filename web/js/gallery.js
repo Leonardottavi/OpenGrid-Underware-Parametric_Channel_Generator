@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { queue } from './builder.js';
 import { thumbnail } from './thumbs.js';
 import { favourites, fromHash } from './state.js';
-import { h } from './controls.js';
+import { h, icon } from './controls.js';
 import { arrows, choose, keepFocus } from './focus.js';
 
 let view3d = true;
@@ -15,12 +15,7 @@ export const withoutPictures = () => { view3d = false; };
 /** The symbol of the shape in place of its picture; null when there are pictures. */
 export function symbol(params) {
   if (view3d) return null;
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
-  for (const [k, v] of Object.entries({ class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  path.setAttribute('d', SHAPES[clampParams(params).shape].icon);
-  svg.append(path);
-  return svg;
+  return icon(SHAPES[clampParams(params).shape].icon);
 }
 
 const pics = new Map(); // key -> Promise<dataURL>
@@ -36,6 +31,8 @@ export function picture(key, params) {
   }
   return pics.get(key);
 }
+/** Asking for this one starts no build. */
+export const hasPicture = (key) => pics.has(key);
 export const clearPictures = () => pics.clear();
 
 const SNAP_FILES = [

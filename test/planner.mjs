@@ -622,7 +622,8 @@ check('side: a part that was built while Project was shown is in view afterwards
 }, [true, true]);
 
 check('side: the pictures of the gallery are made while Part is shown: jobs in Part, in Project, in Add part, in Project again, back in Part', async () => {
-  await start({ hash: '#shape=L', stored: keep(TURN) });
+  // a board without parts: the parts of a project have pictures of their own
+  await start({ hash: '#shape=L', stored: keep(project()) });
   await answerAll();
   await advance(2000);
   const waiting = [jobs.length];
@@ -770,10 +771,10 @@ for (const [what, cell, make] of [
     await make();
     await plan('Enter');
     await pick('planMode', 'select');
-    const selected = [isShown('pjSel')];
+    const isSelected = () => !need('pjSel').textContent.includes(text('pjSelNone')), selected = [isSelected()];
     await pointer('down', cell);
     await undoKey();
-    selected.push(isShown('pjSel'));
+    selected.push(isSelected());
     for (const type of ['move', 'up']) await pointer(type, [8, 6]);
     return [selected, [kept().routes, kept().parts, isShown('planStep')]];
   }, [[true, false], [[], [], false]]);
@@ -928,6 +929,46 @@ check('list: later changes stay on their side: [items sent, list after a wider p
   await useEntry(`remove:${items[0].id}`);
   return [items.length, listStays, keptText() === before, list().length];
 }, [3, true, true, 2]);
+/** Type a wall height in this group and go to `target`, as Tab or a press does: the value is given while nothing has the
+ *  focus, and `target` was chosen before. Gives the height stored, and whether `target` was there until the end of the press. */
+async function typeAndGo(group, target, isPress) {
+  const field = reach(await inView(document.querySelector(`#${group} [data-key=wallHeight] input[type=number]`) ?? fault(`no wall height in #${group}`)));
+  field.value = 30;
+  if (isPress) target.fire('pointerdown');
+  field.blur();
+  field.fire('change');
+  const { settings, routes: [first] } = kept(), stored = group === 'pjSel' ? first.wallHeight : settings.wallHeight;
+  target.focus();
+  if (isPress) await advance(100);
+  const stayed = target.isConnected;
+  if (isPress) { target.fire('pointerup'); target.click(); }
+  await advance(1);
+  return [stored, stayed];
+}
+for (const group of ['pjSel', 'pjSettings']) {
+  check(`list: a height typed in #${group}, then Tab and a press on a row: each [stored at once, target stays, focus], then [selected, wall in the parts list]`, async () => {
+    const seen = [];
+    for (const isPress of [false, true]) {
+      await open(TWO);
+      await useEntry('route:r1');
+      const went = await typeAndGo(group, await inView(entry('route:r2')), isPress);
+      seen.push([...went, document.activeElement.dataset.focus]);
+    }
+    return [...seen, [need('pjSelBody').textContent.includes(route(2)), need('pjPartsList').textContent.includes('30 mm')]];
+  }, [[30, true, 'route:r2'], [30, true, 'route:r2'], [true, true]]);
+}
+check('list: parts that look different have different names: [rows], [items], the name of a place', async () => {
+  const jog = project([[[2, 1], [2, 2], [3, 2], [3, 3], [3, 4]], [[6, 1], [6, 2]], [[8, 1], [8, 2]], [[11, 1], [11, 2], [10, 2], [10, 3], [10, 4]]], {}, { turns: 'sharp', longest: 2 });
+  jog.routes[2].closeEnd = true;
+  await open(jog);
+  // the last route is the mirror of the first: its corners do not fit in the place of the others
+  const corners = [text('pjToRight', { a: text('pOL') }), text('pjToLeft', { a: text('pOL') })], names = [...corners, text('shStraight'), text('pjClosedOne', { a: text('shStraight') })].sort(), rows = need('pjPartsList').querySelectorAll('summary b').map((b) => b.textContent);
+  await use('pjSend');
+  const corner = need('pjPartsList').querySelectorAll('details.litem').find((row) => row.querySelector('b').textContent === corners[0]) ?? fault('no open corner in the list');
+  await use(corner.querySelector('summary'));
+  await use(need('pjPartsList').querySelectorAll('.places button')[0]);
+  return [isDeepStrictEqual([...new Set(rows)].sort(), names), isDeepStrictEqual([...new Set(list().map((x) => x.name))].sort(), names.map((name) => `Desk · ${name}`)), need('pjSelBody').querySelector('b').textContent === corners[0]];
+}, [true, true, true]);
 for (const reply of ['add', 'replace']) {
   check(`list: a list that the browser refuses, after "${reply}": [said, stored as before, items in the dialog, number in the bar]`, async () => {
     await withList(TURN, [OWN]);

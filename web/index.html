@@ -153,11 +153,15 @@
     </section>
     <aside class="panel" id="pjPanel" hidden>
       <div class="panel-scroll">
-        <details id="pjSel" class="group" hidden><summary><span class="gtitle" data-i18n="pjSelection">Selezione</span><span class="chev" aria-hidden="true"></span></summary><div id="pjSelBody" class="gbody"></div></details>
+        <details id="pjSel" class="group"><summary><span class="gtitle" data-i18n="pjSelection">Selezione</span><span class="chev" aria-hidden="true"></span></summary><div id="pjSelBody" class="gbody"></div></details>
+        <details id="pjContents" class="group"><summary><span class="gtitle"><span data-i18n="pjContents">Contenuto</span> <span id="pjContentsN"></span></span><span class="chev" aria-hidden="true"></span></summary><div class="gbody"></div></details>
+        <details id="pjProblemList" class="group"><summary><span class="gtitle"><span data-i18n="pjProblems">Problemi</span> <span id="pjProblemListN"></span></span><span class="chev" aria-hidden="true"></span></summary><div class="gbody"></div></details>
+        <details id="pjPartsList" class="group"><summary><span class="gtitle"><span data-i18n="pjParts">Pezzi</span> <span id="pjPartsListN"></span></span><span class="chev" aria-hidden="true"></span></summary><div class="gbody"></div></details>
         <div id="pjSettings"></div>
       </div>
       <footer class="dock">
-        <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div><div class="stat"><span data-i18n="pjProblems">Problemi</span><b id="pjProblems"></b></div></div>
+        <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div><button id="pjToProblems" class="stat" type="button"><span data-i18n="pjProblems">Problemi</span><b id="pjProblems"></b></button></div>
+        <button id="pjSend" class="primary" type="button"><svg class="ico"><use href="#i-list"/></svg><span data-i18n="pjSend">Manda alla lista di stampa</span></button>
         <button id="pjSave" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSave">Salva su file</span></button>
       </footer>
     </aside>

@@ -43,6 +43,7 @@ function onTheme() {
   clearPictures(); // they have the colours of the theme; a closed dialog asks for new ones when it opens
   if ($('gallery').open) gallery.render();
   if ($('listDlg').open) list.render();
+  planner?.render();
 }
 
 // ---------------- toast ----------------
@@ -217,7 +218,7 @@ const steps = () => (state.getSide() === 'project' ? planner : state);
 function showSide(side) {
   if (side === state.getSide()) return;
   const project = side === 'project';
-  if (project) planner ??= createPlanner({ toast, download, onState: syncBar });
+  if (project) planner ??= createPlanner({ toast, download, onState: syncBar, onSent: () => list.render() });
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;

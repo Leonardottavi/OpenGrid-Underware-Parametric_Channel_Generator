@@ -1,9 +1,10 @@
 // Print list: collect several configured parts (with quantities) and download them as one 3MF,
 // already laid out on the print bed.
-import { transformMesh } from '../geometry.js';
+import { clampParams, transformMesh } from '../geometry.js';
 import { t } from './i18n.js';
 import { SLOW_MS, buildError, queue, stop } from './builder.js';
-import { printList, fromHash } from './state.js';
+import { MOST, fromHash, printList, snapshot, toHash } from './state.js';
+import { shapeName } from './plan-texts.js';
 import { picture, symbol } from './gallery.js';
 import { fileName } from './naming.js';
 import { meshesTo3MF, meshBounds, arrange } from './export.js';
@@ -12,6 +13,20 @@ import { holdFocus, keepFocus, say } from './focus.js';
 
 /** Name of a part of the list, also when it was saved without one. */
 const partName = (it) => it.name || fileName(fromHash(it.hash), '3mf');
+
+/** The link of a part. A link leaves out rails that are all there, and beside a holderMount that says less they would not
+ *  come back: then they are written out. */
+export function hashOf(params) {
+  const hash = toHash(params), { holderSlots } = clampParams(params);
+  return clampParams(fromHash(hash)).holderSlots === holderSlots ? hash : `${hash}&holderSlots=${holderSlots}`;
+}
+/** What a project becomes in the list: one item for each different part, or several when there are more than one can hold. */
+export function itemsOf(project, layout) {
+  return layout.rows.flatMap(({ params, number }) => {
+    const name = `${project.name} · ${shapeName(params)}`, hash = hashOf(params);
+    return Array.from({ length: Math.ceil(number / MOST) }, (_, i) => ({ ...snapshot(name, hash), qty: Math.min(MOST, number - i * MOST) }));
+  });
+}
 
 export function createPrintList(dialog, { onEdit, download, toast }) {
   const body = dialog.querySelector('#listBody');
@@ -56,7 +71,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       const button = (act, name, text, onclick) => h('button', { type: 'button', 'data-focus': `${act}:${it.id}`, 'aria-label': name, onclick }, text);
       const step = (d) => {
         const now = printList.all().find((x) => x.id === it.id); // another tab may have changed or removed it
-        if (now) printList.update(it.id, { qty: Math.max(1, Math.min(50, (now.qty || 1) + d)) });
+        if (now) printList.update(it.id, { qty: Math.max(1, Math.min(MOST, (now.qty || 1) + d)) });
         render();
       };
       return h('div', { class: 'litem' },

@@ -2,28 +2,24 @@
 // is done with a pointer has a button here.
 import { setCrossing, setRoute } from './project.js';
 import { glyphOf } from './plan-drawing.js';
-import { junctionName, listNames, partName, placeOf, routeName, whyText } from './plan-texts.js';
-import { h, keepOpen, num } from './controls.js';
-import { arrows, choose, keepFocus } from './focus.js';
+import { junctionName, listNames, partName, partPlace, placeOf, routeName, whyText } from './plan-texts.js';
+import { longList } from './planner-lists.js';
+import { createPanel, h, icon, keepOpen, num, warning } from './controls.js';
+import { afterLeaving, arrows, choose, keepFocus } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const NS = 'http://www.w3.org/2000/svg';
 const hint = (text, id = null) => h('small', { class: 'hint', id }, text);
 
-function picture(d, box) {
-  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
-  for (const [k, v] of Object.entries({ class: 'ico', viewBox: box, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  path.setAttribute('d', d);
-  svg.append(path);
-  return svg;
-}
-const tick = () => picture('m5 12 5 5 9-10', '0 0 24 24');
-const warning = () => picture('M12 4 2.5 20h19zM12 10v4M12 17h.01', '0 0 24 24');
+const tick = () => icon('m5 12 5 5 9-10');
 
-/** `change(fn, key)` and `locked()` are those of the planner; `now()` gives { project, layout }. */
-export function createSelection({ plan, change, locked, now }) {
-  const group = $('pjSel'), body = $('pjSelBody');
+/** `change(fn, key)` and `locked()` are those of the planner; `now()` gives { project, layout }. `controls`: those of the
+ *  project settings `width` and `wallHeight`, of which a route can have values of its own. */
+export function createSelection({ plan, change, locked, now, controls }) {
+  const group = $('pjSel'), title = group.querySelector('summary');
+  // the two values stand between what is drawn again: a slider that is replaced while it is dragged would stop
+  const [head, width, between, wallHeight, foot] = [0, 1, 2, 3, 4].map((i) => h('div', { class: i % 2 ? null : 'flat' })), body = $('pjSelBody');
+  body.append(head, width, between, wallHeight, foot);
   keepOpen(group, 'project:selection', true);
   // Off while another tab waits for an answer: a press then says why nothing happens, as each change does.
   const off = () => (locked() ? 'true' : null);
@@ -58,8 +54,41 @@ export function createSelection({ plan, change, locked, now }) {
       h('div', { class: 'acts' }, button('start', 'pjMoveStart', () => plan.begin('start')), button('end', 'pjMoveEnd', () => plan.begin('end'))),
       isCell ? null : h('div', { class: 'acts' }, stretches.length > 1 ? stretchChooser(stretches.length) : null, button('stretch', 'pjMoveStretch', () => plan.begin('stretch'))),
       endSwitch(id, 'start', 'closeStart', 'pjCloseStart', ends.start), endSwitch(id, 'end', 'closeEnd', 'pjCloseEnd', ends.end),
-      h('div', { class: 'acts' }, removeButton()),
     ];
+  }
+  /** A value of the route selected. It is its own until the person goes back to the project, also when the two are equal. */
+  function ownPanel(root, key, name) {
+    const panel = createPanel(root, {
+      keepField: true,
+      shapes: { route: { groups: [{ id: key, controls: [{ ...controls[key], own: (q) => q.isOwn }] }] } },
+      set(patch) {
+        const { id } = plan.selection();
+        change((p) => setRoute(p, id, patch), `${name}:${id}`);
+        afterLeaving(panel.settle);
+      },
+    });
+    return (route) => {
+      root.hidden = !route;
+      if (!route) return;
+      panel.update({ shape: 'route', [key]: route[key] ?? now().project.settings[key], isOwn: route[key] !== undefined });
+      for (const el of root.querySelectorAll('input, button')) if (locked()) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
+    };
+  }
+  const drawValues = [ownPanel(width, 'width', 'width'), ownPanel(wallHeight, 'wallHeight', 'height')];
+  /** The side of the extra cell, where the width is even. */
+  function sideButton({ id, width: own, extra }) {
+    if ((own ?? now().project.settings.width) % 2) return [];
+    const isLeft = extra === 'left';
+    return [h('div', { class: 'acts' }, button('extra', 'pjOtherSide', () => change((p) => setRoute(p, id, { extra: isLeft ? undefined : 'left' }), `extra:${id}`), { 'aria-pressed': String(isLeft) }))];
+  }
+  function crossingsOf(id) {
+    const met = now().layout.junctions.filter(({ kind, lines }) => (kind === 'X' || kind === 'crossing') && lines.some((l) => l.route === id));
+    const entry = (junction) => h('button', { type: 'button', 'data-focus': `cross:${junction.id}`, onclick() {
+      plan.select({ kind: 'junction', cell: junction.cell });
+      const rows = [...head.querySelectorAll('[role=radio]')];
+      (rows.find((b) => b.getAttribute('aria-checked') === 'true') ?? rows[0])?.focus();
+    } }, junctionName(junction));
+    return met.length ? [h('div', { class: 'crossings' }, longList('crossings', met, entry, draw))] : [];
   }
   const removeButton = () => button('delete', 'pjDelete', () => plan.remove(), { class: 'delete' });
 
@@ -67,9 +96,15 @@ export function createSelection({ plan, change, locked, now }) {
   function part(id) {
     const { project, layout } = now(), { cell } = project.parts.find((p) => p.id === id);
     return [
-      h('b', {}, partName(project, id)), hint(`${t('pjAt', placeOf(cell))} · ${t('pjCovers', { n: num(layout.parts.find((p) => p.id === id).cells.length) })}`),
+      h('b', {}, partName(project, layout, id)), hint(`${t('pjAt', placeOf(cell))} · ${t('pjCovers', { n: num(layout.parts.find((p) => p.id === id).cells.length) })}`),
       h('div', { class: 'acts' }, button('turn', 'pjTurn', () => plan.turn()), button('move', 'pjMove', () => plan.begin('move')), removeButton()),
     ];
+  }
+
+  // ---------------- a part made by a route ----------------
+  function place(id) {
+    const { project, layout } = now();
+    return [h('b', {}, partName(project, layout, id)), hint(t('pjAt', partPlace(project, layout.parts.find((p) => p.id === id))))];
   }
 
   // ---------------- a junction ----------------
@@ -94,7 +129,7 @@ export function createSelection({ plan, change, locked, now }) {
       return h('button', {
         type: 'button', role: 'radio', 'data-v': v, 'data-focus': `choice:${v}`, 'aria-disabled': possible ? off() : 'true', 'aria-describedby': note && id,
         onclick() { if (!isOn && (possible || locked())) change((p) => setCrossing(p, wanted), 'crossing'); },
-      }, picture(glyphOf(v === 'joined' ? { kind: 'X' } : { kind: 'crossing', choice: v, lines }), '-7 -7 14 14'),
+      }, icon(glyphOf(v === 'joined' ? { kind: 'X' } : { kind: 'crossing', choice: v, lines }), '-7 -7 14 14'),
       h('span', {}, text, note && hint(note, id)), isOn ? (possible ? tick() : warning()) : null);
     });
     choose(buttons, (b) => b.dataset.v === choice);
@@ -104,18 +139,30 @@ export function createSelection({ plan, change, locked, now }) {
     return [h('b', {}, title), hint(t('pjUnderHint'), 'pjUnderHint'), group, isTight ? hint(t('pjMoreRoom')) : null];
   }
 
+  function content() {
+    const chosen = plan.selection();
+    if (!chosen) return [hint(t('pjSelNone'))];
+    if (chosen.kind === 'junction') return crossing(now().layout.junctions.find((j) => String(j.cell) === String(chosen.cell)));
+    return { route, part, place }[chosen.kind](chosen.id);
+  }
+  /** The group for what is selected now. */
+  function draw() {
+    const chosen = plan.selection(), chosenRoute = chosen?.kind === 'route' ? now().project.routes.find((r) => r.id === chosen.id) : null;
+    const isMore = document.activeElement?.dataset?.focus?.startsWith('more:');
+    keepFocus(body, () => {
+      head.replaceChildren(...content().filter(Boolean));
+      for (const drawValue of drawValues) drawValue(chosenRoute);
+      between.replaceChildren(...(chosenRoute ? sideButton(chosenRoute) : []));
+      foot.replaceChildren(...(chosenRoute ? [...crossingsOf(chosen.id), h('div', { class: 'acts' }, removeButton())] : []));
+    }, () => (isMore ? title : $('plan')));
+    if ([width, wallHeight].some((root) => root.hidden && root.contains(document.activeElement))) $('plan').focus({ preventScroll: true });
+  }
   return {
-    /** The group for what is selected now; without a selection it is not there. */
-    draw() {
-      const chosen = plan.selection();
-      const content = () => {
-        if (!chosen) return [];
-        if (chosen.kind === 'route') return route(chosen.id);
-        return chosen.kind === 'part' ? part(chosen.id) : crossing(now().layout.junctions.find((j) => String(j.cell) === String(chosen.cell)));
-      };
-      keepFocus(body, () => body.replaceChildren(...content().filter(Boolean)), () => $('plan'));
-      if (!chosen && group.contains(document.activeElement)) $('plan').focus({ preventScroll: true });
-      group.hidden = !chosen;
+    draw,
+    /** Open the group and put the focus on its title. */
+    focus() {
+      group.open = true;
+      title.focus();
     },
   };
 }

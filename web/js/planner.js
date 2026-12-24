@@ -1,5 +1,5 @@
-// The Project side of the page: start box, settings, dialogs, files and notices. The plan is in plan.js, the group
-// Selection in selection.js.
+// The Project side of the page: start box, settings, dialogs, files, notices and the sending to the print list. The plan is
+// in plan.js, the group Selection in selection.js, the lists in planner-lists.js.
 // The project, its steps and its kept copy belong to project-store.js: this file asks it for a change and draws what it
 // holds. Names come from files and from other tabs, so they go into the page as text only.
 import { DEFAULTS } from '../geometry.js';
@@ -7,11 +7,15 @@ import { MAX, newProject, placedParams, readProjectFile, setBoard, setName, setS
 import { createStore } from './project-store.js';
 import { derive, prune } from './layout.js';
 import { createPlan, partName } from './plan.js';
+import { placeOf } from './plan-texts.js';
 import { createSelection } from './selection.js';
+import { createLists, longList, startOver } from './planner-lists.js';
+import { itemsOf } from './printlist.js';
+import { printList } from './state.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
-import { createPanel, h, num } from './controls.js';
+import { createPanel, h, num, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
-import { keepFocus, say } from './focus.js';
+import { afterLeaving, keepFocus, passFocus, say, watchPresses } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,10 +44,11 @@ const counts = ({ routes, parts, values }) => ({ r: routes, p: parts, v: values 
 const { widthUnits, wallHeight, wallThickness, floorThickness } = ALL_CONTROLS;
 /** The control of a part for the same value of a project: its limits stay, what belongs to a single part goes. */
 const setting = (key, from, own) => ({ ...from, key, axis: null, show: null, hint: null, ...own });
+/** Those that a route can have a value of its own for. */
+const ROUTE_CONTROLS = { width: setting('width', widthUnits), wallHeight: setting('wallHeight', wallHeight, { label: 'wallHeight' }) };
 const settingsOf = (narrow) => ({ project: { groups: [
   { id: 'settings', title: 'pjSettings', intro: 'pjSettingsHint', closed: narrow, controls: [
-    setting('width', widthUnits),
-    setting('wallHeight', wallHeight, { label: 'wallHeight' }),
+    ROUTE_CONTROLS.width, ROUTE_CONTROLS.wallHeight,
     { key: 'turns', type: 'seg', label: 'pjTurns', options: [['round', 'pjRound'], ['sharp', 'pjSharp']] },
     { key: 'longest', type: 'cells', label: 'pjLongest', unit: 'cells', min: 1, max: 12 },
   ] },
@@ -63,11 +68,6 @@ function startParams({ shape, ...own }, { width, wallHeight: height, wallThickne
 }
 
 // ---------------- helpers ----------------
-function warning() {
-  const sign = h('span', { 'aria-hidden': 'true' });
-  sign.innerHTML = '<svg class="ico"><use href="#i-warn"/></svg>';
-  return sign;
-}
 /** One action for one press: a held key repeats, and would save file after file. */
 function onPress(button, act) {
   button.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
@@ -101,9 +101,10 @@ function projectFields(prefix, get, change) {
 }
 
 /** `toast(text, ms)` and `download(bytes, name, type)` are those of the page; `onState()` is called when steps or the
- *  lock can have changed. */
-export function createPlanner({ toast, download, onState }) {
+ *  lock can have changed, `onSent()` when the print list has. */
+export function createPlanner({ toast, download, onState, onSent }) {
   const store = createStore({ derive, prune });
+  watchPresses();
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
   let shown = false, isOther = true; // isOther: the next project to be drawn is not a change of the one on the plan
 
@@ -113,11 +114,11 @@ export function createPlanner({ toast, download, onState }) {
   const refuse = () => toast(t('pjLocked'), LONG);
 
   function change(fn, key) {
-    const done = store.change(fn, key);
+    const { layout: before } = store, done = store.change(fn, key);
     if (done.waiting) refuse();
     else if (!done.ok) toast(limitText(done.limit), LONG);
     else if (done.dropped.length > 3) toast(t('pjEditsLostN', { n: num(done.dropped.length) }), LONG);
-    else if (done.dropped.length) toast(t('pjEditsLost', { part: [...new Set(done.dropped.map((id) => partName(store.project, id)))].join(', ') }), LONG);
+    else if (done.dropped.length) toast(t('pjEditsLost', { part: [...new Set(done.dropped.map((id) => partName(store.project, before, id)))].join(', ') }), LONG);
     if (!done.ok) render(); // a field shows its old value again
     return done.ok;
   }
@@ -127,8 +128,9 @@ export function createPlanner({ toast, download, onState }) {
     if (go()) plan.say('step', t(said));
     else if (locked()) refuse();
   }
-  const plan = createPlan({ change, locked, onSelect: () => { if (shown && store.project) selection.draw(); } });
-  const selection = createSelection({ plan, change, locked, now: () => store });
+  const plan = createPlan({ change, locked, onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
+  const selection = createSelection({ plan, change, locked, now: () => store, controls: ROUTE_CONTROLS });
+  const lists = createLists({ plan, toSelection: () => selection.focus() });
 
   /** Put another project in the place of this one. What is not in a file yet can be saved first. */
   async function replace(next, clean) {
@@ -158,6 +160,7 @@ export function createPlanner({ toast, download, onState }) {
     $('pjAskText').textContent = text;
     $('pjAskBody').hidden = !body.length;
     $('pjAskBody').replaceChildren(...body);
+    $('pjAsk').setAttribute('aria-describedby', ['pjAskText', ...body.filter((el) => el.id).map((el) => el.id)].join(' ')); // read with the title
     // the safest button has the focus; without autofocus it would be the one that closes
     $('pjAskActs').replaceChildren(...acts.map(([v, key], i) => h('button', {
       type: 'button', 'data-v': v, class: i === 0 && v !== 'cancel' ? 'primary' : null, autofocus: v === 'cancel', onclick: () => settle?.(v),
@@ -218,6 +221,38 @@ export function createPlanner({ toast, download, onState }) {
     $('pjAddBody').replaceChildren(...[['catChannels', CHANNELS], ['catAccessories', ACCESSORIES]].map(([title, shapes], i) => h('section', { class: 'gsec' },
       h('h3', {}, t(title)), h('div', { class: 'cards' }, presetsOf(shapes).map((preset, k) => card(preset, !i && !k))))));
     $('pjAddDlg').showModal();
+  }
+
+  // ---------------- to the print list ----------------
+  /** The places without a part, under the sentence that counts them. */
+  function missingList(missing) {
+    const box = h('div', { class: 'missing', role: 'group', tabindex: '0', 'aria-labelledby': 'pjAskMissing' });
+    const draw = () => box.replaceChildren(...longList('missing', missing, ({ at }) => h('p', {}, t('pjAt', placeOf(at))), draw));
+    startOver('missing');
+    draw();
+    return box;
+  }
+  /** A copy of what is shown at the press goes to the list, all of it or nothing. Its problems and what the list holds
+   *  already are said first; only what was there then can be replaced. */
+  async function send() {
+    const { project, layout } = store, items = itemsOf(project, layout), before = printList.all(), ids = before.map((x) => x.id);
+    const { problems, total } = layout, missing = problems.filter(({ kind }) => kind === 'bridge' || kind === 'turn');
+    const held = before.reduce((n, x) => n + (x.qty || 1), 0), body = [];
+    if (problems.length) body.push(h('p', {}, t('pjSendProblems', { n: num(problems.length) })));
+    if (missing.length) body.push(h('p', { id: 'pjAskMissing' }, t('pjSendMissing', { n: num(missing.length) })), missingList(missing));
+    if (held) body.push(h('p', { id: 'pjAskHas' }, t('pjSendHas', { n: num(held) })));
+    let reply = 'send';
+    if (body.length) {
+      const [first, ...rest] = body;
+      reply = await ask({
+        title: 'pjSend', text: first.textContent, body: rest,
+        acts: [...(held ? [['add', 'pjSendAdd'], ['replace', 'pjSendReplace']] : [['send', 'pjSendDo']]), ['cancel', 'pjCancel']],
+      });
+    }
+    if (reply === 'cancel') return;
+    if (!printList.send(items, reply === 'replace' ? ids : [])) { toast(t('pjNotSent'), LONG); return; }
+    onSent();
+    toast(t('pjSent', { n: num(total) }));
   }
 
   // ---------------- files ----------------
@@ -299,14 +334,15 @@ export function createPlanner({ toast, download, onState }) {
 
   // ---------------- drawing ----------------
   const panel = createPanel($('pjSettings'), {
-    shapes: settingsOf(matchMedia('(max-width: 760px)').matches), defaults: newProject().settings,
+    shapes: settingsOf(matchMedia('(max-width: 760px)').matches), defaults: newProject().settings, keepField: true,
     set(patch) {
       const [key] = Object.keys(patch);
       change((project) => setSettings(project, patch), `settings:${key}`);
-      drawSettings();
-      // the panel leaves the field with the focus alone; this value was given, so what counts now is shown
-      const field = document.activeElement;
-      if (field?.type === 'number' && $('pjSettings').contains(field)) field.value = +store.project.settings[key].toFixed(2);
+      afterLeaving(() => {
+        if (!store.project) return;
+        drawSettings();
+        panel.settle();
+      });
     },
   });
   function drawSettings() {
@@ -334,30 +370,39 @@ export function createPlanner({ toast, download, onState }) {
     $('pjParts').textContent = num(store.layout.total);
     const { length } = store.layout.problems;
     $('pjProblems').replaceChildren(...(length ? [warning(), num(length)] : [t('pjNone')]));
-    if (isOther) plan.open(project, store.layout); else plan.draw(project, store.layout);
-    isOther = false;
+    $('pjSend').disabled = !store.layout.total;
+    passFocus($('pjSend'), $('pjSave'));
     selection.draw();
+    lists.draw(project, store.layout);
     drawSettings();
     fields.draw();
     say($('pjFileState'), t(store.savedToFile ? 'pjFileOk' : 'pjFileOld'));
   }
-  /** Everything again, in the language chosen now. */
+  /** What stands around the plan. */
+  function drawAround() {
+    if (!shown) return;
+    if (store.project) drawProject(store.project);
+    drawLock();
+    drawNotices();
+  }
+  /** Everything again, in the language chosen now. The plan is never behind the store: a press on it begins with what it
+   *  shows. What is around it waits while a field is left. */
   function render() {
     if (!shown) return;
     const { project } = store;
     $('projMain').classList.toggle('bare', !project);
     for (const id of ['projBtn', 'pjPanel', 'pjPlan']) $(id).hidden = !project;
     drawStart();
-    if (project) drawProject(project); else isOther = true;
-    drawLock();
-    drawNotices();
+    if (project && isOther) { lists.reset(); plan.open(project, store.layout); } else if (project) plan.draw(project, store.layout);
+    isOther = !project;
+    afterLeaving(drawAround);
   }
   store.onChange(() => { render(); onState(); });
 
   // ---------------- buttons ----------------
   for (const [id, act] of Object.entries({
     projBtn: openDetails, pjNewBtn: startNew, pjDlgNew: startNew, pjNewGo: create, pjAdd: openAdd, pjOpenBtn: chooseFile, pjDlgOpen: chooseFile,
-    pjSave: save, pjDlgSave: save, pjCopyBtn: () => saveCopy(store.blocked.text), pjRestBtn: () => replace(store.blocked.project, false),
+    pjToProblems: lists.toProblems, pjSend: send, pjSave: save, pjDlgSave: save, pjCopyBtn: () => saveCopy(store.blocked.text), pjRestBtn: () => replace(store.blocked.project, false),
   })) onPress($(id), act);
   $('pjFile').addEventListener('change', () => {
     const [file] = $('pjFile').files;

@@ -140,7 +140,7 @@ main { flex: 1; display: grid; grid-template-columns: 380px 1fr; min-height: 0; 
 .group > summary::-webkit-details-marker { display: none; }
 .group > summary:hover { color: var(--ink); }
 .chev { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-right: 6px; transition: transform .15s; }
-.group[open] > summary .chev { transform: rotate(-135deg); }
+[open] > summary .chev { transform: rotate(-135deg); }
 .gbody { padding: 0 4px 10px; display: grid; gap: 14px; }
 .group > .note { padding: 0 4px 12px; }
 
@@ -318,6 +318,12 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
 /* the group Selection */
 #pjSel .gbody { gap: 10px; }
+#pjSel .gbody .gbody { padding: 0; }
+.flat { display: contents; } /* its content stands in the group itself */
+.ctl-head .follow { margin-left: auto; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+#pjSel button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.crossings { display: grid; gap: 6px; }
+.crossings button { justify-content: flex-start; text-align: left; }
 #pjSel .hint { margin-top: 0; }
 #pjSel .switch + .hint { margin-top: 4px; }
 #pjSel .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -329,14 +335,38 @@ button.delete { color: var(--danger); }
 .choices button > span { flex: 1; }
 .choices button[aria-checked="true"] { background: var(--accent-soft); border: 2px solid var(--accent); padding: 7px 11px; }
 .choices .ico path { vector-effect: non-scaling-stroke; }
+
+/* the lists: an entry is a button, or a row that opens */
+#pjContents .gbody, #pjProblemList .gbody, #pjPartsList .gbody { gap: 6px; }
+#projMain .gbody > .hint { margin-top: 0; }
+.entry { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.entry button:first-child, #pjProblemList button:not(.more) { justify-content: flex-start; gap: 10px; min-width: 0; text-align: left; }
+.entry button > span:not(.wrong), #pjProblemList button > span { flex: 1; min-width: 0; }
+.entry b { font-size: 13px; }
+.entry .hint { margin-top: 0; }
+.entry button[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.entry .wrong { position: relative; } /* holds the text for screen readers, which would make the page longer */
+.entry .ico { display: block; }
+.entry .wrong, #pjProblemList .ico { color: var(--danger); }
+.more { width: 100%; }
+#projMain details.litem { display: block; padding: 0; }
+.litem > summary { display: grid; grid-template-columns: 72px 1fr auto auto; gap: 10px; align-items: center; padding: 8px; border-radius: var(--radius); list-style: none; cursor: pointer; }
+.litem > summary::-webkit-details-marker { display: none; }
+.litem > summary:hover b { color: var(--accent); }
+#projMain .litem small { word-break: normal; }
+.litem .count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.places { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+.places button { flex: 1 1 140px; font-size: 13px; }
+.places .hint { flex: 1 0 100%; margin: 0; }
+.places .more { flex: 1 0 100%; }
 #pjStart { width: 100%; max-width: 440px; margin: auto; background: var(--panel); color: var(--ink); }
 #pjStart h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
 #pjStart p { margin: 0; color: var(--muted); }
 #pjStart .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
-#pjPanel .dock { display: grid; gap: 8px; }
-#pjPanel .stats { grid-template-columns: 1fr 1fr; margin: 0; }
-#pjProblems span { display: inline; margin-right: 4px; color: var(--danger); }
-#pjProblems .ico { width: 16px; height: 16px; vertical-align: -3px; }
+#pjPanel .dock { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+#pjPanel .stats { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; margin: 0; }
+button.stat { display: block; min-height: 0; border-color: var(--line); text-align: left; }
+#pjProblems .ico { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; color: var(--danger); }
 /* off for now, but still in the Tab order: a press says why. The text keeps its contrast */
 button[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
 input[aria-disabled="true"] { cursor: not-allowed; }
@@ -447,6 +477,9 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 .ask-body { display: grid; gap: 14px; padding: 8px 20px 18px; overflow-y: auto; }
 .ask-body p { margin: 0; }
 .ask-body small.hint { margin-top: -6px; }
+#pjAskBody { display: grid; gap: 14px; }
+.missing { display: grid; gap: 6px; max-height: 30svh; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sunken); }
+.missing small.hint { margin: 0; }
 .field { display: grid; gap: 6px; }
 .field > span:first-child, .field label { font-weight: 600; }
 .field .row > span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -514,6 +547,10 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 
 @media (max-width: 760px) and (max-height: 480px) {
   .pview { height: max(240px, calc(100svh - 116px)); }
+  /* the dock is one row */
+  #pjPanel .dock { grid-template-columns: 1fr auto auto; }
+  #pjPanel .stats { grid-column: auto; grid-template-columns: 1fr; }
+  #pjPanel div.stat { display: none; }
 }
 /* the parts of the page that are new with projects; the others keep their sizes */
 @media (any-pointer: coarse) {
@@ -521,7 +558,7 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button { min-width: 44px; }
   #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }
   #pjSel .stepper .st { height: 44px; }
-  #pjSel .switch { min-height: 44px; }
+  #pjSel .switch, #projMain .group > summary { min-height: 44px; }
   #side button { min-height: 40px; }
   #side { height: 44px; }
 }

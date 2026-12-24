@@ -94,6 +94,36 @@ export function holdFocus(button) {
   };
 }
 
+// ---------------- a field that is left ----------------
+// A field gives its value while the focus, or a press, is on the way to something else. An element that is drawn anew just
+// then never gets it: the value is stored at once, and what can hold the target is drawn a moment later.
+let isLeaving = false, isPressed = false;
+const later = []; // drawings that wait
+function drawLater() {
+  if (!isPressed) for (const draw of later.splice(0)) draw();
+}
+/** Know when a press ends. Once per page, before the first `afterLeaving`. */
+export function watchPresses() {
+  document.addEventListener('pointerdown', () => { isPressed = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, () => {
+      isPressed = false;
+      if (later.length) setTimeout(drawLater); // the click comes first
+    }, true);
+  }
+}
+/** Give the value of a field, in its `change` event. With Enter the field still has the focus, and nothing has to wait. */
+export function giveValue(field, give) {
+  isLeaving = document.activeElement !== field;
+  try { give(); } finally { isLeaving = false; }
+}
+/** Draw now, or when a field is being left, as soon as the focus has arrived and the press is over. */
+export function afterLeaving(draw) {
+  if (!isLeaving) { draw(); return; }
+  later.push(draw);
+  setTimeout(drawLater);
+}
+
 /** Write a text that is read aloud. Every write is, so the same text is not written again. */
 export function say(el, text) {
   if (el.textContent !== text) el.textContent = text;

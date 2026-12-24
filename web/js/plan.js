@@ -21,6 +21,8 @@ const QUIET = 150;                 // ms before the plan speaks
 const MANY_CHOICES = 50;           // at crossings of a route: carrying them along at every cell would take too long
 const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 
+const NO_MARKS = [];
+
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const plus = (a, b) => [a[0] + b[0], a[1] + b[1]];
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -40,7 +42,8 @@ export function createPlan({ change, locked, onSelect }) {
   let project = null, layout = null;
   let mode = 'select', chosen = null, stretchNo = 0, cursor = [0, 0], step = null;
   let taken = null;            // what a press or Enter took last: { place, i }, so that the next one goes on from it
-  let looked = null;           // the problem whose sign was pressed
+  let looked = null;           // the problem whose sign or sentence was chosen
+  let marks = [];              // ids of parts that have the look of a selection and are none
   let size = FINGER_CELL, fit = null; // fit: gives the size again when the window gets another one, until the person zooms
 
   // ---------------- what is said ----------------
@@ -59,7 +62,7 @@ export function createPlan({ change, locked, onSelect }) {
   }
   function nameOf(thing) {
     if (thing.kind === 'route') return routeName(layout, thing.id);
-    return thing.kind === 'part' ? partName(project, thing.id) : junctionName(junctionAt(thing.cell));
+    return thing.kind === 'junction' ? junctionName(junctionAt(thing.cell)) : partName(project, layout, thing.id);
   }
   /** What a cell holds, with its problems. */
   function cellText(cell) {
@@ -135,7 +138,7 @@ export function createPlan({ change, locked, onSelect }) {
     const seen = step?.project ?? project, isLine = !!step?.line, { extent } = drawing, from = step ? null : boardAt();
     drawing.show(seen, step?.layout ?? layout, !!step);
     if (drawing.extent !== extent && view.clientWidth) holdBoard(from);
-    drawing.choose(step ? null : chosen, locked() || mode === 'draw' ? null : { stretch: stretchNo, reach: coarse.matches ? FINGER_CELL : LEAST_CELL });
+    drawing.choose(step ? null : chosen, locked() || mode === 'draw' ? null : { stretch: stretchNo, reach: coarse.matches ? FINGER_CELL : LEAST_CELL }, step ? NO_MARKS : marks);
     drawing.preview(step ? outlineCells() : null, step?.line);
     // where a channel is wider than its line, nothing else shows where another one would join it
     drawing.lines((id) => isLine || (looked?.what.includes('wall') && looked.routes.includes(id)));
@@ -311,15 +314,18 @@ export function createPlan({ change, locked, onSelect }) {
   }
 
   // ---------------- selection ----------------
+  // { kind: 'route' | 'part', id }, { kind: 'junction', cell } or { kind: 'place', id }: a part made by a route, which can
+  // only be looked at here
   const junctionAt = (cell) => layout.junctions.find((j) => same(j.cell, cell));
   function exists(thing) {
     if (thing.kind === 'route') return layout.routes.some((r) => r.id === thing.id);
+    if (thing.kind === 'place') return layout.parts.some((p) => p.id === thing.id);
     return thing.kind === 'part' ? project.parts.some((p) => p.id === thing.id) : !!junctionAt(thing.cell);
   }
   function cellOf(thing) {
     if (!thing) return null;
     if (thing.kind === 'route') return project.routes.find((r) => r.id === thing.id).points[0];
-    return thing.kind === 'part' ? project.parts.find((p) => p.id === thing.id).cell : thing.cell;
+    return thing.kind === 'junction' ? thing.cell : layout.parts.find((p) => p.id === thing.id).cell;
   }
   function take(thing, problem = null) {
     if (JSON.stringify(thing) !== JSON.stringify(chosen)) stretchNo = 0;
@@ -328,15 +334,17 @@ export function createPlan({ change, locked, onSelect }) {
     taken = null;
     paint();
   }
-  function select(thing) {
-    take(thing);
-    if (thing) {
-      const holds = thing.kind !== 'junction' && layout.at(...cursor).some((x) => x.kind === thing.kind && x.id === thing.id);
-      if (!holds) cursor = onBoard(cellOf(thing));
-      drawCursor();
-      reveal(cursor);
-      say('select', t('pjSelected', { a: nameOf(thing) }));
-    }
+  /** Select from outside the plan. The cursor goes to the cell `at`, or else to the thing unless it is there already.
+   *  A list can be older than the plan for a moment: what is gone cannot be selected. */
+  function select(thing, at = null, problem = null) {
+    cancel();
+    if (!exists(thing)) return;
+    take(thing, problem);
+    const holds = !at && layout.at(...cursor).some((x) => x.kind === thing.kind && x.id === thing.id);
+    if (!holds) cursor = onBoard(at ?? cellOf(thing));
+    drawCursor();
+    reveal(cursor);
+    say('select', t('pjSelected', { a: nameOf(thing) }));
     onSelect();
   }
   /** Take the next of the things at a place: the first one, unless the last press or Enter was there too. */
@@ -350,15 +358,18 @@ export function createPlan({ change, locked, onSelect }) {
   }
   const asThing = ({ kind, id }) => ({ thing: kind === 'junction' ? { kind, cell: layout.junctions.find((j) => j.id === id).cell } : { kind, id } });
   const takeAt = (cell) => takeNext(String(cell), layout.at(...cell).filter((x) => x.kind !== 'problem').map(asThing));
-  /** The first route of a problem, or its first part when no route has it. */
-  const ofProblem = (problem) => ({ problem, thing: problem.routes.length ? { kind: 'route', id: problem.routes[0] } : { kind: 'part', id: problem.parts[0] } });
+  /** The first route of a problem, or its first part when no route has it. Of an open end at a wall it is the one with the end. */
+  function ofProblem(problem) {
+    const { routes, parts, what } = problem, isPart = !routes.length || (what.includes('wall') && project.parts.some((p) => p.id === parts[0]));
+    return { problem, thing: isPart ? { kind: 'part', id: parts[0] } : { kind: 'route', id: routes[0] } };
+  }
 
   function turnChosen() {
     if (step?.turn !== undefined) {
       step.turn = (step.turn + 1) % 4;
       show({ cell: step.cell, turn: step.turn });
       paint();
-      say('turn', t('pjSayTurned', { a: partName(step.project, step.partId(step.project)), deg: step.turn * 90 }));
+      say('turn', t('pjSayTurned', { a: partName(step.project, step.layout, step.partId(step.project)), deg: step.turn * 90 }));
       return;
     }
     if (step || chosen?.kind !== 'part') return;
@@ -377,7 +388,7 @@ export function createPlan({ change, locked, onSelect }) {
   function remove() {
     const isNew = step?.kind === 'draw' || step?.kind === 'place'; // then the new thing goes, and what is selected stays
     cancel();
-    if (isNew || !chosen || chosen.kind === 'junction') return;
+    if (isNew || (chosen?.kind !== 'route' && chosen?.kind !== 'part')) return;
     const { kind, id } = chosen, a = nameOf(chosen);
     if (change((p) => (kind === 'route' ? removeRoute(p, id) : removePart(p, id)), 'delete')) say('step', t('pjSayDeleted', { a }));
   }
@@ -619,7 +630,7 @@ export function createPlan({ change, locked, onSelect }) {
     /** Another project. */
     open(nextProject, nextLayout) {
       project = nextProject; layout = nextLayout;
-      step = null; gesture = null; chosen = null; looked = null; taken = null;
+      step = null; gesture = null; chosen = null; looked = null; taken = null; marks = [];
       cursor = [0, 0];
       mode = project.routes.length + project.parts.length ? 'select' : 'draw';
       setName();
@@ -642,8 +653,18 @@ export function createPlan({ change, locked, onSelect }) {
       setName();
       paint();
     },
+    /** Something is being drawn, moved or placed. */
+    isBusy: () => !!(step || gesture),
     selection: () => chosen,
     select,
+    /** What a press on the sign of the problem selects. */
+    selectProblem(problem) { select(ofProblem(problem).thing, problem.at, layout.problems.find((p) => p.id === problem.id)); },
+    /** Give these parts the look of a selection, in the place of the ones before. Nothing is said. */
+    mark(ids) {
+      if (ids.length === marks.length && ids.every((id, i) => id === marks[i])) return;
+      marks = ids;
+      if (project) paint();
+    },
     stretch: () => stretchNo,
     setStretch(n) { cancel(); stretchNo = n; paint(); onSelect(); },
     begin(what) { if (begin(what)) { reveal(onBoard(step.cell)); say('step', t('pjMoveHint')); } focus(); },

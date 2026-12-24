@@ -149,10 +149,12 @@ export const STRINGS = {
     pjKeysDraw: 'Frecce per muoverti, Invio per iniziare e finire un percorso, Esc per lasciarlo. Pezzo a mano selezionato: Maiusc e frecce per spostarlo, R per girarlo.',
     pjKeysSelect: 'Frecce per muoverti, Invio per selezionare, Canc per eliminare. Pezzi a mano: Maiusc e frecce per spostare, R per girare.',
     // what is selected on it
-    pjSelection: 'Selezione', pjRouteN: 'Percorso {n}', pjRouteInfo: 'Celle: {n} · curve: {k}', pjAt: 'Colonna {c}, riga {r}', pjCovers: 'Celle occupate: {n}',
+    pjSelection: 'Selezione', pjRouteN: 'Percorso {n}', pjRouteInfo: 'Celle: {n} · curve: {k}', pjAt: 'Colonna {c}, riga {r}', pjToLeft: '{a} a sinistra', pjToRight: '{a} a destra', pjClosedOne: '{a}, un’estremità chiusa', pjClosedBoth: '{a}, estremità chiuse', pjCovers: 'Celle occupate: {n}',
     pjMoveStart: 'Sposta inizio', pjMoveEnd: 'Sposta fine', pjStretch: 'Tratto', pjStretchPrev: 'Tratto precedente', pjStretchNext: 'Tratto successivo',
     pjMoveStretch: 'Sposta tratto', pjCloseStart: 'Chiudi l’inizio', pjCloseEnd: 'Chiudi la fine', pjCloseWhy: 'Serve un pezzo dritto a questa estremità.',
     pjCloseKept: 'Estremità da chiudere, ma aperta: qui serve un pezzo dritto.', pjTurn: 'Gira di 90°', pjMove: 'Sposta', pjDelete: 'Elimina',
+    pjSelNone: 'Premi un percorso o un pezzo sulla pianta, oppure sceglilo nel contenuto.',
+    pjFollows: 'Segue il progetto.', pjOwn: 'Valore proprio di questo percorso.', pjFollow: 'Segui il progetto', pjOtherSide: 'Cella in più dall’altro lato',
     // where routes meet
     pjCrossing: 'Incrocio a colonna {c}, riga {r}', pjJunction: 'Unione a colonna {c}, riga {r}', pjNoJoin: 'Nessuna unione a colonna {c}, riga {r}', pjJoined: 'Uniti',
     pjUnder: '{a} passa sotto, con un ponte', pjUnderRow: 'Il tratto orizzontale passa sotto, con un ponte', pjUnderCol: 'Il tratto verticale passa sotto, con un ponte',
@@ -173,6 +175,15 @@ export const STRINGS = {
     pjNoBridge: 'Il ponte di {a} non si può fare a colonna {c}, riga {r}. {why}',
     pjNoTurn: '{a}: la curva a colonna {c}, riga {r} non ha spazio. Serve una cella dritta libera {side}.',
     pjNoCross: '{a}: l’incrocio a colonna {c}, riga {r} non ha spazio. Serve una cella dritta libera su almeno uno dei quattro lati.',
+    // the lists, and what solves a problem
+    pjContents: 'Contenuto', pjContentsNone: 'Non c’è ancora niente sulla board.', pjActions: 'Azioni', pjProblemsNone: 'Nessun problema.',
+    pjFix: 'Per risolvere: {list}.', pjFixClose: 'chiudi l’estremità', pjFixDraw: 'prolunga il percorso fino alla linea dell’altro canale', pjFixMove: 'sposta il pezzo',
+    pjListed: 'In elenco: {n} di {m}', pjShowMore: 'Mostra altre voci: {n}', pjPartsNone: 'Ancora nessun pezzo: disegna un percorso o aggiungi un pezzo.',
+    pjTotalHint: 'Pezzi da stampare. Gli snap che li reggono non sono contati.', pjSharpNote: 'Angolo vivo: qui la curva non ha spazio.',
+    // to the print list
+    pjSend: 'Manda alla lista di stampa', pjSendDo: 'Manda', pjSendProblems: 'Problemi nel progetto: {n}.', pjSendMissing: 'Punti senza pezzo, da risolvere: {n}.',
+    pjSendHas: 'La lista contiene già pezzi: {n}.', pjSendAdd: 'Aggiungi a quelli', pjSendReplace: 'Sostituiscili', pjSent: 'Pezzi mandati alla lista: {n} ✓',
+    pjNotSent: 'Niente è stato mandato: il browser non riesce a conservare una lista così lunga. La lista di stampa è rimasta com’era.',
     // read aloud on the plan
     pjCell: 'Colonna {c}, riga {r}: {what}', pjFree: 'libera', pjCellProblem: 'problema: {text}', pjSelected: '{a}, selezionato',
     pjSayStart: 'Percorso iniziato a colonna {c}, riga {r}', pjSayLen: 'Colonna {c}, riga {r}. Celle: {n}', pjSayEnd: '{a} finito. Celle: {n}',
@@ -329,10 +340,12 @@ export const STRINGS = {
     pjKeysDraw: 'Arrow keys to move, Enter to begin and end a route, Escape to drop it. Selected part placed by hand: Shift and arrows to move it, R to turn it.',
     pjKeysSelect: 'Arrow keys to move, Enter to select, Delete to delete. Parts placed by hand: Shift and arrows to move, R to turn.',
     // what is selected on it
-    pjSelection: 'Selection', pjRouteN: 'Route {n}', pjRouteInfo: 'Cells: {n} · turns: {k}', pjAt: 'Column {c}, row {r}', pjCovers: 'Cells covered: {n}',
+    pjSelection: 'Selection', pjRouteN: 'Route {n}', pjRouteInfo: 'Cells: {n} · turns: {k}', pjAt: 'Column {c}, row {r}', pjToLeft: '{a} to the left', pjToRight: '{a} to the right', pjClosedOne: '{a}, one end closed', pjClosedBoth: '{a}, both ends closed', pjCovers: 'Cells covered: {n}',
     pjMoveStart: 'Move start', pjMoveEnd: 'Move end', pjStretch: 'Stretch', pjStretchPrev: 'Previous stretch', pjStretchNext: 'Next stretch', pjMoveStretch: 'Move stretch',
     pjCloseStart: 'Close the start', pjCloseEnd: 'Close the end', pjCloseWhy: 'A straight part is needed at this end.',
     pjCloseKept: 'End set to closed, but open: a straight part is needed here.', pjTurn: 'Turn by 90°', pjMove: 'Move', pjDelete: 'Delete',
+    pjSelNone: 'Press a route or a part on the plan, or choose it in the contents.',
+    pjFollows: 'Follows the project.', pjOwn: 'This route has its own value.', pjFollow: 'Follow the project', pjOtherSide: 'Extra cell on the other side',
     // where routes meet
     pjCrossing: 'Crossing at column {c}, row {r}', pjJunction: 'Junction at column {c}, row {r}', pjNoJoin: 'Nothing joins at column {c}, row {r}', pjJoined: 'Joined',
     pjUnder: '{a} passes under, with a bridge', pjUnderRow: 'The horizontal stretch passes under, with a bridge',
@@ -353,6 +366,15 @@ export const STRINGS = {
     pjOthers: '{n} others', pjNoBridge: 'The bridge of {a} cannot be made at column {c}, row {r}. {why}',
     pjNoTurn: '{a}: the turn at column {c}, row {r} has no room. It needs a straight free cell {side}.',
     pjNoCross: '{a}: the crossing at column {c}, row {r} has no room. It needs a straight free cell on at least one of its four sides.',
+    // the lists, and what solves a problem
+    pjContents: 'Contents', pjContentsNone: 'There is nothing on the board yet.', pjActions: 'Actions', pjProblemsNone: 'No problems.',
+    pjFix: 'To solve it: {list}.', pjFixClose: 'close the end', pjFixDraw: 'draw the route on to the line of the other channel', pjFixMove: 'move the part',
+    pjListed: 'Listed: {n} of {m}', pjShowMore: 'Show more entries: {n}', pjPartsNone: 'No parts yet: draw a route or add a part.',
+    pjTotalHint: 'Parts to print. The snaps that hold them are not counted.', pjSharpNote: 'Sharp corner: there is no room for a curve here.',
+    // to the print list
+    pjSend: 'Send to print list', pjSendDo: 'Send', pjSendProblems: 'Problems in the project: {n}.', pjSendMissing: 'Places with no part, to be solved: {n}.',
+    pjSendHas: 'The list already holds parts: {n}.', pjSendAdd: 'Add to them', pjSendReplace: 'Replace them', pjSent: 'Parts sent to the list: {n} ✓',
+    pjNotSent: 'Nothing was sent: the browser cannot keep a list this long. The print list is as it was.',
     // read aloud on the plan
     pjCell: 'Column {c}, row {r}: {what}', pjFree: 'free', pjCellProblem: 'problem: {text}', pjSelected: '{a}, selected', pjSayStart: 'Route begun at column {c}, row {r}',
     pjSayLen: 'Column {c}, row {r}. Cells: {n}', pjSayEnd: '{a} finished. Cells: {n}', pjSayDropped: 'Route dropped', pjSayEdge: 'Edge of the board',

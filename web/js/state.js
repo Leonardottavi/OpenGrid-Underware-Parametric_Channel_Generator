@@ -94,11 +94,12 @@ export function writeHash() {
 }
 
 // ---------------- stored lists ----------------
+export const MOST = 50; // of one item of the print list
 const uid = () => Math.random().toString(36).slice(2, 10);
-/** Repair the damaged fields of a stored entry in place; qty may be absent, else it is a whole number 1..50. */
+/** Repair the damaged fields of a stored entry in place; qty may be absent, else it is a whole number 1..MOST. */
 function repair(x) {
   if (typeof x.name !== 'string') x.name = '';
-  if ('qty' in x) x.qty = typeof x.qty === 'number' ? Math.max(1, Math.min(50, Math.round(x.qty) || 1)) : 1;
+  if ('qty' in x) x.qty = typeof x.qty === 'number' ? Math.max(1, Math.min(MOST, Math.round(x.qty) || 1)) : 1;
   if (typeof x.id !== 'string' || !x.id) x.id = uid();
   return x;
 }
@@ -119,12 +120,14 @@ function stored(key) {
     } catch { /* not JSON: empty */ }
     return items;
   };
+  /** False when the browser did not keep it. */
   const save = () => {
     try {
       const now = JSON.stringify(items); // inside try: it throws on an entry nested too deep
       localStorage.setItem(key, now);
       text = now;
-    } catch { /* not saved (storage full or blocked, or no text): the change stays in this page */ }
+      return true;
+    } catch { return false; } // storage full or blocked, or no text: the change stays in this page
   };
   read();
   return {
@@ -132,9 +135,17 @@ function stored(key) {
     add(item) { read().push(item); save(); return item; },
     remove(...ids) { items = read().filter((x) => !ids.includes(x.id)); save(); },
     update(id, patch) { const x = read().find((i) => i.id === id); if (x) Object.assign(x, patch); save(); },
+    /** Many items in the place of others, in one write, or nothing at all: false when the browser refuses it. */
+    send(added, replacedIds = []) {
+      const before = read(), gone = new Set(replacedIds);
+      items = [...before.filter((x) => !gone.has(x.id)), ...added];
+      if (save()) return true;
+      items = before;
+      return false;
+    },
   };
 }
 export const favourites = stored('uw-favourites');
 export const printList = stored('uw-printlist');
 /** A stored configuration: only the non-default values (same as the link). */
-export const snapshot = (name) => ({ id: uid(), name, hash: toHash(), at: Date.now() });
+export const snapshot = (name, hash = toHash()) => ({ id: uid(), name, hash, at: Date.now() });

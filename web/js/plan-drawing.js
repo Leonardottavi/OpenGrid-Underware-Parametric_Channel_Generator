@@ -19,7 +19,8 @@ export const GLYPHS = {
   turn: 'M-4 5V0A4 4 0 0 1 0-4H5', line: 'M-5 0H5', T: 'M-5-3H5M0-3V5', X: 'M-5 0H5M0-5V5', overlap: 'M-2.5-5V5M2.5-5V5',
   underRow: 'M-6 0H6M0-6V-3M0 3V6', underColumn: 'M0-6V6M-6 0H-3M3 0H6',
 };
-const SIGNS = {
+/** The same for the sign of a problem, by its kind. */
+export const SIGNS = {
   overlap: 'M-5-5H2V2H-5ZM-2-2H5V5H-2Z', board: 'M0-5H-5V5H5V0M0 0 5.5-5.5M2-5.5H5.5V-2', match: 'M-5-2H5M-5 2H5M3-6-3 6',
   bridge: 'M-5 4V0A5 5 0 0 1-1.8-4.6M1.8-4.6A5 5 0 0 1 5 0V4', turn: 'M-4 6V0H2M-1-3 2 0-1 3M5.5-5V5',
 };
@@ -123,6 +124,7 @@ export function createDrawing(svg, sheet, rulers) {
   let size = 0, extent = { x: 0, y: 0, width: 0, height: 0 }, boardKey = '';
   let shown = null, project = null;     // the layout that is drawn, and its project
   let chosen = null, grips = null;      // what is selected, and where its handles are
+  let marked = { ids: [], of: null, d: '' }; // parts that look selected, and their outlines in one layout
   let marks = [];                       // badges and signs that can be pressed: { at, junction } or { at, problems }
   const drawn = new Map();              // part id -> { key, el, on }
 
@@ -308,8 +310,16 @@ export function createDrawing(svg, sheet, rulers) {
   // ---------------- selection ----------------
   function chosenCells() {
     if (chosen.kind === 'route') return routeCells(project, project.routes.find((r) => r.id === chosen.id));
-    if (chosen.kind === 'part') return shown.parts.find((p) => p.id === chosen.id).cells;
+    if (chosen.kind === 'part' || chosen.kind === 'place') return shown.parts.find((p) => p.id === chosen.id).cells;
     return [chosen.cell];
+  }
+  /** The outlines of the marked parts, each by itself. They are worked out again only when the parts are others. */
+  function outlineMarked(ids) {
+    if (marked.ids !== ids || marked.of !== shown) {
+      const isIn = new Set(ids);
+      marked = { ids, of: shown, d: ids.length ? shown.parts.filter((p) => isIn.has(p.id)).map((p) => outlineOf(p.cells)).join('') : '' };
+    }
+    return marked.d;
   }
   /** Places of the handles: the ends first, because they win over a stretch that is too close to be hit apart. */
   function drawHandles() {
@@ -351,19 +361,20 @@ export function createDrawing(svg, sheet, rulers) {
       drawProblems(layout);
       dotted.setAttribute('d', layout.parts.filter((p) => !p.fixed).map((p) => outlineOf(p.cells)).join(''));
     },
-    /** What is selected. `handles`: null, or the stretch chosen of the route and how close to a handle a press may be, in px. */
-    choose(thing, handlesOf) {
+    /** What is selected, and the ids of the parts that only look so. `handlesOf`: null, or the stretch chosen of the route
+     *  and how close to a handle a press may be, in px. */
+    choose(thing, handlesOf, marks) {
       chosen = thing;
       grips = thing?.kind === 'route' && handlesOf ? { ...handlesOf, list: [] } : null;
-      const isOn = !thing || thing.kind === 'junction' ? () => false
+      const also = new Set(marks), isChosen = !thing || thing.kind === 'junction' ? () => false
         : thing.kind === 'route' ? (p) => p.from.routes?.includes(thing.id) ?? false : (p) => p.id === thing.id;
       for (const part of shown.parts) {
-        const entry = drawn.get(part.id), on = isOn(part);
+        const entry = drawn.get(part.id), on = isChosen(part) || also.has(part.id);
         if (entry.on === on) continue;
         entry.on = on;
         entry.el.setAttribute('class', on ? 'part on' : 'part');
       }
-      outline.setAttribute('d', thing ? outlineOf(chosenCells()) : '');
+      outline.setAttribute('d', (thing ? outlineOf(chosenCells()) : '') + outlineMarked(marks));
       drawHandles();
       drawSigns();
     },
