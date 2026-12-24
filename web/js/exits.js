@@ -42,7 +42,7 @@ export const toggleExit = (q, i, side) => ({ exitsL: side === 'L' ? flip(q.exits
 export const toggleOpen = (q, j, side) => ({ opensL: side === 'L' ? flip(q.opensL, j) : q.opensL, opensR: side === 'R' ? flip(q.opensR, j) : q.opensR });
 
 export function createExits({ set, hover }) {
-  let q = null;
+  let q = null, shut = []; // shut: the `data-focus` of the openings that cannot be switched on
   const el = document.createElement('div');
   el.className = 'exits';
   el.innerHTML = `
@@ -55,6 +55,7 @@ export function createExits({ set, hover }) {
       <svg role="group"></svg>
       <span class="side" data-side="R"></span>
     </div>
+    <small class="hint" id="why-shut" data-k="pjOpenShut" hidden></small>
     <small class="hint" id="hint-exits" data-k="exitsHint"></small>
     <small class="hint" data-k="noJoints" hidden></small>
     <div class="opens">
@@ -97,13 +98,13 @@ export function createExits({ set, hover }) {
   /** A wall stretch to click: joint i or, as 'ex-joint ex-open', the whole cell i. wall: text of its side; box: its rect. */
   const target = (cls, on, box, i, side, wall, parent) => {
     const cell = cls !== 'ex-joint';
-    const at = { n: i + 1, side: t(wall) };
-    const g = mk('g', { class: `${cls}${on ? ' on' : ''}` }, parent);
+    const at = { n: i + 1, side: t(wall) }, key = `${cell ? 'open' : 'exit'}:${side}:${i}`, isShut = shut.includes(key);
+    const g = mk('g', { class: `${cls}${on ? ' on' : ''}${isShut ? ' shut' : ''}` }, parent);
     // the tooltip says the state too; on the switch itself it would be read as a description
-    mk('title', {}, mk('rect', { ...box, rx: 1.5 }, g)).textContent = cell
+    mk('title', {}, mk('rect', { ...box, rx: 1.5 }, g)).textContent = isShut ? t('pjOpenShut') : cell
       ? t('cellTip', { ...at, state: t(on ? 'openOn' : 'openOff') }) : t('jointTip', { ...at, state: t(on ? 'exitOn' : 'exitOff') });
     planSwitch(g, {
-      key: `${cell ? 'open' : 'exit'}:${side}:${i}`, name: cell ? t('cellName', at) : t('jointName', at), on,
+      key, name: cell ? t('cellName', at) : t('jointName', at), on, off: isShut ? 'why-shut' : null,
       toggle: () => set((cell ? toggleOpen : toggleExit)(q, i, side)),
       enter: () => hover(i, side, cell), leave: () => hover(null),
     });
@@ -174,8 +175,10 @@ export function createExits({ set, hover }) {
 
   return {
     el,
-    update(nq) {
+    update(nq, shutNow = []) {
       q = nq;
+      shut = shutNow;
+      el.querySelector('#why-shut').hidden = !shut.length;
       for (const b of el.querySelectorAll('[data-q]')) b.textContent = t(quickLabels[b.dataset.q]);
       for (const s of el.querySelectorAll('[data-k]')) s.textContent = t(s.dataset.k);
       for (const s of el.querySelectorAll('[data-aria]')) s.setAttribute('aria-label', t(s.dataset.aria));

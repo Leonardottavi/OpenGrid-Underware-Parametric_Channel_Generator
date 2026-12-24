@@ -9,7 +9,7 @@ import { toggleCell, toggleJoint } from './joints.js';
 import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
 import { SLOW_MS, build, buildError, newest, stop } from './builder.js';
 import { createGallery, clearPictures, withoutPictures } from './gallery.js';
-import { createPrintList } from './printlist.js';
+import { createPrintList, hashOf } from './printlist.js';
 import { createPlanner } from './planner.js';
 import { fileName } from './naming.js';
 import { meshToSTL, meshTo3MF } from './export.js';
@@ -178,6 +178,7 @@ const picking = {
     const j = jointAt(p); marker(j?.i, j?.side, j?.cell); return !!j;
   },
   onPick(p) {
+    if (state.toHash(last?.params) !== state.toHash()) return; // still the picture of another part, or of other settings
     const si = snapAt(p);
     if (si != null) { const patch = toggleSnap(last.params, si.i, si.j); if (patch) state.set(patch); return; }
     const j = jointAt(p);
@@ -218,7 +219,7 @@ const steps = () => (state.getSide() === 'project' ? planner : state);
 function showSide(side) {
   if (side === state.getSide()) return;
   const project = side === 'project';
-  if (project) planner ??= createPlanner({ toast, download, onState: syncBar, onSent: () => list.render() });
+  if (project) planner ??= createPlanner({ toast, download, showSide, focusView, onState: syncBar, onSent: () => list.render() });
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;
@@ -233,7 +234,7 @@ function syncBar() {
   undo.disabled = !steps().canUndo();
   redo.disabled = !steps().canRedo();
   for (const b of [undo, redo]) {
-    if (side === 'project' && planner.locked()) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    if ((side === 'project' || state.visiting()) && planner.locked()) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
   }
   passFocus(undo, redo);
 }
@@ -241,7 +242,13 @@ for (const b of sideBtns) b.addEventListener('click', () => showSide(b.dataset.v
 arrows($('side'), () => sideBtns);
 
 // ---------------- panel ----------------
-const panel = createPanel($('controls'), { set: (patch) => state.set(patch), hover: marker });
+const panel = createPanel($('controls'), {
+  set(patch) {
+    state.set(patch);
+    if (state.visiting()) panel.settle(); // the project can have refused the value, or limited it
+  },
+  hover: marker,
+});
 
 // id of the preset the current settings match exactly, if any
 function currentPreset() {
@@ -275,9 +282,12 @@ function renderStats() {
 
 const langBtns = $('lang').querySelectorAll('button'), modeBtns = $('viewMode').querySelectorAll('button');
 function syncUI() {
-  const q = state.getClamped();
-  panel.update(q);
+  const q = state.getClamped(), partBtn = $('partBtn');
+  panel.update(q, planner?.visited());
   partHeader(q);
+  // the shape of a part of the project stays: the button only says what is shown
+  if (state.visiting()) partBtn.setAttribute('aria-disabled', 'true'); else partBtn.removeAttribute('aria-disabled');
+  partBtn.title = state.visiting() ? '' : t('changePart');
   syncBar();
   choose(langBtns, (b) => b.dataset.v === getLang());
   choose(modeBtns, (b) => b.dataset.v === viewer.getMode());
@@ -329,7 +339,7 @@ function offerStop() {
   }, SLOW_MS);
 }
 async function rebuild() {
-  const run = ++runs;
+  const run = ++runs, passage = planner?.visited()?.passage ?? null;
   clearStopped();
   clearTimeout(busyTimer);
   busyTimer = setTimeout(() => { $('busy').hidden = false; }, 150);
@@ -342,7 +352,8 @@ async function rebuild() {
   try {
     const r = await build(state.getParams());
     if (!r) return; // replaced by a newer request
-    last = r;
+    // under what crosses a bridge there is less room for cables than between its walls
+    last = passage === null ? r : { ...r, info: { ...r.info, cableHeight: [passage, passage] } };
     viewer.show(r, gridOx(r));
     renderStats();
     state.writeHash();
@@ -376,7 +387,7 @@ $('stopBtn').addEventListener('click', async () => {
 });
 // the second click of a double click on Stop lands here
 $('retryBtn').addEventListener('click', (e) => { if (!(e.detail > 1)) rebuild(); });
-state.onChange(() => { syncUI(); rebuild(); });
+state.onChange((_, why) => { syncUI(); if (why !== 'same') rebuild(); });
 
 // ---------------- export ----------------
 function saveLink(href, name) {
@@ -388,16 +399,19 @@ function download(bytes, name, mime) {
   saveLink(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-// `last` can be older than the settings on the panel, so a file waits for the newest build
+// `last` can be older than the settings on the panel, so a file waits for the newest build. When a visit has begun or
+// ended meanwhile, that is the build of another part: neither its file nor its error is what was asked for.
 function fileBtn(id, save) {
   $(id).addEventListener('click', async () => {
     const giveBack = holdFocus($(id));
     $(id).disabled = true; // one file per click, also when the build is slow
+    const asked = state.currentVisit(), isSamePart = () => state.currentVisit() === asked;
     try {
       const r = await newest();
-      if (r) save(r);
+      if (!isSamePart()) toast(t('fileLeft'), 6000);
+      else if (r) save(r);
     } catch (e) {
-      toast(buildError(e), 6000);
+      toast(isSamePart() ? buildError(e) : t('fileLeft'), 6000);
     } finally {
       $(id).disabled = false;
       giveBack();
@@ -408,15 +422,18 @@ const downloadPart = (r, ext, toBytes) => download(toBytes(transformMesh(r.mesh,
 fileBtn('dlstl', (r) => downloadPart(r, 'stl', meshToSTL));
 fileBtn('dl3mf', (r) => downloadPart(r, '3mf', (mesh) => meshTo3MF(mesh, fileName(r.params, '').slice(0, -1))));
 fileBtn('shotBtn', (r) => saveLink(viewer.screenshot(), fileName(r.params, 'png')));
+/** The hash of the part shown: a holder of a project can have rails that the plain one would lose. */
+const partHash = () => hashOf(state.getParams());
 $('share').addEventListener('click', async () => {
   state.writeHash();
-  try { await navigator.clipboard.writeText(location.href); toast(t('copied')); } catch { toast(t('copyFail')); }
+  try { await navigator.clipboard.writeText(state.partLink(partHash())); toast(t('copied')); } catch { toast(t('copyFail')); }
 });
 const partLabel = () => $('partName').textContent;
 
 // ---------------- favourites, print list, gallery ----------------
 /** Open a part of the print list in the editor, which is on the Part side. */
 function editPart(hash) {
+  planner?.leaveVisit(); // before the part comes, which would be taken for a change of the visited one
   state.load(state.fromHash(hash));
   showSide('part');
 }
@@ -429,13 +446,16 @@ function warmLater() {
   warmTimer = setTimeout(() => gallery.warm(() => state.getSide() === 'part'), 1500);
 }
 const list = createPrintList($('listDlg'), { onEdit: editPart, download, toast });
-$('partBtn').addEventListener('click', () => gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat));
+$('partBtn').addEventListener('click', () => {
+  if (state.visiting()) state.set({}); // changes nothing, and says so when it is because of another tab
+  else gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat);
+});
 $('listBtn').addEventListener('click', () => list.open());
-$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel()), qty: 1 }); list.render(); toast(t('listAdded')); });
+$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel(), partHash()), qty: 1 }); list.render(); toast(t('listAdded')); });
 $('favBtn').addEventListener('click', () => {
   const name = prompt(t('favName'), partLabel());
   if (!name) return;
-  state.favourites.add(state.snapshot(name.trim()));
+  state.favourites.add(state.snapshot(name.trim(), partHash()));
   toast(t('favSaved'));
 });
 
@@ -491,6 +511,7 @@ window.addEventListener('hashchange', () => {
   const { hash } = location;
   if (hash.slice(1) === state.hashText()) return;
   const { project, part } = state.readHash(hash);
+  planner?.leaveVisit();
   if (part !== state.toHash()) state.load(state.fromHash(hash), 'link');
   showSide(project ? 'project' : 'part');
 });

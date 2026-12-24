@@ -105,6 +105,7 @@ export const STRINGS = {
     slowBuild: 'Questo pezzo richiede più tempo del solito.', stop: 'Ferma', retry: 'Riprova',
     stoppedOld: 'Generazione fermata. Qui vedi il pezzo di prima, non le impostazioni attuali.', stoppedNone: 'Generazione fermata.',
     stoppedFigures: 'Generazione fermata. Le misure sono del pezzo di prima, non delle impostazioni attuali.', statsOld: 'Misure del pezzo di prima',
+    fileLeft: 'Nessun file: nell’editor ora c’è un altro pezzo. Aprilo di nuovo e riprova.',
     stoppedFile: 'Nessun file: la generazione è stata fermata. Premi Riprova o cambia un’impostazione.',
     listStop: 'Ferma la preparazione della lista', listStopped: 'Download fermato mentre si generava: {part}', listEnded: 'Il download della lista è stato interrotto.',
     viewRegion: 'Anteprima', noGlTitle: 'Anteprima 3D non disponibile',
@@ -149,7 +150,7 @@ export const STRINGS = {
     pjKeysDraw: 'Frecce per muoverti, Invio per iniziare e finire un percorso, Esc per lasciarlo. Pezzo a mano selezionato: Maiusc e frecce per spostarlo, R per girarlo.',
     pjKeysSelect: 'Frecce per muoverti, Invio per selezionare, Canc per eliminare. Pezzi a mano: Maiusc e frecce per spostare, R per girare.',
     // what is selected on it
-    pjSelection: 'Selezione', pjRouteN: 'Percorso {n}', pjRouteInfo: 'Celle: {n} · curve: {k}', pjAt: 'Colonna {c}, riga {r}', pjToLeft: '{a} a sinistra', pjToRight: '{a} a destra', pjClosedOne: '{a}, un’estremità chiusa', pjClosedBoth: '{a}, estremità chiuse', pjCovers: 'Celle occupate: {n}',
+    pjSelection: 'Selezione', pjRouteN: 'Percorso {n}', pjRouteInfo: 'Celle: {n} · curve: {k}', pjAt: 'Colonna {c}, riga {r}', pjToLeft: '{a} a sinistra', pjToRight: '{a} a destra', pjClosedOne: '{a}, un’estremità chiusa', pjClosedBoth: '{a}, estremità chiuse', pjCovers: 'Celle occupate: {n}', pjCutsN: 'Uscite: {e} · celle aperte: {o}',
     pjMoveStart: 'Sposta inizio', pjMoveEnd: 'Sposta fine', pjStretch: 'Tratto', pjStretchPrev: 'Tratto precedente', pjStretchNext: 'Tratto successivo',
     pjMoveStretch: 'Sposta tratto', pjCloseStart: 'Chiudi l’inizio', pjCloseEnd: 'Chiudi la fine', pjCloseWhy: 'Serve un pezzo dritto a questa estremità.',
     pjCloseKept: 'Estremità da chiudere, ma aperta: qui serve un pezzo dritto.', pjTurn: 'Gira di 90°', pjMove: 'Sposta', pjDelete: 'Elimina',
@@ -177,9 +178,14 @@ export const STRINGS = {
     pjNoCross: '{a}: l’incrocio a colonna {c}, riga {r} non ha spazio. Serve una cella dritta libera su almeno uno dei quattro lati.',
     // the lists, and what solves a problem
     pjContents: 'Contenuto', pjContentsNone: 'Non c’è ancora niente sulla board.', pjActions: 'Azioni', pjProblemsNone: 'Nessun problema.',
-    pjFix: 'Per risolvere: {list}.', pjFixClose: 'chiudi l’estremità', pjFixDraw: 'prolunga il percorso fino alla linea dell’altro canale', pjFixMove: 'sposta il pezzo',
+    pjFix: 'Per risolvere: {list}.', pjFixClose: 'chiudi l’estremità', pjFixDraw: 'prolunga il percorso fino alla linea dell’altro canale', pjFixOpen: 'apri quella parete nell’editor', pjFixMove: 'sposta il pezzo',
     pjListed: 'In elenco: {n} di {m}', pjShowMore: 'Mostra altre voci: {n}', pjPartsNone: 'Ancora nessun pezzo: disegna un percorso o aggiungi un pezzo.',
     pjTotalHint: 'Pezzi da stampare. Gli snap che li reggono non sono contati.', pjSharpNote: 'Angolo vivo: qui la curva non ha spazio.',
+    // a part of the project in the editor
+    pjEdit: 'Apri nell’editor', pjEditAll: 'Apri nell’editor, per tutti: {n}', pjEditOne: 'Apri solo questo', pjBack: 'Torna al progetto',
+    pjBanner: 'Pezzo del progetto “{name}”. Le modifiche valgono per i pezzi uguali: {n}.', pjBannerOne: 'Pezzo del progetto “{name}”. Le modifiche valgono solo per questo.',
+    pjFixed: 'I valori bloccati si decidono nel progetto.', pjFloorLimit: 'Il ponte limita il fondo a {n} mm, perché ci passi ancora un cavo da 5 mm.',
+    pjOpenShut: 'Qui un ponte passa sotto il pezzo: questa parete non si può aprire.',
     // to the print list
     pjSend: 'Manda alla lista di stampa', pjSendDo: 'Manda', pjSendProblems: 'Problemi nel progetto: {n}.', pjSendMissing: 'Punti senza pezzo, da risolvere: {n}.',
     pjSendHas: 'La lista contiene già pezzi: {n}.', pjSendAdd: 'Aggiungi a quelli', pjSendReplace: 'Sostituiscili', pjSent: 'Pezzi mandati alla lista: {n} ✓',
@@ -296,6 +302,7 @@ export const STRINGS = {
     slowBuild: 'This part is taking longer than usual.', stop: 'Stop', retry: 'Try again',
     stoppedOld: 'Build stopped. This is the earlier part, not the current settings.', stoppedNone: 'Build stopped.',
     stoppedFigures: 'Build stopped. The figures are for the earlier part, not the current settings.', statsOld: 'Figures of the earlier part',
+    fileLeft: 'No file: the editor now shows another part. Open the part again and retry.',
     stoppedFile: 'No file: the build was stopped. Press Try again or change a setting.',
     listStop: 'Stop preparing the list', listStopped: 'Download stopped while building: {part}', listEnded: 'The download of the list was ended.',
     viewRegion: 'Preview', noGlTitle: 'No 3D preview',
@@ -340,7 +347,7 @@ export const STRINGS = {
     pjKeysDraw: 'Arrow keys to move, Enter to begin and end a route, Escape to drop it. Selected part placed by hand: Shift and arrows to move it, R to turn it.',
     pjKeysSelect: 'Arrow keys to move, Enter to select, Delete to delete. Parts placed by hand: Shift and arrows to move, R to turn.',
     // what is selected on it
-    pjSelection: 'Selection', pjRouteN: 'Route {n}', pjRouteInfo: 'Cells: {n} · turns: {k}', pjAt: 'Column {c}, row {r}', pjToLeft: '{a} to the left', pjToRight: '{a} to the right', pjClosedOne: '{a}, one end closed', pjClosedBoth: '{a}, both ends closed', pjCovers: 'Cells covered: {n}',
+    pjSelection: 'Selection', pjRouteN: 'Route {n}', pjRouteInfo: 'Cells: {n} · turns: {k}', pjAt: 'Column {c}, row {r}', pjToLeft: '{a} to the left', pjToRight: '{a} to the right', pjClosedOne: '{a}, one end closed', pjClosedBoth: '{a}, both ends closed', pjCovers: 'Cells covered: {n}', pjCutsN: 'Exits: {e} · open cells: {o}',
     pjMoveStart: 'Move start', pjMoveEnd: 'Move end', pjStretch: 'Stretch', pjStretchPrev: 'Previous stretch', pjStretchNext: 'Next stretch', pjMoveStretch: 'Move stretch',
     pjCloseStart: 'Close the start', pjCloseEnd: 'Close the end', pjCloseWhy: 'A straight part is needed at this end.',
     pjCloseKept: 'End set to closed, but open: a straight part is needed here.', pjTurn: 'Turn by 90°', pjMove: 'Move', pjDelete: 'Delete',
@@ -368,9 +375,14 @@ export const STRINGS = {
     pjNoCross: '{a}: the crossing at column {c}, row {r} has no room. It needs a straight free cell on at least one of its four sides.',
     // the lists, and what solves a problem
     pjContents: 'Contents', pjContentsNone: 'There is nothing on the board yet.', pjActions: 'Actions', pjProblemsNone: 'No problems.',
-    pjFix: 'To solve it: {list}.', pjFixClose: 'close the end', pjFixDraw: 'draw the route on to the line of the other channel', pjFixMove: 'move the part',
+    pjFix: 'To solve it: {list}.', pjFixClose: 'close the end', pjFixDraw: 'draw the route on to the line of the other channel', pjFixOpen: 'open that wall in the editor', pjFixMove: 'move the part',
     pjListed: 'Listed: {n} of {m}', pjShowMore: 'Show more entries: {n}', pjPartsNone: 'No parts yet: draw a route or add a part.',
     pjTotalHint: 'Parts to print. The snaps that hold them are not counted.', pjSharpNote: 'Sharp corner: there is no room for a curve here.',
+    // a part of the project in the editor
+    pjEdit: 'Open in editor', pjEditAll: 'Open in editor, for all: {n}', pjEditOne: 'Open only this one', pjBack: 'Back to project',
+    pjBanner: 'Part of the project “{name}”. Changes apply to equal parts: {n}.', pjBannerOne: 'Part of the project “{name}”. Changes apply only to this one.',
+    pjFixed: 'Locked values are set in the project.', pjFloorLimit: 'The bridge limits the floor to {n} mm, so that a cable 5 mm thick still passes.',
+    pjOpenShut: 'A bridge passes under the part here: this wall cannot be opened.',
     // to the print list
     pjSend: 'Send to print list', pjSendDo: 'Send', pjSendProblems: 'Problems in the project: {n}.', pjSendMissing: 'Places with no part, to be solved: {n}.',
     pjSendHas: 'The list already holds parts: {n}.', pjSendAdd: 'Add to them', pjSendReplace: 'Replace them', pjSent: 'Parts sent to the list: {n} ✓',

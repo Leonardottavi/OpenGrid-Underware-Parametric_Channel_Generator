@@ -1,5 +1,6 @@
-// The Project side of the page: start box, settings, dialogs, files, notices and the sending to the print list. The plan is
-// in plan.js, the group Selection in selection.js, the lists in planner-lists.js.
+// The Project side of the page: start box, settings, dialogs, files, notices, the sending to the print list and the visits
+// of its parts to the editor. The plan is in plan.js, the group Selection in selection.js, the lists in planner-lists.js,
+// and what a change in the editor means in visit.js.
 // The project, its steps and its kept copy belong to project-store.js: this file asks it for a change and draws what it
 // holds. Names come from files and from other tabs, so they go into the page as text only.
 import { DEFAULTS } from '../geometry.js';
@@ -11,15 +12,17 @@ import { placeOf } from './plan-texts.js';
 import { createSelection } from './selection.js';
 import { createLists, longList, startOver } from './planner-lists.js';
 import { itemsOf } from './printlist.js';
-import { printList } from './state.js';
+import { leavePart, printList, refresh, showPart, visitPart } from './state.js';
+import { openVisit, visitChange, visitView } from './visit.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
-import { createPanel, h, num, warning } from './controls.js';
+import { createPanel, h, icon, num, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
 import { afterLeaving, keepFocus, passFocus, say, watchPresses } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const LONG = 6000; // ms for a toast that explains something
+const BOARD = 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18'; // the sign of a project, as #i-grid of the page
 
 // ---------------- texts that depend on the case ----------------
 const LIMITS = {
@@ -100,9 +103,9 @@ function projectFields(prefix, get, change) {
   return { inputs: [name, sides.cols, sides.rows], draw, takeAll() { for (const one of Object.values(take)) one(); } };
 }
 
-/** `toast(text, ms)` and `download(bytes, name, type)` are those of the page; `onState()` is called when steps or the
- *  lock can have changed, `onSent()` when the print list has. */
-export function createPlanner({ toast, download, onState, onSent }) {
+/** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page; `onState()`
+ *  is called when steps or the lock can have changed, `onSent()` when the print list has. */
+export function createPlanner({ toast, download, showSide, focusView, onState, onSent }) {
   const store = createStore({ derive, prune });
   watchPresses();
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
@@ -129,8 +132,8 @@ export function createPlanner({ toast, download, onState, onSent }) {
     else if (locked()) refuse();
   }
   const plan = createPlan({ change, locked, onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
-  const selection = createSelection({ plan, change, locked, now: () => store, controls: ROUTE_CONTROLS });
-  const lists = createLists({ plan, toSelection: () => selection.focus() });
+  const selection = createSelection({ plan, change, locked, edit, now: () => store, controls: ROUTE_CONTROLS });
+  const lists = createLists({ plan, toSelection: () => selection.focus(), edit });
 
   /** Put another project in the place of this one. What is not in a file yet can be saved first. */
   async function replace(next, clean) {
@@ -145,6 +148,61 @@ export function createPlanner({ toast, download, onState, onSent }) {
     if (!store.open(next, { clean }).ok) { isOther = false; refuse(); return; } // another tab stored something just now
     closeDialogs();
     plan.focus();
+  }
+
+  // ---------------- a part in the editor ----------------
+  // The store has the project and the steps, state.js the part that is shown, visit.js the way between the two. Every
+  // control, key, preset and press in the 3D view ends in `change` of the owner.
+  let visit = null, view = null, viewOf = null; // view: what the editor shows, worked out from the project viewOf
+  function look() {
+    viewOf = store.project;
+    view = visitView(visit, viewOf, store.layout);
+  }
+  const owner = {
+    change(patch) {
+      const before = store.project;
+      let shut = false;
+      const isDone = change((project) => {
+        const next = visitChange(visit, project, patch);
+        ({ shut } = next);
+        return next.project;
+      }, `edit:${Object.keys(patch).sort().join(',')}`);
+      if (isDone && shut) toast(t('pjOpenShut'), LONG);
+      if (store.project === before) refresh(); // else the store has told that there is another one
+    },
+    undo() { if (!store.undo() && locked()) refuse(); },
+    redo() { if (!store.redo() && locked()) refuse(); },
+    canUndo: () => store.canUndo,
+    canRedo: () => store.canRedo,
+  };
+  /** Open these parts in the editor. `all`: they are a row. A list can be older than the project for a moment, and its
+   *  row can have been parted since: the row that counts is the present one of the first part that is still there. */
+  function edit(ids, all) {
+    const { project, layout } = store, present = new Map(layout.parts.map((p) => [p.id, p])), first = present.get(ids.find((id) => present.has(id)));
+    if (!first) return;
+    plan.cancel();
+    const opened = openVisit(project, layout, all ? layout.rows.find((row) => row.id === first.rowId).parts : [first.id]);
+    store.beginVisit({ parts: opened.ids, all });
+    visit = opened;
+    look();
+    visitPart(view.params, owner);
+    showSide('part');
+    $('pjBack').focus();
+  }
+  /** Forgotten here first: a visit that is known here and not in the store was ended by the version of another tab. */
+  function endVisit() {
+    if (!visit) return;
+    visit = view = viewOf = null;
+    store.endVisit();
+    leavePart();
+  }
+  /** The store has something new while a part is in the editor. */
+  function followVisit() {
+    if (!store.visit) { showSide('project'); return; }
+    if (store.project === viewOf) refresh(); // another tab waits for an answer, or does no longer
+    else { look(); showPart(view.params); }
+    drawNotices();
+    onState();
   }
 
   // ---------------- dialogs ----------------
@@ -294,34 +352,37 @@ export function createPlanner({ toast, download, onState, onSent }) {
   // ---------------- notices ----------------
   // A row is read aloud each time it is written, so each has a place of its own and is written only when it says
   // something else.
-  const places = { kept: h('div'), other: h('div') }, said = {};
+  const places = { kept: h('div'), other: h('div'), visit: h('div') }, said = {};
   $('notices').append(...Object.values(places));
   let seenOther = null, again = false; // again: the other tab went on before the person had answered
   function notice(id, text, acts) {
     const saying = text && JSON.stringify([text, acts.map(([, key]) => t(key))]);
     if (said[id] === saying) return;
     said[id] = saying;
-    const row = () => h('div', { class: 'notice', 'data-notice': id }, warning(), h('p', {}, text),
+    const isCalm = id === 'visit'; // the others are about work that can be lost
+    const row = () => h('div', { class: `notice${isCalm ? ' calm' : ''}`, 'data-notice': id }, isCalm ? icon(BOARD) : warning(), h('p', {}, text),
       h('div', { class: 'acts' }, acts.map(([v, key]) => {
-        const button = h('button', { type: 'button', 'data-v': v, 'data-focus': `${id}:${v}` }, t(key));
+        const button = h('button', { type: 'button', id: v === 'back' ? 'pjBack' : null, 'data-v': v, 'data-focus': `${id}:${v}` }, t(key));
         onPress(button, () => answer(v));
         return button;
       })));
-    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $('plan'));
+    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $(visit ? 'pjBack' : 'plan'));
   }
   function answer(v) {
     if (v === 'save') save();
     else if (v === 'copy') saveCopy(store.other.text);
+    else if (v === 'back') showSide('project');
     else {
       said.other = undefined; // changed again meanwhile: the same words have to be read again
       isOther = v === 'other';
       const { ok } = store.answer(v);
       isOther = false;
-      if (ok) plan.focus(); else drawNotices();
+      if (!ok) drawNotices(); else if (visit) focusView(); else plan.focus();
     }
   }
   function drawNotices() {
-    const { other } = store;
+    const { other } = store, name = store.project?.name;
+    notice('visit', visit && (visit.ids.length > 1 ? t('pjBanner', { name, n: num(visit.ids.length) }) : t('pjBannerOne', { name })), [['back', 'pjBack']]);
     if (other !== seenOther) { again = !!(other && seenOther); seenOther = other; }
     notice('kept', store.project && !store.kept ? t('pjNoStore') : null, [['save', 'pjSave']]);
     if (!other) { notice('other', null, []); return; }
@@ -388,7 +449,7 @@ export function createPlanner({ toast, download, onState, onSent }) {
   /** Everything again, in the language chosen now. The plan is never behind the store: a press on it begins with what it
    *  shows. What is around it waits while a field is left. */
   function render() {
-    if (!shown) return;
+    if (!shown) { if (visit) drawNotices(); return; }
     const { project } = store;
     $('projMain').classList.toggle('bare', !project);
     for (const id of ['projBtn', 'pjPanel', 'pjPlan']) $(id).hidden = !project;
@@ -397,7 +458,7 @@ export function createPlanner({ toast, download, onState, onSent }) {
     isOther = !project;
     afterLeaving(drawAround);
   }
-  store.onChange(() => { render(); onState(); });
+  store.onChange(() => { if (visit) followVisit(); else { render(); onState(); } });
 
   // ---------------- buttons ----------------
   for (const [id, act] of Object.entries({
@@ -411,12 +472,22 @@ export function createPlanner({ toast, download, onState, onSent }) {
   });
 
   return {
-    show() { shown = true; render(); },
+    /** The plan again. What was in the editor is marked there, and the focus is on the plan. */
+    show() {
+      const from = store.visit; // null when the version of another tab has ended the visit
+      endVisit();
+      shown = true;
+      render();
+      if (!from) return;
+      const { parts: [id] } = from, part = store.layout.parts.find((p) => p.id === id);
+      if (from.all) plan.mark(from.parts); else plan.select({ kind: part.fixed ? 'place' : 'part', id }, part.cell);
+      plan.focus();
+    },
     hide() {
       plan.cancel();
       stopReading();
       closeDialogs();
-      clearNotices();
+      if (visit) drawNotices(); else clearNotices();
       shown = false;
       $('projBtn').hidden = true;
     },
@@ -426,6 +497,14 @@ export function createPlanner({ toast, download, onState, onSent }) {
     canUndo: () => store.canUndo,
     canRedo: () => store.canRedo,
     locked,
+    /** What the editor shows of a part of the project, or null. */
+    visited: () => view && { ...view, locked: locked() },
+    /** End a visit and stay in Part, for a part from elsewhere. */
+    leaveVisit() {
+      if (!visit) return;
+      endVisit();
+      clearNotices();
+    },
     key(e) { if ((e.key === 'g' || e.key === 'G') && store.project) $('pjAdd').click(); },
   };
 }

@@ -1,7 +1,9 @@
 // One part seen flat, as paths in its own frame in mm: X and Y of a channel, profile X and own Z of an accessory.
 // A channel is drawn as the geometry makes it: the outer outline of all its runs and arcs, then the inside of all of them
 // on top, so that a T, an X, a Y and every corner open up by themselves.
-import { channelLayout, clampParams, hookLayout, partDz, slotZ, snapPlan, snapRails } from '../geometry.js';
+import {
+  EXIT_HALF, cellOpenings, channelLayout, clampParams, exitJoints, hookLayout, openCells, partDz, slotZ, snapPlan, snapRails, wallJoints,
+} from '../geometry.js';
 
 const RAD = Math.PI / 180;
 const RAIL = 16;          // width of a snap rail
@@ -13,26 +15,33 @@ const lineTo = (a, b) => `M${POINT(a)}L${POINT(b)}`;
 const box = (x0, y0, x1, y1) => closed([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
 
 /** The points of a convex outline that keep n·p >= d. */
-function cut(points, { n, d }) {
+function clip(points, { n, d }) {
   const over = (p) => n[0] * p[0] + n[1] * p[1] - d;
   return points.flatMap((p, i) => {
     const q = points[(i + 1) % points.length], a = over(p), b = over(q), kept = a >= 0 ? [p] : [];
     return a * b < 0 ? [...kept, [p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)]] : kept;
   });
 }
+/** From the frame of a run, where Y goes along it, to that of the part, and back. */
+function fromRun({ rot, tx, ty }, [x, y]) {
+  const cos = Math.cos(rot * RAD), sin = Math.sin(rot * RAD);
+  return [tx + x * cos - y * sin, ty + x * sin + y * cos];
+}
+function toRun({ rot, tx, ty }, [x, y]) {
+  const cos = Math.cos(rot * RAD), sin = Math.sin(rot * RAD);
+  return [(x - tx) * cos + (y - ty) * sin, (y - ty) * cos - (x - tx) * sin];
+}
 /** A stretch of a run from y0 to y1, as wide as `half` on each side. */
 function strip(run, half, y0, y1) {
-  const cos = Math.cos(run.rot * RAD), sin = Math.sin(run.rot * RAD);
-  const points = [[-half, y0], [half, y0], [half, y1], [-half, y1]].map(([x, y]) => [run.tx + x * cos - y * sin, run.ty + x * sin + y * cos]);
-  return (run.cuts ?? []).reduce(cut, points);
+  return (run.cuts ?? []).reduce(clip, [[-half, y0], [half, y0], [half, y1], [-half, y1]].map((p) => fromRun(run, p)));
 }
-/** The two long sides of a strip and its closed ends: where there is a wall to be seen. */
+/** The two long sides of a strip and its closed ends, as pairs of points: where there is a wall to be seen. */
 function wallLines(run, points) {
   const along = [-Math.sin(run.rot * RAD), Math.cos(run.rot * RAD)];
   return points.flatMap((p, i) => {
     const q = points[(i + 1) % points.length], dx = q[0] - p[0], dy = q[1] - p[1];
     const beside = Math.abs(dx * along[1] - dy * along[0]) < 1e-6;
-    return beside || (i === 0 && run.capStart) || (i === 2 && run.capEnd) ? [lineTo(p, q)] : [];
+    return beside || (i === 0 && run.capStart) || (i === 2 && run.capEnd) ? [[p, q]] : [];
   });
 }
 /** A part of a ring, from one angle on, in degrees. */
@@ -46,34 +55,116 @@ function arcLine(cx, cy, r, start, sweep) {
   return r > 0 ? `M${at(start)}A${r} ${r} 0 0 1 ${at(start + sweep)}` : '';
 }
 
+// ---------------- exits and openings ----------------
+const SIDES = [[-1, 'L'], [1, 'R']];
+/** Where the walls of a channel are cut, as the geometry says: { exits, opens, corner }, lists of { rot, tx, ty, s, xo, xi,
+ *  beside, from, to }. The first three are the frame of a run and `s` is its side; xo and xi are the two faces of the wall.
+ *  The cut lies along the wall and goes `beside` mm out of it. Cells side by side are one cut, and the end wall of a closed
+ *  end stays. `corner` is the open side of a corner end, which has no wall to cut. */
+function cutsOf(q, runs) {
+  const xo = (q.widthUnits * q.pitch) / 2 - q.edgeGap, xi = xo - q.wallThickness, isOn = (digits) => (_, i) => digits[i] === '1';
+  const joints = SIDES.flatMap(([s, key]) => exitJoints(q).filter(isOn(q[`exits${key}`])).map((y) => ({ ...runs[0], s, xo, xi, y })));
+  const cells = [];
+  for (const [s, key] of SIDES) for (let i = 0; i < openCells(q); i++) {
+    if (q[`opens${key}`][i] !== '1') continue;
+    const isArmB = q.shape === 'L' && i >= q.armA, run = isArmB ? runs.at(-1) : runs[0];
+    const yA = run.grid + (isArmB ? i - q.armA : i) * q.pitch, yB = yA + q.pitch, last = cells.at(-1);
+    if (last?.s === s && last.run === run && last.yB === yA) last.yB = yB; else cells.push({ ...run, run, s, xo, xi, yA, yB });
+  }
+  for (const cell of cells) Object.assign(cell, { capA: cell.capStart && cell.yA <= cell.y0, capB: cell.capEnd && cell.yB >= cell.y1 });
+  const isCorner = q.shape === 'straight' && q.cornerEnd !== 'none' && runs.length > 0;
+  return {
+    corner: isCorner ? [{ ...runs[0], s: q.cornerEnd === 'left' ? -1 : 1, xo, xi, beside: 0, from: runs[0].y1, to: runs[0].y1 + q.pitch }] : [],
+    exits: [...joints, ...wallJoints(q).filter(isOn(q.exitsJ))].map((at) => ({ ...at, beside: 5, from: at.y - EXIT_HALF, to: at.y + EXIT_HALF })),
+    opens: [...cells, ...cellOpenings(q)].map((at) => ({
+      ...at, beside: 10, from: at.capA ? at.y0 + q.wallThickness : at.yA, to: at.capB ? at.y1 - q.wallThickness : at.yB,
+    })),
+  };
+}
+const INSIDE = 2; // mm: a cut begins this far inside the wall
+/** Is a point cut away? A cut goes on beside the part's wall, so on a Y it can take that of the branch next to it too. */
+const isCutAway = (cuts, p) => cuts.some((cut) => {
+  const [x, y] = toRun(cut, p), out = x * cut.s;
+  return out > cut.xi - INSIDE && out < cut.xo + cut.beside && y > cut.from && y < cut.to;
+});
+/** What a cut takes out of a convex outline. */
+function takenOut(points, cut) {
+  const { s, xi, xo, beside, from, to } = cut;
+  const sides = [{ n: [s, 0], d: xi - INSIDE }, { n: [-s, 0], d: -xo - beside }, { n: [0, 1], d: from }, { n: [0, -1], d: -to }];
+  return sides.reduce(clip, points.map((p) => toRun(cut, p))).map((p) => fromRun(cut, p));
+}
+/** A line that goes from t = 0 to 1, in pieces [from, to, is it cut away?]. at(t): a point of it; meets(cut, y): the t
+ *  where it can pass the end y of a cut. */
+function piecesOf(cuts, at, meets) {
+  const stops = cuts.flatMap((cut) => [cut.from, cut.to].flatMap((y) => meets(cut, y))).filter((t) => t > 0 && t < 1).sort((a, b) => a - b);
+  const pieces = [];
+  [...stops, 1].forEach((to, i) => {
+    const from = i ? stops[i - 1] : 0, isAway = isCutAway(cuts, at((from + to) / 2)), last = pieces.at(-1);
+    if (last?.[2] === isAway) last[1] = to; else pieces.push([from, to, isAway]);
+  });
+  return pieces;
+}
+/** The paths of what is left of a straight wall line. */
+function lineLeft(cuts, [p, q]) {
+  const at = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const meets = (cut, y) => { const a = toRun(cut, p)[1]; return [(y - a) / (toRun(cut, q)[1] - a)]; };
+  return piecesOf(cuts, at, meets).flatMap(([from, to, isAway]) => (isAway ? [] : [lineTo(at(from), at(to))]));
+}
+/** The pieces of a round wall line, as [first angle, sweep, is it cut away?]. */
+function arcPieces(cuts, cx, cy, r, start, sweep) {
+  const at = (t) => { const a = (start + sweep * t) * RAD; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const meets = (cut, y) => {
+    const a = Math.asin((y - toRun(cut, [cx, cy])[1]) / r) / RAD;
+    return [a, 180 - a].map((deg) => ((((deg + cut.rot - start) % 360) + 360) % 360) / sweep);
+  };
+  return piecesOf(cuts, at, meets).map(([from, to, isAway]) => [start + sweep * from, sweep * (to - from), isAway]);
+}
+/** A stroke across the wall at each end of an exit, but not where the wall beside it is open too. */
+function ticks({ exits, opens, corner }, over) {
+  const open = [...opens, ...corner];
+  return exits.flatMap((exit) => [exit.from, exit.to].filter((y) => !isCutAway(open, fromRun(exit, [exit.s * (exit.xo - 1), y])))
+    .map((y) => lineTo(fromRun(exit, [exit.s * (exit.xi - INSIDE), y]), fromRun(exit, [exit.s * (exit.xo + over), y]))));
+}
+
 function channel(q) {
   const wall = [], floor = [], edge = [], tw = q.wallThickness, halfOf = (width) => (width * q.pitch) / 2 - q.edgeGap, half = halfOf(q.widthUnits);
   const layout = q.shape === 'bridge' ? { arcs: [], caps: [], runs: [
     { rot: 0, tx: 0, ty: 0, y0: 0, y1: (q.bridgeCross + 2) * q.pitch, ext0: 1, ext1: 1 }] } : channelLayout(q);
+  const found = cutsOf(q, layout.runs), cuts = [...found.exits, ...found.opens];
+  /** The two faces of a round channel, or the one of a corner end: their lines, and the floor where a cut takes them away. */
+  const round = (cx, cy, r, start, sweep, inner) => {
+    for (const [first, long, isAway] of arcPieces(cuts, cx, cy, r, start, sweep)) {
+      if (isAway) floor.push(sector(cx, cy, inner ? r : r - tw, inner ? r + tw : r, first, long)); else edge.push(arcLine(cx, cy, r, first, long));
+    }
+  };
   for (const run of layout.runs) {
     const out = halfOf(run.w ?? q.widthUnits), points = strip(run, out, run.y0, run.y1);
     wall.push(closed(points));
-    edge.push(...wallLines(run, points));
+    edge.push(...wallLines(run, points).flatMap((line) => lineLeft(cuts, line)));
     floor.push(closed(strip(run, out - tw, run.capStart ? run.y0 + tw : run.y0 - run.ext0, run.capEnd ? run.y1 - tw : run.y1 + run.ext1)));
+    for (const cut of cuts) { const taken = takenOut(points, cut); if (taken.length > 2) floor.push(closed(taken)); }
   }
   for (const { cx, cy, R, startDeg, sweepDeg } of layout.arcs) {
     wall.push(sector(cx, cy, R - half, R + half, startDeg, sweepDeg));
     floor.push(sector(cx, cy, R - half + tw, R + half - tw, startDeg, sweepDeg));
-    edge.push(arcLine(cx, cy, R + half, startDeg, sweepDeg), arcLine(cx, cy, R - half, startDeg, sweepDeg));
+    round(cx, cy, R + half, startDeg, sweepDeg, false);
+    round(cx, cy, R - half, startDeg, sweepDeg, true);
   }
   for (const cap of layout.caps) floor.push(closed(strip(cap, half - tw, cap.y0, cap.y1)));
   if (q.cornerEnd !== 'none' && q.shape === 'straight') { // the last cell is a quarter disc that opens to one side
     const side = q.cornerEnd === 'left' ? -1 : 1, start = side < 0 ? 0 : 90, y = (q.lengthUnits - 1) * q.pitch, cx = side * (half + q.edgeGap), r = 2 * half + q.edgeGap;
     wall.push(sector(cx, y, 0, r, start, 90));
     floor.push(sector(cx, y, 0, r - tw, start, 90), box(Math.min(cx, cx + side), y, Math.max(cx, cx + side), y + r - tw));
-    edge.push(arcLine(cx, y, r, start, 90));
+    round(cx, y, r, start, 90, false);
   }
-  return { wall, floor, edge };
+  // for the walls that go on under a bridge: the two ends of each cut, in the middle of the wall
+  const gaps = cuts.map((cut) => [cut.from, cut.to].map((y) => fromRun(cut, [cut.s * (cut.xo - tw / 2), y])));
+  return { paths: { wall, floor, edge, tick: ticks(found, q.edgeGap) }, gaps };
 }
 function hub(q) {
   const h = (q.widthUnits * q.pitch) / 2, r = q.wallThickness + POST, arc = `A${r} ${r} 0 0 0 `;
   const corners = [[[h - r, -h], [h, r - h]], [[h, h - r], [h - r, h]], [[r - h, h], [-h, h - r]], [[-h, r - h], [r - h, -h]]];
-  return { wall: [box(-h, -h, h, h)], floor: [`M${corners.map(([a, b]) => `${POINT(a)}${arc}${POINT(b)}`).join('L')}Z`], edge: [] };
+  return { paths: { wall: [box(-h, -h, h, h)], floor: [`M${corners.map(([a, b]) => `${POINT(a)}${arc}${POINT(b)}`).join('L')}Z`] }, gaps: [] };
 }
 /** The plate against the board. Its snap rails run out at the end where the snaps go in. */
 function accessory(q) {
@@ -87,10 +178,10 @@ function accessory(q) {
     width = snapPlan(q).W;
     rails = snapRails(q, width).map(({ x, zc }) => [x, zc - RAIL / 2, depth]);
   }
-  return {
+  return { gaps: [], paths: {
     wall: [box(0, 0, width, depth)], floor: [box(2, 2, width - 2, depth - 2)], edge: [box(0, 0, width, depth)],
     rail: rails.map(([x, from, to]) => box(x - RAIL / 2, from, x + RAIL / 2, to)),
-  };
+  } };
 }
 /** Where the inside of a corner lies, and the way from there into it, for one that is square or closed by a quarter disc. */
 function innerCorner(q) {
@@ -101,13 +192,14 @@ function innerCorner(q) {
 }
 
 const known = new Map(), MOST_KNOWN = 1000; // a project has few different parts, but a drag passes by many
-/** The paths of a part { wall, floor, edge, rail } and the inside of its corner. `text`: its parameters, written out. */
+/** The paths of a part { wall, floor, edge, rail, tick }, the inside of its corner and the gaps in its walls, each as its two
+ *  ends. `text`: its parameters, written out. */
 export function shapeOf(text) {
   let shape = known.get(text);
   if (!shape) {
     const q = clampParams(JSON.parse(text)), make = q.shape === 'hub' ? hub : ['hook', 'holder', 'winder'].includes(q.shape) ? accessory : channel;
-    shape = Object.fromEntries(Object.entries(make(q)).map(([key, paths]) => [key, paths.join('')]));
-    shape.corner = innerCorner(q);
+    const { paths, gaps } = make(q);
+    shape = { ...Object.fromEntries(Object.entries(paths).map(([key, list]) => [key, list.join('')])), corner: innerCorner(q), gaps };
     if (known.size >= MOST_KNOWN) known.clear();
     known.set(text, shape);
   }

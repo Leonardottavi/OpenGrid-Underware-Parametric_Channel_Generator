@@ -1021,6 +1021,39 @@ check('edit: a row: [shown, chosen, notice], stored at once, then both changes; 
   await use('redo');
   return [there, first, both, back, undone, isDeepStrictEqual(edits(), both)];
 }, [['partMain', 'part', true], THICK, THICK.map((edit) => ({ ...edit, latches: false })), ['projMain', true], [], true]);
+/** The gaps in the two long walls of an upright straight on the plan, in mm: [x of the wall, from, to]. */
+function wallGaps(id) {
+  const el = need('plan').querySelectorAll('[data-part]').find((g) => g.dataset.part === id) ?? fault(`${id} is not drawn`);
+  const [a, b, c, d, e, f] = el.getAttribute('transform').match(/-?[\d.]+/g).map(Number), walls = new Map();
+  for (const [, ...ends] of el.querySelector('.edge').getAttribute('d').matchAll(/M(\S+) (\S+?)L(\S+) ([^\sM]+)/g)) {
+    const [x, y, x2, y2] = ends.map(Number), at = [a * x + c * y + e, a * x2 + c * y2 + e].map((n) => +n.toFixed(2));
+    if (at[0] === at[1]) walls.set(at[0], [...(walls.get(at[0]) ?? []), [b * x + d * y + f, b * x2 + d * y2 + f].sort((p, q) => p - q)]);
+  }
+  return [...walls].flatMap(([x, lines]) => lines.sort((p, q) => p[0] - q[0]).slice(1).map(([to], i) => [x, lines[i][1], to].map((n) => +n.toFixed(2))));
+}
+check('edit: an exit on a row whose second part is the reverse of the first: gaps in the walls drawn, first and second part; Selection says it', async () => {
+  await openBeside(project([], { routes: [{ id: 'r1', points: BEND, closeStart: true }, { id: 'r2', points: [[8, 1], [8, 3]], closeEnd: true }] }));
+  await visitTwins();
+  await useEntry('exit:L:0');
+  await use('pjBack');
+  const gaps = TWIN.map(wallGaps);
+  await useEntry(`place:${TWIN[1]}`);
+  return [...gaps, need('pjSelBody').textContent.includes(text('pjCutsN', { e: 1, o: 0 }))];
+}, [[[28.8, 49.5, 62.5]], [[251.2, 77.5, 90.5]], true]);
+check('edit: a height typed for the first of two equal routes, then at once the row that was drawn before it: by Tab and by a press, each [height, notice for one part, edits after an exit]', async () => {
+  const seen = [], row = 'straight@1,1,0:1,4,none';
+  for (const isPress of [false, true]) {
+    await openBeside(project([[[1, 1], [1, 4]], [[4, 1], [4, 4]]]));
+    await use(await inView(entry(`row:${row}`)));
+    await useEntry('route:r1');
+    const [height] = await typeAndGo('pjSel', await inView(entry(`edit:${row}`)), isPress);
+    if (!isPress) await use(document.activeElement);
+    const notice = need('notices').textContent.includes(text('pjBannerOne', { name: 'Desk' }));
+    await useEntry('exit:L:0');
+    seen.push([height, notice, edits()]);
+  }
+  return seen;
+}, Array(2).fill([30, true, [{ part: 'straight@1,1,0:1,4,none', exits: [[-1, 2, 3]] }]]));
 check('edit: one place: notice, stored, rows afterwards', async () => {
   await openBeside(TWO);
   await visit(TWIN[0], `one:${TWIN[1]}`);

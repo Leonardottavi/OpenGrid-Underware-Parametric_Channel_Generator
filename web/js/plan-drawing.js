@@ -11,6 +11,7 @@ const NS = 'http://www.w3.org/2000/svg';
 export const CELL = 28;
 const CROSS = 3, MARGIN = 2;     // units; cells around the board
 const SMALL_CELL = 20;           // px: below it a badge would hide what it stands on
+const TICK_CELL = 14;           // px: below it the ends of an exit have no ticks
 const MANY_NUMBERS = 24;         // px: from here on every column and row has its number
 const SIGN = 22;                 // px, signs that are closer become one
 const PATTERN_KINDS = ['overlap', 'board', 'match', 'bridge', 'turn'];
@@ -126,7 +127,7 @@ export function createDrawing(svg, sheet, rulers) {
   let chosen = null, grips = null;      // what is selected, and where its handles are
   let marked = { ids: [], of: null, d: '' }; // parts that look selected, and their outlines in one layout
   let marks = [];                       // badges and signs that can be pressed: { at, junction } or { at, problems }
-  const drawn = new Map();              // part id -> { key, el, on }
+  const drawn = new Map();              // part id -> { key, el, on, gaps }
 
   /** A group whose content is in px, with its middle on a point of the plan. */
   function sign([x, y], cls, parent) {
@@ -174,6 +175,7 @@ export function createDrawing(svg, sheet, rulers) {
     sheet.style.setProperty('--cell', `${px}px`);
     sheet.style.setProperty('--unit', CELL / px); // units in one px
     sheet.classList.toggle('small', px < SMALL_CELL);
+    sheet.classList.toggle('tiny', px < TICK_CELL);
     sheet.classList.toggle('few', px < MANY_NUMBERS);
     for (const pattern of patterns) pattern.setAttribute('patternTransform', `scale(${CELL / px})`);
     if (shown) { drawSigns(); drawHandles(); }
@@ -194,9 +196,9 @@ export function createDrawing(svg, sheet, rulers) {
     mk('circle', { r: 12 }, px);
     mk('path', { d: SHAPES[part.params.shape].icon, class: 'glyph', transform: 'scale(.62) translate(-12 -12)' }, px);
   }
-  function drawPart(part, text) {
-    const shape = shapeOf(text), plan = planOf(part), el = mk('g', { 'data-part': part.id, class: 'part', transform: `matrix(${plan.join()})` });
-    for (const name of ['wall', 'edge', 'floor', 'rail']) if (shape[name]) mk('path', { class: name, d: shape[name] }, el);
+  function drawPart(part, shape) {
+    const plan = planOf(part), el = mk('g', { 'data-part': part.id, class: 'part', transform: `matrix(${plan.join()})` });
+    for (const name of ['wall', 'edge', 'floor', 'rail', 'tick']) if (shape[name]) mk('path', { class: name, d: shape[name] }, el);
     if (!part.fixed) drawIcon(part, plan, el);
     return el;
   }
@@ -208,8 +210,8 @@ export function createDrawing(svg, sheet, rulers) {
       gone.delete(part.id);
       if (old?.key === key) continue;
       old?.el.remove();
-      const el = drawPart(part, text);
-      drawn.set(part.id, { key, el, on: false });
+      const shape = shapeOf(text), el = drawPart(part, shape);
+      drawn.set(part.id, { key, el, on: false, gaps: shape.gaps.map((ends) => ends.map((p) => onPlan(planOf(part), p))) });
       (part.params.shape === 'bridge' ? bridges : part.fixed ? channels : placed).append(el);
     }
     for (const [id, { el }] of gone) { el.remove(); drawn.delete(id); }
@@ -231,14 +233,21 @@ export function createDrawing(svg, sheet, rulers) {
     borders.setAttribute('d', under.join(''));
     bridgeBorders.setAttribute('d', above.join(''));
   }
-  /** The walls that a bridge hides go on as dashes. */
+  /** The walls that a bridge hides go on as dashes, with the gaps of their exits. */
   function drawCovered(layout) {
-    const paths = [], over = layout.parts.filter((p) => p.params.shape === 'bridge');
-    const other = new Set(over.length ? layout.parts.flatMap((p) => (p.params.shape === 'bridge' ? [] : p.cells.map(String))) : []);
+    const paths = [], over = layout.parts.filter((p) => p.params.shape === 'bridge'), hidden = new Map(); // cell -> gaps of the part in it
+    if (over.length) for (const { id, params, cells } of layout.parts) if (params.shape !== 'bridge') for (const cell of cells) hidden.set(String(cell), drawn.get(id).gaps);
     for (const { cells, turn } of over) for (const cell of cells) {
-      if (!other.has(String(cell))) continue;
-      const [x, y] = [cell[0] * CELL, cell[1] * CELL];
-      for (const at of [1.8, CELL - 1.8]) paths.push(turn % 2 ? `M${x + at} ${y}v${CELL}` : `M${x} ${y + at}h${CELL}`);
+      const gaps = hidden.get(String(cell));
+      if (!gaps) continue;
+      const along = turn % 2, across = 1 - along, from = cell[along] * CELL, to = from + CELL; // 0 for X, 1 for Y
+      for (const inset of [1.8, CELL - 1.8]) {
+        const wall = cell[across] * CELL + inset, dash = (a, b) => { if (b > a) paths.push(along ? `M${wall} ${a}v${b - a}` : `M${a} ${wall}h${b - a}`); };
+        const cuts = gaps.filter((ends) => ends.every((p) => Math.abs(p[across] - wall) < 3)).map((ends) => ends.map((p) => p[along]).sort((a, b) => a - b));
+        let at = from;
+        for (const [a, b] of cuts.sort((m, n) => m[0] - n[0])) { dash(at, Math.min(a, to)); at = Math.max(at, b); }
+        dash(at, to);
+      }
     }
     covered.setAttribute('d', paths.join(''));
   }

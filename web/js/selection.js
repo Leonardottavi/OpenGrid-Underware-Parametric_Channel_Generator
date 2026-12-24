@@ -1,5 +1,6 @@
 // The group Selection of the panel: what is selected on the plan, and what can be done with it. Everything on the plan that
 // is done with a pointer has a button here.
+import { clampParams } from '../geometry.js';
 import { setCrossing, setRoute } from './project.js';
 import { glyphOf } from './plan-drawing.js';
 import { junctionName, listNames, partName, partPlace, placeOf, routeName, whyText } from './plan-texts.js';
@@ -13,9 +14,9 @@ const hint = (text, id = null) => h('small', { class: 'hint', id }, text);
 
 const tick = () => icon('m5 12 5 5 9-10');
 
-/** `change(fn, key)` and `locked()` are those of the planner; `now()` gives { project, layout }. `controls`: those of the
- *  project settings `width` and `wallHeight`, of which a route can have values of its own. */
-export function createSelection({ plan, change, locked, now, controls }) {
+/** `change(fn, key)`, `locked()` and `edit(ids, all)` are those of the planner; `now()` gives { project, layout }.
+ *  `controls`: those of the project settings `width` and `wallHeight`, of which a route can have values of its own. */
+export function createSelection({ plan, change, locked, edit, now, controls }) {
   const group = $('pjSel'), title = group.querySelector('summary');
   // the two values stand between what is drawn again: a slider that is replaced while it is dragged would stop
   const [head, width, between, wallHeight, foot] = [0, 1, 2, 3, 4].map((i) => h('div', { class: i % 2 ? null : 'flat' })), body = $('pjSelBody');
@@ -24,6 +25,9 @@ export function createSelection({ plan, change, locked, now, controls }) {
   // Off while another tab waits for an answer: a press then says why nothing happens, as each change does.
   const off = () => (locked() ? 'true' : null);
   const button = (key, text, act, more = {}) => h('button', { type: 'button', 'data-focus': `act:${key}`, 'aria-disabled': off(), onclick: act, ...more }, t(text));
+
+  /** Opens a part in the editor, also while another tab waits: there it can be looked at too. */
+  const editButton = (key, text, id) => button(key, text, () => edit([id], false), { 'aria-disabled': null });
 
   // ---------------- a route ----------------
   function stretchChooser(count) {
@@ -92,19 +96,27 @@ export function createSelection({ plan, change, locked, now, controls }) {
   }
   const removeButton = () => button('delete', 'pjDelete', () => plan.remove(), { class: 'delete' });
 
+  /** How many exits and open cells a part has, when it has some. */
+  function cutsHint({ params }) {
+    const q = clampParams(params), count = (...keys) => keys.reduce((n, key) => n + q[key].replaceAll('0', '').length, 0);
+    const e = count('exitsL', 'exitsR', 'exitsJ'), o = count('opensL', 'opensR', 'opensJ');
+    return e || o ? hint(t('pjCutsN', { e: num(e), o: num(o) })) : null;
+  }
+
   // ---------------- a part placed by hand ----------------
   function part(id) {
-    const { project, layout } = now(), { cell } = project.parts.find((p) => p.id === id);
+    const { project, layout } = now(), { cell } = project.parts.find((p) => p.id === id), laid = layout.parts.find((p) => p.id === id);
     return [
-      h('b', {}, partName(project, layout, id)), hint(`${t('pjAt', placeOf(cell))} · ${t('pjCovers', { n: num(layout.parts.find((p) => p.id === id).cells.length) })}`),
-      h('div', { class: 'acts' }, button('turn', 'pjTurn', () => plan.turn()), button('move', 'pjMove', () => plan.begin('move')), removeButton()),
+      h('b', {}, partName(project, layout, id)), hint(`${t('pjAt', placeOf(cell))} · ${t('pjCovers', { n: num(laid.cells.length) })}`), cutsHint(laid),
+      h('div', { class: 'acts' }, button('turn', 'pjTurn', () => plan.turn()), button('move', 'pjMove', () => plan.begin('move')), editButton('edit', 'pjEdit', id), removeButton()),
     ];
   }
 
   // ---------------- a part made by a route ----------------
   function place(id) {
-    const { project, layout } = now();
-    return [h('b', {}, partName(project, layout, id)), hint(t('pjAt', partPlace(project, layout.parts.find((p) => p.id === id))))];
+    const { project, layout } = now(), laid = layout.parts.find((p) => p.id === id);
+    return [h('b', {}, partName(project, layout, id)), hint(t('pjAt', partPlace(project, laid))), cutsHint(laid),
+      h('div', { class: 'acts' }, editButton('one', 'pjEditOne', id))];
   }
 
   // ---------------- a junction ----------------
@@ -122,13 +134,15 @@ export function createSelection({ plan, change, locked, now, controls }) {
       return [h('b', {}, junctionName(junction)), hint(names), kind === 'overlap' ? hint(t('pjWhySame')) : null];
     }
     const [first, second] = lines, under = (a, b) => ({ cell, under: a.route, over: b.route, along: a.along });
+    /** The project can have changed since this was drawn: what is possible is asked again at the press. */
+    const isPossible = (v) => !!now().layout.junctions.find((j) => j.id === junction.id)?.options?.[v]?.possible;
     const rows = [['joined', t('pjJoined'), { cell, under: null }], ['first', underText(junction, 0), under(first, second)], ['second', underText(junction, 1), under(second, first)]];
     const buttons = rows.map(([v, text, wanted]) => {
       const { possible, why, passage } = options[v], isOn = choice === v;
       const note = why.length ? whyText(why) : passage === null ? null : t('pjPassage', { n: num(passage) }), id = `why-${v}`;
       return h('button', {
         type: 'button', role: 'radio', 'data-v': v, 'data-focus': `choice:${v}`, 'aria-disabled': possible ? off() : 'true', 'aria-describedby': note && id,
-        onclick() { if (!isOn && (possible || locked())) change((p) => setCrossing(p, wanted), 'crossing'); },
+        onclick() { if (!isOn && (locked() || (possible && isPossible(v)))) change((p) => setCrossing(p, wanted), 'crossing'); },
       }, icon(glyphOf(v === 'joined' ? { kind: 'X' } : { kind: 'crossing', choice: v, lines }), '-7 -7 14 14'),
       h('span', {}, text, note && hint(note, id)), isOn ? (possible ? tick() : warning()) : null);
     });

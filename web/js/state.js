@@ -8,14 +8,16 @@ const listeners = new Set();
 let params = { ...DEFAULTS };
 let past = [], future = [];
 let lastPush = 0, lastKeys = '';
+let visited = null; // a part of the project in the editor: { params, owner }; `params` and its steps wait meanwhile
 
-export const getParams = () => params;
-export const getClamped = () => clampParams(params);
+export const getParams = () => visited?.params ?? params;
+export const getClamped = () => clampParams(getParams());
 export const onChange = (fn) => listeners.add(fn);
-const emit = (why) => { for (const fn of listeners) fn(params, why); };
+const emit = (why) => { for (const fn of listeners) fn(getParams(), why); };
 
 /** Apply a change. Quick successive edits of the same control merge into one undo step. */
 export function set(patch, why = 'edit') {
+  if (visited) { visited.owner.change(patch); return; }
   const keys = Object.keys(patch).sort().join(',');
   const now = performance.now();
   if (why !== 'edit' || keys !== lastKeys || now - lastPush > 700) {
@@ -29,6 +31,7 @@ export function set(patch, why = 'edit') {
 }
 /** Replace everything (preset, favourite, link): starts from the defaults. */
 export function load(p, why = 'load') {
+  if (visited) { refresh(); return; } // another part is no change of the visited one
   if (why !== 'start') past.push(params);
   future = [];
   lastKeys = '';
@@ -36,6 +39,7 @@ export function load(p, why = 'load') {
   emit(why);
 }
 export function undo() {
+  if (visited) { visited.owner.undo(); return; }
   if (!past.length) return;
   future.push(params);
   params = past.pop();
@@ -43,18 +47,42 @@ export function undo() {
   emit('history');
 }
 export function redo() {
+  if (visited) { visited.owner.redo(); return; }
   if (!future.length) return;
   past.push(params);
   params = future.pop();
   lastKeys = '';
   emit('history');
 }
-export const canUndo = () => past.length > 0;
-export const canRedo = () => future.length > 0;
+export const canUndo = () => (visited ? visited.owner.canUndo() : past.length > 0);
+export const canRedo = () => (visited ? visited.owner.canRedo() : future.length > 0);
+
+// ---------------- a part of the project in the editor ----------------
+/** Show a part that belongs to someone else. `owner` { change(patch), undo(), redo(), canUndo(), canRedo() } gets every
+ *  change that is asked for, and answers with `showPart` or `refresh`. */
+export function visitPart(visitedParams, owner) {
+  visited = { params: visitedParams, owner };
+  emit('visit');
+}
+/** The visited part has other values now. */
+export function showPart(visitedParams) {
+  visited.params = visitedParams;
+  emit('visit');
+}
+/** Draw the panel from what counts: a control has moved by itself, or can be used no longer. Nothing has to be built. */
+export const refresh = () => emit('same');
+/** The part that waited is back, with its steps. */
+export function leavePart() {
+  visited = null;
+  emit('visit');
+}
+export const visiting = () => visited !== null;
+/** The visit that goes on, or null. Only to compare: a later one is another object. */
+export const currentVisit = () => visited;
 
 // ---------------- URL hash ----------------
 /** Only the values that differ from the defaults, e.g. #shape=L&radius=2 */
-export function toHash(p = params) {
+export function toHash(p = getParams()) {
   const q = clampParams(p);
   const isDefault = (k) => DEFAULTS[k] === q[k] || (/^(exits|opens)/.test(k) && !q[k].includes('1'))
     || (/^(holder|winder)Slots$/.test(k) && /^1*$/.test(q[k])); // one snap on every column = default
@@ -85,13 +113,15 @@ export function readHash(hash) {
   const [first, ...rest] = hash.replace(/^#/, '').split('&'), project = first === 'project';
   return { project, part: (project ? rest : [first, ...rest]).join('&') };
 }
-/** The hash of the side shown. */
-export const hashText = () => [...(side === 'project' ? ['project'] : []), toHash()].filter(Boolean).join('&');
+/** The hash of the side shown. A visited part belongs to the project: a reload finds the plan, and the part that waits. */
+export const hashText = () => [...(side === 'project' || visited ? ['project'] : []), toHash(params)].filter(Boolean).join('&');
 export function writeHash() {
   const h = hashText();
   const url = h ? '#' + h : location.pathname + location.search;
   if (location.hash.slice(1) !== h) history.replaceState(null, '', url);
 }
+/** The link that opens a part, by its hash. The address says more while a part of the project is shown. */
+export const partLink = (hash = toHash()) => location.href.split('#')[0] + (hash && `#${hash}`);
 
 // ---------------- stored lists ----------------
 export const MOST = 50; // of one item of the print list

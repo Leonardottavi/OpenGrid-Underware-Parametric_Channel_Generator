@@ -74,10 +74,7 @@ function reversedFrame([x, y, z], q) {
 export function placement(part, params = part.params) {
   const q = clampParams(params);
   let frame = frameOf(q);
-  if (params !== part.params) {
-    const own = clampParams(part.params);
-    if (textOf(own) !== textOf(q) && hasReverse(own) && textOf(reverseOf(own)) === textOf(q)) frame = reversedFrame(frame, q);
-  }
+  if (params !== part.params && formOf(clampParams(part.params), q) === 'reverse') frame = reversedFrame(frame, q);
   const [x, y, z] = frame, columns = [];
   for (let k = 0; k < 4; k++) {
     const [px, py] = turned([x[k], y[k]], part.turn), move = k === 3 ? PITCH : 0;
@@ -93,6 +90,11 @@ const backwards = (text) => [...text].reverse().join('');
 const reverseOf = (q) => ({
   ...q, capStart: q.capEnd, capEnd: q.capStart, exitsL: backwards(q.exitsR), exitsR: backwards(q.exitsL), opensL: backwards(q.opensR), opensR: backwards(q.opensL),
 });
+/** How a part is equal to the part `q`, both with limited parameters: 'same', 'reverse', or null when it is another solid. */
+export function formOf(own, q) {
+  if (textOf(own) === textOf(q)) return 'same';
+  return hasReverse(own) && textOf(reverseOf(own)) === textOf(q) ? 'reverse' : null;
+}
 /** Parts with the same text are the same solid. A straight is also its reverse, turned by 180 degrees. */
 function sameSolid(q) {
   const text = textOf(q);

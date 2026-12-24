@@ -7,6 +7,7 @@ import { SHAPES } from './parts.js';
 import { SIGNS } from './plan-drawing.js';
 import { anyOf, listNames, partName, partPlace, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
 import { hashOf } from './printlist.js';
+import { canOpenWall } from './visit.js';
 import { hasPicture, picture, symbol } from './gallery.js';
 import { h, icon, keepOpen, num, warning } from './controls.js';
 import { keepFocus } from './focus.js';
@@ -46,8 +47,8 @@ export function longList(name, items, entry, redraw, least = 0) {
     h('button', { type: 'button', class: 'more', 'data-focus': `more:${name}`, onclick: more }, t('pjShowMore', { n: num(Math.min(STEP, left)) }))];
 }
 
-/** `toSelection()` puts the focus on the title of the group Selection. */
-export function createLists({ plan, toSelection }) {
+/** `toSelection()` puts the focus on the title of the group Selection, `edit(ids, all)` opens parts in the editor. */
+export function createLists({ plan, toSelection, edit }) {
   let project = null, layout = null;
   const groups = { contents: $('pjContents'), problems: $('pjProblemList'), parts: $('pjPartsList') };
   for (const [name, group] of Object.entries(groups)) keepOpen(group, `planner:${name}`, true);
@@ -57,7 +58,7 @@ export function createLists({ plan, toSelection }) {
     const group = groups[name], body = group.querySelector('.gbody'), kind = document.activeElement?.dataset?.focus?.split(':')[0];
     $(`${group.id}N`).textContent = total ? `(${num(total)})` : '';
     keepFocus(body, () => body.replaceChildren(...entries), (i) => {
-      const next = ['more', 'place'].includes(kind) ? null : [...body.querySelectorAll('[data-focus]')].filter((el) => el.dataset.focus.startsWith(`${kind}:`))[i];
+      const next = ['more', 'place', 'edit', 'one'].includes(kind) ? null : [...body.querySelectorAll('[data-focus]')].filter((el) => el.dataset.focus.startsWith(`${kind}:`))[i];
       return next ?? group.querySelector('summary');
     });
   }
@@ -82,6 +83,7 @@ export function createLists({ plan, toSelection }) {
   // ---------------- what is wrong ----------------
   function drawProblems() {
     const routes = new Map(layout.routes.map((r) => [r.id, r])), points = new Map(project.routes.map((r) => [r.id, r.points])), placed = new Map(project.parts.map((p) => [p.id, p]));
+    const parts = new Map(layout.parts.map((p) => [p.id, p]));
     /** What solves an open end at a wall. The one with the end is the first of the parts and of the routes. */
     function remedies({ routes: [id], parts: [first, wall], cells }) {
       const own = placed.get(first), isAtWall = (cell) => cells.some((c) => String(c) === String(cell));
@@ -89,7 +91,8 @@ export function createLists({ plan, toSelection }) {
         const { possible, closed } = routes.get(id).ends[which];
         return possible && !closed && isAtWall(cell);
       });
-      return [canClose && 'pjFixClose', !own && !placed.has(wall) && 'pjFixDraw', own && 'pjFixMove'].filter(Boolean).map((key) => t(key));
+      return [canClose && 'pjFixClose', !own && !placed.has(wall) && 'pjFixDraw',
+        canOpenWall(parts.get(first), parts.get(wall), cells) && 'pjFixOpen', own && 'pjFixMove'].filter(Boolean).map((key) => t(key));
     }
     const entry = (problem) => {
       const list = problem.what.includes('wall') ? remedies(problem) : [];
@@ -151,16 +154,19 @@ export function createLists({ plan, toSelection }) {
       for (const part of all) names.set(placeName(part), (names.get(placeName(part)) ?? 0) + 1);
       return longList(`places:${row.id}`, all, (part) => {
         const name = placeName(part), who = part.fixed ? listNames(part.from.routes.map((id) => routeName(layout, id))) : partName(project, layout, part.id);
-        return h('button', { type: 'button', 'data-focus': `place:${part.id}`, onclick: () => plan.select({ kind: part.fixed ? 'place' : 'part', id: part.id }, part.cell) },
-          names.get(name) > 1 ? `${name} · ${who}` : name);
+        const text = names.get(name) > 1 ? `${name} · ${who}` : name;
+        return h('div', { class: 'place' },
+          h('button', { type: 'button', 'data-focus': `place:${part.id}`, onclick: () => plan.select({ kind: part.fixed ? 'place' : 'part', id: part.id }, part.cell) }, text),
+          all.length > 1 ? h('button', { type: 'button', 'data-focus': `one:${part.id}`, 'aria-label': `${t('pjEditOne')}: ${text}`, onclick: () => edit([part.id], false) }, t('pjEditOne')) : null);
       }, drawParts);
     }
     const entry = (row) => {
-      const { id, params, number } = row, details = h('details', { class: 'litem', open: opened.has(id) },
+      const { id, params, number } = row, editText = number > 1 ? t('pjEditAll', { n: num(number) }) : t('pjEdit'), details = h('details', { class: 'litem', open: opened.has(id) },
         h('summary', { 'data-focus': `row:${id}` }, pictureBox(params),
           h('div', {}, h('b', {}, shapeName(params)), h('small', {}, sizeOf(parts.get(id), params)),
             passage.has(id) ? hint(t('pjPassage', { n: num(passage.get(id)) })) : null, sharp.has(id) ? hint(t('pjSharpNote')) : null),
           h('span', { class: 'count' }, `× ${num(number)}`), h('span', { class: 'chev', 'aria-hidden': 'true' })),
+        h('button', { type: 'button', class: 'edit', 'data-focus': `edit:${id}`, 'aria-label': `${editText}: ${shapeName(params)}`, onclick: () => edit(row.parts, true) }, editText),
         h('div', { class: 'places' }, places(row)));
       const noteOpen = () => {
         if (details.open === opened.has(id)) return; // drawn open, not opened by the person

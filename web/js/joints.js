@@ -12,12 +12,13 @@ export const toggleCell = (q, i) => ({ opensJ: flip(q.opensJ, i) });
 
 export function createJoints({ set, hover, mode = 'joints' }) {
   const cells = mode === 'cells', key = cells ? 'opensJ' : 'exitsJ';
-  let q = null;
+  let q = null, shut = []; // shut: the `data-focus` of the openings that cannot be switched on
   const el = document.createElement('div');
   el.className = 'exits joints';
   el.innerHTML = `
     <div class="seg" role="group"><button type="button" data-q="none"></button><button type="button" data-q="all"></button></div>
     <svg role="group" class="curve" aria-describedby="hint-${key}"></svg>
+    <small class="hint" id="why-${key}" data-k="pjOpenShut" hidden></small>
     <small class="hint" id="hint-${key}" data-k="${cells ? 'cellsHint' : 'jointsHint'}"></small>
     <small class="hint" data-k="${cells ? 'noCells' : 'noJoints'}" data-none hidden></small>`;
   const svg = el.querySelector('svg');
@@ -71,14 +72,14 @@ export function createJoints({ set, hover, mode = 'joints' }) {
     }
     for (const a of arcs) { ring(a, a.R + XO - tw, a.R + XO, 'ex-wall'); if (a.R - XO + tw > 0) ring(a, a.R - XO, a.R - XO + tw, 'ex-wall'); }
     joints.forEach((j, i) => {
-      const on = q[key][i] === '1';
-      const tip = cells ? t('cellTipN', { n: i + 1, state: t(on ? 'openOn' : 'openOff') }) : t('jointTipN', { n: i + 1, state: t(on ? 'exitOn' : 'exitOff') });
-      const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}` }, frame(j));
+      const on = q[key][i] === '1', name = `${cells ? 'wcell' : 'joint'}:${i}`, isShut = shut.includes(name);
+      const tip = isShut ? t('pjOpenShut') : cells ? t('cellTipN', { n: i + 1, state: t(on ? 'openOn' : 'openOff') }) : t('jointTipN', { n: i + 1, state: t(on ? 'exitOn' : 'exitOff') });
+      const gEl = mk('g', { class: `ex-joint${cells ? ' ex-wcell' : ''}${on ? ' on' : ''}${isShut ? ' shut' : ''}` }, frame(j));
       const rect = cells ? mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.yA + 3, width: j.xo - j.xi + 4, height: j.yB - j.yA - 6, rx: 1.5 }, gEl)
         : mk('rect', { x: j.s < 0 ? -j.xo - 3 : j.xi - 1, y: j.y - EXIT_HALF, width: j.xo - j.xi + 4, height: 2 * EXIT_HALF, rx: 1.5 }, gEl);
       mk('title', {}, rect).textContent = tip; // on the switch itself it would be read as a description
       planSwitch(gEl, {
-        key: `${cells ? 'wcell' : 'joint'}:${i}`, name: cells ? t('cellNameN', { n: i + 1 }) : t('jointNameN', { n: i + 1 }), on,
+        key: name, name: cells ? t('cellNameN', { n: i + 1 }) : t('jointNameN', { n: i + 1 }), on, off: isShut ? `why-${key}` : null,
         toggle: () => set((cells ? toggleCell : toggleJoint)(q, i)),
         enter: () => hover(i, cells ? 'wcell' : 'joint'), leave: () => hover(null),
       });
@@ -88,8 +89,10 @@ export function createJoints({ set, hover, mode = 'joints' }) {
 
   return {
     el,
-    update(nq) {
+    update(nq, shutNow = []) {
       q = nq;
+      shut = shutNow;
+      el.querySelector(`#why-${key}`).hidden = !cells || !shut.length;
       for (const b of el.querySelectorAll('[data-q]')) b.textContent = t(b.dataset.q === 'all' ? 'exitsAll' : 'exitsNone');
       for (const h of el.querySelectorAll('[data-k]')) h.textContent = t(h.dataset.k);
       for (const x of [el.querySelector('.seg'), svg]) x.setAttribute('aria-label', t(cells ? 'opens' : 'exits'));

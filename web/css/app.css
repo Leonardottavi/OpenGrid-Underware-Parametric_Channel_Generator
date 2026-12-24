@@ -109,6 +109,9 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
 }
 .partbtn .swap .ico { width: 16px; height: 16px; color: inherit; }
 .partbtn:hover .swap { color: var(--accent); border-color: var(--accent); }
+/* a part of the project is in the editor: the button is only a label */
+#partBtn[aria-disabled="true"] { border-style: solid; border-color: var(--line); padding-right: 12px; cursor: default; }
+#partBtn[aria-disabled="true"] .swap { display: none; }
 .tools { display: flex; align-items: center; gap: 2px; }
 /* without a part or a project button, nothing else pushes them to the edge */
 #partBtn[hidden] + #projBtn[hidden] + .tools { margin-left: auto; }
@@ -122,6 +125,8 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
   background: var(--panel); border-bottom: 1px solid var(--line); border-left: 4px solid var(--danger);
 }
 .notice .ico { display: block; color: var(--danger); }
+.notice.calm { background: var(--accent-soft); border-left-color: var(--accent); }
+.notice.calm .ico { color: var(--accent); }
 .notice p { flex: 1; margin: 0; }
 .notice .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -166,7 +171,14 @@ main { flex: 1; display: grid; grid-template-columns: 380px 1fr; min-height: 0; 
   text-align: right; padding: 6px 4px; font-variant-numeric: tabular-nums; outline: none;
 }
 .numbox span { color: var(--faint); font-size: 12px; }
-small.hint { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.4; }
+small.hint, small.limit { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.4; }
+small.limit:empty { margin: 0; }
+/* what the project sets: the values can be read as before, only what would move is faint */
+.fixed button:disabled, [data-corner] button:disabled { opacity: 1; }
+.fixed input:disabled { cursor: default; }
+.fixed input[type=range], .fixed .switch .track { opacity: .4; }
+.fixed .switch { cursor: default; }
+.fixed .numbox { border-color: var(--line); background: var(--sunken); }
 
 /* range */
 input[type=range] {
@@ -229,6 +241,9 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .ex-open rect { stroke: var(--accent); }
 .ex-open:hover rect, .ex-open:focus-visible rect { fill: color-mix(in srgb, var(--accent) 25%, transparent); }
 .ex-open.on rect { fill: var(--accent); stroke: var(--accent); }
+/* a wall over a bridge, which stays shut */
+.ex-joint.shut { cursor: not-allowed; }
+.ex-joint.shut rect, .ex-joint.shut:hover rect { fill: var(--sunken); stroke: var(--muted); stroke-dasharray: 3 2; }
 /* the focused target of a plan, on or off; after the rules above, which it must win over */
 .ex-joint:focus-visible rect, .snaps .sn-slot:focus-visible .sn-hit { stroke: var(--ink); stroke-width: 3px; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
 
@@ -287,6 +302,8 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 #plan .floor { fill: var(--sunken); }
 #plan .on .floor { fill: var(--accent-soft); }
 #plan .rail { fill: var(--raised); stroke: var(--model); stroke-width: 1px; }
+#plan .tick { stroke: var(--ink); stroke-width: 1.5px; } /* the two ends of an exit */
+.tiny .tick { display: none; }
 #plan .border { stroke: var(--ink); stroke-width: 1.5px; }
 #plan .covered { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 5 4; }
 #plan .dotted { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 0 4; stroke-linecap: round; }
@@ -359,6 +376,8 @@ button.delete { color: var(--danger); }
 .places button { flex: 1 1 140px; font-size: 13px; }
 .places .hint { flex: 1 0 100%; margin: 0; }
 .places .more { flex: 1 0 100%; }
+.litem > .edit { width: calc(100% - 16px); margin: 0 8px 8px; font-size: 13px; }
+.place { display: grid; grid-template-columns: 1fr 1fr; flex: 1 0 100%; gap: 6px; } /* side by side also where they are narrow: they belong together */
 #pjStart { width: 100%; max-width: 440px; margin: auto; background: var(--panel); color: var(--ink); }
 #pjStart h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
 #pjStart p { margin: 0; color: var(--muted); }

@@ -23,9 +23,11 @@ export function keepPlanFocus(svg, redraw) {
   keepFocus(svg, redraw, () => focusable(svg).at(-1) ?? svg.closest('details')?.querySelector('summary'));
 }
 
-/** Make g a target of a plan: a switch for pointer, Enter and Space. The state is only in aria-checked, not in the name. */
-export function planSwitch(g, { key, name, on, toggle, enter, leave }) {
+/** Make g a target of a plan: a switch for pointer, Enter and Space. The state is only in aria-checked, not in the name.
+ *  `off`: the id of the text that says why it cannot be switched. It keeps its Tab stop, and `toggle` has the answer. */
+export function planSwitch(g, { key, name, on, toggle, enter, leave, off = null }) {
   g.dataset.focus = key;
+  if (off) for (const [k, v] of Object.entries({ 'aria-disabled': 'true', 'aria-describedby': off })) g.setAttribute(k, v);
   for (const [k, v] of Object.entries({ tabindex: '0', role: 'switch', 'aria-checked': String(on), 'aria-label': name })) g.setAttribute(k, v);
   g.addEventListener('click', toggle);
   g.addEventListener('keydown', (e) => {
@@ -104,13 +106,13 @@ function drawLater() {
 }
 /** Know when a press ends. Once per page, before the first `afterLeaving`. */
 export function watchPresses() {
+  const end = () => {
+    isPressed = false;
+    if (later.length) setTimeout(drawLater); // the click comes first
+  };
   document.addEventListener('pointerdown', () => { isPressed = true; }, true);
-  for (const type of ['pointerup', 'pointercancel']) {
-    document.addEventListener(type, () => {
-      isPressed = false;
-      if (later.length) setTimeout(drawLater); // the click comes first
-    }, true);
-  }
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, end, true);
+  window.addEventListener('blur', end); // released over another window, a press ends without an event here
 }
 /** Give the value of a field, in its `change` event. With Enter the field still has the focus, and nothing has to wait. */
 export function giveValue(field, give) {

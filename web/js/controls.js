@@ -54,19 +54,22 @@ export function keepOpen(details, key, open) {
 export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFAULTS, keepField = false }) {
   let shape = null;
   let current = null;
+  let shown = null; // the part of a project in the editor, as visitView in visit.js gives it, and whether it is `locked`
+  let off = [];     // what is disabled because the project sets it
   let items = [];   // { c, el, update(q) }
-  let groups = [];  // { g, el, title, intro, note }
+  let groups = [];  // { g, el, title, intro, fixed, note }
   const exits = createExits({ set, hover });
   const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
   const arms = createArms({ set });
   const joints = createJoints({ set, hover });
   const wcells = createJoints({ set, hover, mode: 'cells' });
 
-  function control(c) {
+  /** `fixed`: the note of the group about values that the project sets. */
+  function control(c, fixed) {
     const reset = h('button', {
       class: c.own ? 'follow' : 'reset', type: 'button',
       onclick: () => {
-        set({ [c.key]: c.own ? undefined : defaults[c.key] });
+        set({ [c.key]: c.own ? undefined : usual()[c.key] });
         if (reset.hidden) el.querySelector('input').focus(); // back at its default, the button is gone
       },
     }, c.own ? '' : '↺');
@@ -122,11 +125,11 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
       update = (q) => { box.checked = !!q[c.key]; };
     } else if (c.type === 'exits') {
       el.append(exits.el);
-      update = (q) => exits.update(q);
+      update = (q) => exits.update(q, shown?.shut);
     } else if (c.type === 'joints') {
       const ed = c.mode === 'cells' ? wcells : joints;
       el.append(ed.el);
-      update = (q) => ed.update(q);
+      update = (q) => ed.update(q, shown?.shut);
     } else if (c.type === 'arms') {
       el.append(arms.el);
       update = (q) => arms.update(q);
@@ -135,17 +138,34 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
       update = (q) => snaps.update(q);
     }
     const hint = c.hint || c.own ? h('small', { class: 'hint', id: `hint-${c.key}` }) : null;
-    if (hint) {
-      for (const x of el.querySelectorAll('input, [role=radiogroup], .snaps svg')) x.setAttribute('aria-describedby', hint.id);
-      el.append(hint);
+    if (hint) el.append(hint);
+    const limit = c.limited ? h('small', { class: 'limit', id: `limit-${c.key}`, role: 'status' }) : null; // there before its text, to be read aloud
+    if (limit) el.append(limit);
+    /** The texts that belong to the control, for a screen reader. */
+    function describe(isFixed) {
+      const ids = [hint, limit?.textContent && limit, isFixed && fixed].filter(Boolean).map((x) => x.id).join(' ');
+      for (const x of el.querySelectorAll('input, [role=radiogroup], .snaps svg, .stepper button')) if (ids) x.setAttribute('aria-describedby', ids); else x.removeAttribute('aria-describedby');
+    }
+    /** What the project sets can be seen and not changed: all of the control, or the open corner in the plan of a straight. */
+    function fix(q) {
+      const isExits = c.type === 'exits', isFixed = !!shown?.fixed(isExits ? 'exitsL' : c.key);
+      const inside = isFixed ? 'input, button' : isExits && q.shape === 'straight' && shown?.fixed('cornerEnd') ? '[data-corner] button' : null;
+      el.className = `ctl ctl-${c.type}${isFixed ? ' fixed' : ''}`;
+      if (inside) {
+        const found = [...el.querySelectorAll(inside)];
+        for (const x of found) x.disabled = true;
+        off.push(...found);
+        fixed.hidden = false;
+      }
+      describe(!!inside);
     }
 
     return {
       c, el, settle,
       update(q) {
-        const shown = !c.show || c.show(q);
-        el.hidden = !shown;
-        if (!shown) return;
+        const isShown = !c.show || c.show(q);
+        el.hidden = !isShown;
+        if (!isShown) return;
         const name = c.label || c.aria ? t(val(c.label || c.aria, q)) : '';
         label.textContent = c.label ? name : '';
         const ax = c.label ? val(c.axis, q) : null;
@@ -162,14 +182,26 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
           reset.setAttribute('aria-label', `${t('pjFollow')}: ${name}`);
           say(hint, t(isOwn ? 'pjOwn' : 'pjFollows'));
         } else {
-          const differs = (c.type === 'cells' || c.type === 'mm') && q[c.key] !== defaults[c.key];
+          const differs = (c.type === 'cells' || c.type === 'mm') && (shown ? !shown.fixed(c.key) && shown.own(c.key) : q[c.key] !== defaults[c.key]);
           reset.hidden = !differs;
-          if (differs) { reset.title = t('reset', { v: defaults[c.key] }); reset.setAttribute('aria-label', t('resetName', { name })); }
+          if (differs) { reset.title = t('reset', { v: usual()[c.key] }); reset.setAttribute('aria-label', t('resetName', { name })); }
           if (hint) hint.textContent = t(c.hint);
         }
+        if (limit) say(limit, shown?.floorLimit ? t(c.limited, { n: num(shown.floorLimit) }) : '');
         update(q);
+        fix(q);
       },
     };
+  }
+
+  /** The values that ↺ gives back. */
+  const usual = () => shown?.usual ?? defaults;
+  /** Another tab waits for an answer: everything keeps its Tab stop, and a press says why nothing happens. */
+  function drawLock(wasLocked) {
+    if (!shown?.locked && !wasLocked) return;
+    for (const x of root.querySelectorAll(shown?.locked ? 'input, button, [role=switch]' : 'input, button')) { // the switches of a plan are new
+      if (shown?.locked) x.setAttribute('aria-disabled', 'true'); else x.removeAttribute('aria-disabled');
+    }
   }
 
   function build(newShape) {
@@ -178,29 +210,38 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
     groups = shapes[shape].groups.map((g) => {
       const title = g.title ? h('span', { class: 'gtitle' }) : null;
       const intro = g.intro ? h('small', { class: 'hint' }) : null;
-      const body = h('div', { class: 'gbody' }, intro);
+      const fixed = h('small', { class: 'hint', id: `fixed-${g.id}`, hidden: true });
+      const body = h('div', { class: 'gbody' }, intro, fixed);
       const note = h('small', { class: 'hint note' });
       const el = title ? h('details', { class: 'group' }, h('summary', {}, title, h('span', { class: 'chev', 'aria-hidden': 'true' })), body, note) : h('div', {}, body, note);
       if (title) keepOpen(el, `${shape}:${g.id}`, !g.closed);
-      for (const c of g.controls) { const it = control(c); items.push(it); body.append(it.el); }
-      return { g, el, title, intro, note };
+      for (const c of g.controls) { const it = control(c, fixed); items.push(it); body.append(it.el); }
+      return { g, el, title, intro, fixed, note };
     });
     root.replaceChildren(...groups.map((x) => x.el));
   }
 
   return {
-    update(q) {
+    /** `visit`: a part of a project is in the editor, and some of its values cannot be changed here. */
+    update(q, visit = null) {
+      const wasLocked = !!shown?.locked;
       current = q; // clamped values for the click handlers
+      shown = visit;
+      for (const x of off) x.disabled = false; // before the controls are drawn: some switch buttons off by themselves
+      off = [];
       if (q.shape !== shape) build(q.shape);
       for (const gr of groups) {
         gr.el.hidden = gr.g.show ? !gr.g.show(q) : false;
         if (gr.title) gr.title.textContent = t(typeof gr.g.title === 'function' ? gr.g.title(q) : gr.g.title);
         if (gr.intro) gr.intro.textContent = t(gr.g.intro);
+        gr.fixed.textContent = t('pjFixed');
+        gr.fixed.hidden = true;
         const n = gr.g.note?.(q);
         gr.note.hidden = !n;
         if (n) gr.note.textContent = t(n);
       }
       for (const it of items) it.update(q);
+      drawLock(wasLocked);
     },
     /** A value was given. A field with the focus is left alone while someone types; now it shows what counts too. */
     settle() { for (const it of items) it.settle?.(); },

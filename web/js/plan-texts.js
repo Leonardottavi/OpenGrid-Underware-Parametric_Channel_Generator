@@ -3,7 +3,7 @@
 // Columns and rows count from 0 in a project and from 1 for a person.
 import { clampParams } from '../geometry.js';
 import { SHAPES } from './parts.js';
-import { t } from './i18n.js';
+import { getLang, t } from './i18n.js';
 import { num } from './controls.js';
 
 const MOST_NAMES = 4; // in one sentence
@@ -32,13 +32,22 @@ export function shapeName(params) {
   const name = side === 'left' ? t('pjToLeft', { a: plain }) : side === 'right' ? t('pjToRight', { a: plain }) : plain;
   return capStart || capEnd ? t(capStart && capEnd ? 'pjClosedBoth' : 'pjClosedOne', { a: name }) : name;
 }
-/** The name of a part in the project or its layout. One placed by hand has a number when there are more of its shape. */
-export function partName(project, layout, id) {
-  const part = project.parts.find((p) => p.id === id);
-  if (!part) return shapeName(layout.parts.find((p) => p.id === id).params);
-  const alike = project.parts.filter((p) => p.params.shape === part.params.shape), name = shapeName(part.params);
-  return alike.length > 1 ? `${name} ${num(alike.indexOf(part) + 1)}` : name;
+const placed = new WeakMap(); // parts placed by hand -> { lang, names }: a list asks for the name of each of them
+/** The names of the parts placed by hand, by id. Where several have the same name, each has a number. */
+function placedNames(parts) {
+  const known = placed.get(parts), lang = getLang();
+  if (known?.lang === lang) return known.names;
+  const alike = new Map(), names = new Map();
+  for (const { id, params } of parts) {
+    const name = shapeName(params);
+    if (alike.has(name)) alike.get(name).push(id); else alike.set(name, [id]);
+  }
+  for (const [name, ids] of alike) ids.forEach((id, i) => names.set(id, ids.length > 1 ? `${name} ${num(i + 1)}` : name));
+  placed.set(parts, { lang, names });
+  return names;
 }
+/** The name of a part in the project or its layout. */
+export const partName = (project, layout, id) => placedNames(project.parts).get(id) ?? shapeName(layout.parts.find((p) => p.id === id).params);
 
 /** What stands over a junction: whether something can be chosen there, or joins, or not. */
 export function junctionName({ kind, cell }) {
