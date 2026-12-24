@@ -6,8 +6,15 @@
 //   - facts written by hand in more than one file agree: version, constants, defaults, choices and ranges of
 //     the OpenSCAD file, presets of test/cases.mjs, libraries in web/vendor. A known difference is listed with
 //     both values and its reason, so a change on either side still fails;
-//   - web/css/app.css, by its cascade on small pieces of page: contrast in both themes, focus marks, reduced motion.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+//   - web/css/app.css, by its cascade on small pieces of page: contrast in both themes, focus marks, reduced motion;
+//   - `copy list`: the list of the offline copy in web/sw.js has every file of web/ with its sum, and test/offline-list.mjs
+//     makes such a list by its rules, tried in a small folder of its own.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { STRINGS, setLang } from '../web/js/i18n.js';
 import { SHAPES, CATEGORIES, PRESETS, ALL_CONTROLS } from '../web/js/parts.js';
 import { DEFAULTS, clampParams } from '../web/geometry.js';
@@ -432,6 +439,149 @@ const page = openPage();
   for (const r of rules) {
     if (r.decls.some(([, v]) => v.includes('var(--control)'))) check(/type=range|\.track|\.numbox/.test(r.sel), `style: --control used by ${r.sel}`);
   }
+}
+
+// 12. the list of the offline copy
+const LIST = await import('./offline-list.mjs').catch((e) => { check(false, `copy list: ${e.message.split('\n')[0]}`); return null; });
+if (LIST) {
+  const { listOf, headOf, readCopy, checkList, writeList } = LIST;
+  const HAND = '// ---- the rest is written by hand ----\n', OWN = "self.addEventListener('install', () => {});\n";
+  const VERSION_JS = "// VERSION is written by hand\nexport const VERSION = '3.0.0';\n";
+  // in the order of the list: by code unit, so `-` before `/` and `Z` before `m`. The binary file has a CR.
+  const SMALL = {
+    'index.html': '<title>x</title>\n', 'js-x.txt': 'x\n', 'js/Zed.js': 'export const Z = 1;\n', 'js/main.js': "import './Zed.js';\n", 'js/version.js': VERSION_JS,
+    'vendor/engine.wasm': Buffer.from([0, 13, 10, 255]),
+  };
+  const BUILD = '3.0.0-4ccb3793'; // worked out by hand for these files, with sha256sum
+  const project = fileURLToPath(new URL('..', import.meta.url)), dir = mkdtempSync(join(project, 'test', 'copy-'));
+  let folders = 0;
+  const same = (what, got, want) => check(isDeepStrictEqual(got, want), `copy list: ${what}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+  /** One case; what it throws is its failure, and the others go on. */
+  const tried = (what, run) => { try { run(); } catch (e) { check(false, `copy list: ${what}: ${e.message.split('\n')[0]}`); } };
+  const put = (web, path, body) => { mkdirSync(dirname(join(web, path)), { recursive: true }); writeFileSync(join(web, path), body); };
+  const text = (web, path) => readFileSync(join(web, path), 'utf8');
+  const change = (path, from, to) => (web) => { if (!text(web, path).includes(from)) throw new Error(`${path} has no ${from}`); put(web, path, text(web, path).replace(from, () => to)); };
+  const fill = (web) => { for (const [path, body] of Object.entries(SMALL)) put(web, path, body); };
+  /** A small web folder; `listed`: the command has written its list. */
+  const folder = (listed = true) => {
+    const web = join(dir, String(++folders));
+    fill(web);
+    put(web, 'sw.js', `const COPY = { id: '3.0.0-00000000', files: { 'index.html': 'old' } };\n${HAND}${OWN}`);
+    if (listed) writeList(web);
+    return web;
+  };
+  const copy = (web) => { const { id, files } = readCopy(text(web, 'sw.js')); return { id, files: Object.entries(files) }; };
+  const sums = (web, paths) => paths.map((path) => [path, createHash('sha256').update(readFileSync(join(web, path))).digest('base64')]);
+  const written = (web) => [text(web, 'sw.js'), text(web, 'js/version.js')];
+
+  try {
+    tried('written', () => {
+      const web = folder(false), before = written(web), list = listOf(web);
+      same('BUILD and the problems of a folder with an old list', [list.id, list.problems, checkList(web).problems.length > 0], [BUILD, [], true]);
+      same('looking writes nothing', written(web), before);
+      same('files written by the command, then by a second one', [writeList(web).written.toSorted(), writeList(web).written], [['js/version.js', 'sw.js'], []]);
+      same('js/version.js', [text(web, 'js/version.js'), list.version], Array(2).fill(`${VERSION_JS}export const BUILD = '${BUILD}';\n`));
+      same('the list in sw.js', copy(web), { id: BUILD, files: sums(web, Object.keys(SMALL)) });
+      same('sw.js: the list, and the rest as it was', text(web, 'sw.js'), headOf(listOf(web)) + OWN);
+      same('the check afterwards', checkList(web), { problems: [], withdrawn: false });
+    });
+
+    const CHANGES = {
+      'one byte in a script': [change('js/main.js', 'Zed', 'zed'), 'js/main.js'],
+      'a comment of js/version.js': [change('js/version.js', 'by hand', 'by Hand'), 'js/version.js'],
+      'one byte in the binary file': [(web) => put(web, 'vendor/engine.wasm', Buffer.from([0, 13, 10, 254])), 'vendor/engine.wasm'],
+      'a file added': [(web) => put(web, 'js/new.js', '\n'), 'js/new.js'],
+      'a file removed': [(web) => rmSync(join(web, 'js/Zed.js')), 'js/Zed.js'],
+      'a file renamed': [(web) => renameSync(join(web, 'js/Zed.js'), join(web, 'js/Zod.js')), 'js/Zed.js', 'js/Zod.js'],
+      'a sw.js in a folder below': [(web) => put(web, 'js/sw.js', '\n'), 'js/sw.js'],
+    };
+    for (const [what, [act, ...names]] of Object.entries(CHANGES)) tried(what, () => {
+      const web = folder();
+      act(web);
+      const { problems } = checkList(web);
+      same(`${what}: every file is named, and the command`, [names.filter((name) => !problems.some((t) => t.includes(name))), problems.filter((t) => !t.includes('npm run offline'))], [[], []]);
+      writeList(web);
+      const { id, files } = copy(web);
+      same(`${what}: after the command`, [checkList(web).problems, writeList(web).written, id !== BUILD, files], [[], [], true, sums(web, files.map(([path]) => path))]);
+      rmSync(join(web, 'js'), { recursive: true });
+      fill(web);
+      writeList(web);
+      same(`${what}: taken back`, copy(web).id, BUILD);
+    });
+    tried('BUILD changed by hand', () => {
+      const web = folder();
+      change('js/version.js', BUILD, '3.0.0-00000000')(web);
+      const told = checkList(web).problems.some((t) => t.includes('js/version.js') && t.includes('npm run offline'));
+      writeList(web);
+      same('BUILD changed by hand: told, and put right', [told, text(web, 'js/version.js').includes(`'${BUILD}'`), checkList(web).problems], [true, true, []]);
+    });
+    tried('the hand-written half of sw.js', () => {
+      const web = folder();
+      put(web, 'sw.js', `${text(web, 'sw.js')}// other rules\n`);
+      same('another rule in sw.js keeps BUILD', [checkList(web).problems, writeList(web).written, copy(web).id], [[], [], BUILD]);
+    });
+    tried('files that are left out', () => {
+      const web = folder();
+      for (const path of ['Thumbs.db', 'js/Thumbs.db', '.DS_Store', 'js/desktop.ini']) put(web, path, 'a\r\n');
+      same('files of the system are left out', checkList(web), { problems: [], withdrawn: false });
+    });
+
+    /** Refused: named by the list and the check, and the command writes nothing. */
+    const refused = (what, act, names, silent = []) => tried(what, () => {
+      const web = folder();
+      if (act(web) === false) return;
+      const before = written(web), { problems, id, files, version } = listOf(web), all = problems.join('\n'), told = checkList(web).problems.join('\n');
+      const result = writeList(web);
+      same(`${what}: refused by name, with nothing written`,
+        [names.filter((name) => !all.includes(name) || !told.includes(name)), silent.filter((name) => all.includes(name)), [id, files, version], result.problems.length > 0, isDeepStrictEqual(written(web), before)],
+        [[], [], [null, null, null], true, true]);
+    });
+    for (const name of ['_x.js', '.x', 'a#b.js', 'a b.js', 'a%b.js', 'à.js']) refused(`the name ${name}`, (web) => put(web, `js/${name}`, '\n'), [`js/${name}`]);
+    refused('a folder that begins with _', (web) => put(web, '_old/x.js', '\n'), ['_old']);
+    refused('CR in two texts', (web) => { put(web, 'js/main.js', 'a\r\nb\n'); put(web, 'index.html', 'a\r\n'); }, ['js/main.js', 'index.html'], ['engine.wasm', 'Zed.js']);
+    refused('two lines with BUILD', (web) => put(web, 'js/version.js', `${text(web, 'js/version.js')}export const BUILD = '3.0.0-00000000';\n`), ['js/version.js']);
+    refused('no VERSION', (web) => put(web, 'js/version.js', '// nothing\n'), ['js/version.js']);
+    refused('a link', (web) => {
+      put(dir, 'outside/x.js', '\n');
+      try { symlinkSync(join(dir, 'outside'), join(web, 'js', 'linked'), 'junction'); } catch (e) { console.log(`SKIP copy list, a link: ${e.message}`); return false; }
+      return true;
+    }, ['js/linked']);
+
+    tried('a list in a comment', () => {
+      const web = folder(), right = text(web, 'sw.js'), id = (sw) => readCopy(sw).id;
+      const old = "// const COPY = { id: 'old', files: {} };\n", now = `/* ${headOf(listOf(web)).replace(HAND, '').replaceAll('*/', '')} */\n`;
+      same('an old list in a comment, before and after the line', [id(old + right), id(right + old)], [BUILD, BUILD]);
+      put(web, 'sw.js', right + old);
+      same('an old list in a comment does not count', checkList(web).problems, []);
+      put(web, 'sw.js', `${now}const COPY = { id: 'old', files: {} };\n${HAND}${OWN}${now}`);
+      same('the right list in a comment does not count either', checkList(web).problems.length > 0, true);
+      const throws = (sw) => { try { readCopy(sw); return false; } catch { return true; } };
+      same('sw.js without the line, and without COPY', [throws(right.replace(HAND, '')), throws(HAND + OWN)], [true, true]);
+    });
+
+    tried('withdrawn', () => {
+      const web = folder(), version = text(web, 'js/version.js');
+      writeList(web, { withdraw: true });
+      same('withdrawn: an empty list, and nothing to say against it', [copy(web), checkList(web), text(web, 'js/version.js') === version, text(web, 'sw.js').endsWith(HAND + OWN)],
+        [{ id: 'none', files: [] }, { problems: [], withdrawn: true }, true, true]);
+      writeList(web);
+      same('the command without the flag gives the list back', [copy(web), checkList(web).withdrawn], [{ id: BUILD, files: sums(web, Object.keys(SMALL)) }, false]);
+    });
+
+    tried('as a command', () => {
+      const web = folder(false), run = (...args) => { const r = spawnSync(process.execPath, [join(project, 'test', 'offline-list.mjs'), web, ...args], { encoding: 'utf8', windowsHide: true }); return [r.status, (r.stdout + r.stderr).trim().split('\n').length]; };
+      same('as a command: [exit code, lines printed], list', [run(), copy(web).id, run('--withdraw'), copy(web).id], [[0, 1], BUILD, [0, 1], 'none']);
+      put(web, 'a b.js', '\n');
+      same('as a command, with a name that is refused: exit code', run()[0], 1);
+    });
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } // removes links, not their targets
+
+  // the list of the app itself
+  tried('web/', () => {
+    const { problems, withdrawn } = checkList(fileURLToPath(new URL('../web', import.meta.url)));
+    for (const problem of problems) check(false, `copy list: ${problem}`);
+    if (withdrawn) console.log('note: the offline copy is withdrawn, web/sw.js has an empty list');
+  });
 }
 
 const unused = Object.keys(it).filter((k) => !used.has(k));

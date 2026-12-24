@@ -58,7 +58,7 @@ const ITEMS = [{ id: 'a', name: 'Elbow', hash: 'shape=L&radius=2', at: 1 }, { id
 const store = { 'uw-printlist': JSON.stringify(ITEMS), 'uw-favourites': JSON.stringify(ITEMS) };
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } } });
 Object.assign(globalThis, {
-  window: { addEventListener() {}, devicePixelRatio: 1 }, location: { search: '?lang=en', hash: '', pathname: '/' }, history: { replaceState() {} },
+  window: { addEventListener() {}, devicePixelRatio: 1 }, location: { search: '?lang=en', hash: '', pathname: '/', href: 'http://localhost/?lang=en' }, history: { replaceState() {} },
   matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ colorScheme: 'light', getPropertyValue: () => '#fff' }),
   ResizeObserver: class { observe() {} }, requestAnimationFrame: () => 1,
   setTimeout: (fn, ms = 0) => { waiting.set(++timers, { fn, at: clock + ms }); return timers; }, clearTimeout: (id) => { waiting.delete(id); },

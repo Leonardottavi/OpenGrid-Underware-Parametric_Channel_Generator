@@ -17,7 +17,8 @@ import { fileOfPart } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 import { arrows, choose, guardHeldKeys, holdFocus, passFocus, say, watchPresses } from './focus.js';
 import { PLA_DENSITY } from './plates.js';
-import { VERSION } from './version.js';
+import { createOffline } from './offline.js';
+import { BUILD, VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 $('appVersion').textContent = `v${VERSION}`;
@@ -368,6 +369,7 @@ async function rebuild() {
     renderStats();
     state.writeHash();
     showFault(null, run === runs && announced ? heard(t('ready')) : '');
+    if (isUp) offline.started();
   } catch (e) {
     if (!e.stopped) console.error(e);
     if (run !== runs) return;
@@ -398,6 +400,19 @@ $('stopBtn').addEventListener('click', async () => {
 // the second click of a double click on Stop lands here
 $('retryBtn').addEventListener('click', (e) => { if (!(e.detail > 1)) rebuild(); });
 state.onChange((_, why) => { syncUI(); if (why !== 'same') rebuild(); });
+
+// ---------------- offline copy ----------------
+let isUp = false; // this file has run to its end: a version that breaks off before must not count as one that works
+const offline = createOffline({
+  build: BUILD,
+  host: location.hostname, folder: new URL('./', location.href).href,
+  container: (() => { try { return navigator.serviceWorker; } catch { return undefined; } })(), // a browser may refuse it
+  clock: { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) },
+});
+/** A page that stays open looks for a new version too; offline.js knows when it is time. */
+function seen() { if (document.visibilityState === 'visible') offline.seen(); }
+document.addEventListener('visibilitychange', seen);
+setInterval(seen, 60 * 60 * 1000);
 
 // ---------------- export ----------------
 function saveLink(href, name) {
@@ -534,3 +549,4 @@ const { hash } = location;
 state.load(state.fromHash(hash), 'start');
 if (state.readHash(hash).project) showSide('project');
 warmLater();
+isUp = true; // stays the last statement
