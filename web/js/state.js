@@ -1,5 +1,5 @@
-// Application state: the parameters being edited, undo/redo history, the side of the page, the shareable URL hash,
-// favourites, the print list, its plate, and the list of cables (all four kept in localStorage).
+// Application state: the parameters being edited, undo/redo history, the side of the page, the shareable URL hash, who is
+// greeted at the first visit, favourites, the print list, its plate, and the list of cables (all five kept in localStorage).
 import { DEFAULTS, clampParams } from '../geometry.js';
 import { readCables, writeCables } from './cables.js';
 import { readPlate } from './plates.js';
@@ -103,6 +103,13 @@ export function fromHash(hash) {
   return out;
 }
 
+/** The hash of a part, for the address, links to copy, favourites and the print list. `toHash` leaves out rails that are all
+ *  there, and beside a holderMount that says less they would not come back: then they are written out. */
+export function hashOf(p = getParams()) {
+  const hash = toHash(p), { holderSlots } = clampParams(p);
+  return clampParams(fromHash(hash)).holderSlots === holderSlots ? hash : `${hash}&holderSlots=${holderSlots}`;
+}
+
 // The side of the page is marked in front: #project&shape=L shows Project, and the Part side has the L.
 let side = 'part';
 export const getSide = () => side;
@@ -116,7 +123,7 @@ export function readHash(hash) {
   return { project, part: (project ? rest : [first, ...rest]).join('&') };
 }
 /** The hash of the side shown. A visited part belongs to the project: a reload finds the plan, and the part that waits. */
-export const hashText = () => [...(side === 'project' || visited ? ['project'] : []), toHash(params)].filter(Boolean).join('&');
+export const hashText = () => [...(side === 'project' || visited ? ['project'] : []), hashOf(params)].filter(Boolean).join('&');
 export function writeHash() {
   const h = hashText();
   const url = h ? '#' + h : location.pathname + location.search;
@@ -125,7 +132,43 @@ export function writeHash() {
 /** The link that opens a part, by its hash. The address says more while a part of the project is shown. */
 export const partLink = (hash = toHash()) => location.href.split('#')[0] + (hash && `#${hash}`);
 
+// ---------------- the first visit ----------------
+const INTRO = 'uw-intro';
+const FROM_2 = ['uw-theme', 'uw-lang', 'uw-groups', 'uw-favourites', 'uw-printlist']; // what 2.x can have left behind
+/** Who is here: `new`, `old` for someone who has used 2.x, `done` when the greeting has ended. Judged at the first start and
+ *  kept, so it has to be asked before anything else is written. */
+export function startIntro() {
+  let kind;
+  try {
+    const saved = localStorage.getItem(INTRO);
+    if (saved !== null) return saved === 'new' || saved === 'old' ? saved : 'done';
+    kind = FROM_2.some((key) => localStorage.getItem(key) !== null) ? 'old' : 'new';
+  } catch { return 'new'; } // storage blocked: nobody can be known again
+  try { localStorage.setItem(INTRO, kind); } catch { /* storage full: judged again at the next start */ }
+  return kind;
+}
+/** The greeting has ended, in this browser, for good. */
+export function endIntro() {
+  if (startIntro() === 'done') return;
+  try { localStorage.setItem(INTRO, 'done'); } catch { /* storage full or blocked: it comes again at the next start */ }
+}
+
 // ---------------- stored lists ----------------
+// A change that the browser refused lives in this page only, and a reload loses it. Each list, the cables and the plate know
+// whether they have one: not after a later write that was taken, nor when another tab's version has come in its place.
+const keptListeners = new Set();
+let wereKept = true;
+/** Is everything stored that was changed in lists, favourites, cables and plate? */
+export const areListsKept = () => [printList, favourites].every((list) => list.isKept()) && areCablesKept() && getPlate().kept;
+/** `fn` is called after a write that gave `areListsKept` another value. */
+export const onListsKept = (fn) => { keptListeners.add(fn); };
+function tellKept() {
+  const now = areListsKept();
+  if (now === wereKept) return;
+  wereKept = now;
+  for (const fn of keptListeners) fn();
+}
+
 export const MOST = 50; // of one item of the print list
 const uid = () => Math.random().toString(36).slice(2, 10);
 /** Repair the damaged fields of a stored entry in place; qty may be absent, else it is a whole number 1..MOST. */
@@ -138,6 +181,7 @@ function repair(x) {
 /** A list in localStorage. Other tabs change it too, so every method starts from what is stored now. */
 function stored(key) {
   let items = [], text = null; // text: what was last read or written, null = nothing stored
+  let isKept = true;
   const read = () => {
     let now;
     try { now = localStorage.getItem(key); } catch { return items; } // storage blocked: the list lives in this page
@@ -145,6 +189,7 @@ function stored(key) {
     if (now === text) return items;
     text = now; // before parsing, so that damaged text is not read again over items added since
     items = [];
+    isKept = true;
     try {
       const saved = JSON.parse(text);
       // keep only usable entries; an empty hash is valid (all defaults)
@@ -153,7 +198,7 @@ function stored(key) {
     return items;
   };
   /** False when the browser did not keep it. */
-  const save = () => {
+  const write = () => {
     try {
       const now = JSON.stringify(items); // inside try: it throws on an entry nested too deep
       localStorage.setItem(key, now);
@@ -161,9 +206,11 @@ function stored(key) {
       return true;
     } catch { return false; } // storage full or blocked, or no text: the change stays in this page
   };
+  const save = () => { isKept = write(); tellKept(); };
   read();
   return {
     all: read,
+    isKept() { read(); return isKept; },
     add(item) { read().push(item); save(); return item; },
     remove(...ids) { items = read().filter((x) => !ids.includes(x.id)); save(); },
     update(id, patch) { const x = read().find((i) => i.id === id); if (x) Object.assign(x, patch); save(); },
@@ -171,9 +218,10 @@ function stored(key) {
     send(added, replacedIds = []) {
       const before = read(), gone = new Set(replacedIds);
       items = [...before.filter((x) => !gone.has(x.id)), ...added];
-      if (save()) return true;
-      items = before;
-      return false;
+      if (!write()) { items = before; return false; } // nothing has changed, so nothing more can be lost
+      isKept = true;
+      tellKept();
+      return true;
     },
   };
 }
@@ -214,12 +262,15 @@ export function setPlate(patch) {
     plateText = text;
     isKept = true;
   } catch { isKept = false; } // storage full or blocked
+  tellKept();
   return true;
 }
 
 // ---------------- the list of cables ----------------
 const CABLES = 'uw-cables';
 let cables = readCables(null), cablesText = null; // cablesText: what was last read or written, null = nothing stored
+let isListKept = true; // false while a list counts that the browser refused
+const areCablesKept = () => { getCables(); return isListKept; };
 /** The list that counts now: [{ kind, size, count }], the same array until it is another list. Never change it. Other tabs
  *  change the list too. */
 export function getCables() {
@@ -228,6 +279,7 @@ export function getCables() {
   if (now !== cablesText) {
     cablesText = now;
     cables = readCables(now);
+    isListKept = true;
   }
   return cables;
 }
@@ -243,6 +295,8 @@ export function setCables(list) {
   try {
     localStorage.setItem(CABLES, text);
     cablesText = text;
-  } catch { /* storage full or blocked: the list lives in this page */ }
+    isListKept = true;
+  } catch { isListKept = false; } // storage full or blocked: the list lives in this page
+  tellKept();
   return true;
 }

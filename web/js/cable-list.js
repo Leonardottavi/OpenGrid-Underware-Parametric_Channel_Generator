@@ -214,7 +214,7 @@ export function createCableList({ side, title: titleKey, use, route: page = null
   // ---------------- the search for a route ----------------
   // The question is the project, the route and the list. The answers are kept for one project, so that what was asked before
   // is not searched again; null in all three results is an answer too: the search was stopped.
-  let answersOf = null, owed = null; // owed: the question that waits for its search, { project, route, list, timer }
+  let answersOf = null, owed = null; // owed: the question that waits for its search, { project, route, list, cables, timer }
   const answers = new Map();
   const keyOf = ({ route, list }) => `${route} ${list}`;
   function stopWaiting() {
@@ -225,7 +225,7 @@ export function createCableList({ side, title: titleKey, use, route: page = null
   function searched({ project, route }) {
     const question = { project, route, list: writeCables(seen) }, known = answersOf === project ? answers.get(keyOf(question)) : null;
     if (known) stopWaiting();
-    else if (!owed || owed.project !== project || keyOf(owed) !== keyOf(question)) {
+    else if (!owed || owed.project !== project || owed.route !== route || owed.cables !== seen) {
       if (owed) isQuiet = false; // that was for the question before
       stopWaiting();
       owed = { ...question, cables: seen, timer: setTimeout(search, WAIT_MS) };
@@ -238,6 +238,10 @@ export function createCableList({ side, title: titleKey, use, route: page = null
       return;
     }
     const { project, route, cables } = owed;
+    if (cables !== getCables()) { // another tab has written it, and this page was not told yet: the wait begins anew
+      drawNow();
+      return;
+    }
     if (project !== page.project()) { // a field is being left: the drawing that follows asks again
       stopWaiting();
       return;

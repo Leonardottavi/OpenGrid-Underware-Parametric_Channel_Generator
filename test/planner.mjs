@@ -7,7 +7,9 @@
 //   edit:   a part of the project in the editor
 //   view:   all parts in 3D, each different one built once
 //   cables: the list of cables for a route: when suggestions are searched and when not, one used, and the list in a visit
-// `node test/planner.mjs side plan` runs these groups, without a name all run. What is missing in the page fails the
+//   new version: the row of a new version and the same in First steps: when it comes, and that Reload loses nothing unsaid
+//   new version and strip: the row, a notice and the strip of the first visit, never two of them at once
+// `node test/planner.mjs side "new version"` runs these groups, without a name all run. What is missing in the page fails the
 // checks that need it, by its name. Expected values are written out here, not read from the code under test; only texts
 // come from web/js/i18n.js, so that their wording is free.
 // There is no layout here and no pointer: what a press hits, the Tab order and the look need a browser.
@@ -20,7 +22,7 @@ import { createStore } from '../web/js/project-store.js';
 import { openPage } from './dom.mjs';
 
 // ---------------- checks ----------------
-const GROUPS = { store: [], side: [], plan: [], list: [], edit: [], view: [], cables: [] };
+const GROUPS = { store: [], side: [], plan: [], list: [], edit: [], view: [], cables: [], 'new version': [], 'new version and strip': [] };
 /** A check belongs to the group its name begins with; it runs at the end of this file. */
 const check = (name, got, want) => { GROUPS[name.slice(0, name.indexOf(':'))].push({ name, got, want }); };
 const fault = (text) => { throw new Error(text); };
@@ -38,21 +40,22 @@ async function advance(ms) {
   for (;;) {
     const [next] = [...timers].filter(([, timer]) => timer.at <= end).sort(([, a], [, b]) => a.at - b.at);
     if (!next) break;
-    timers.delete(next[0]);
-    clock = next[1].at;
-    next[1].fn();
+    const [id, timer] = next;
+    if (timer.every) timers.set(id, { ...timer, at: timer.at + timer.every }); else timers.delete(id);
+    clock = timer.at;
+    timer.fn();
     await tick();
   }
   clock = end;
   await tick();
 }
 
-/** The storage notes the key of every write, and can refuse to write one key. */
+/** The storage notes the key of every write, and can refuse to write one key, or several. */
 const storage = {
-  data: {}, writes: [], refused: null,
-  getItem: (key) => storage.data[key] ?? null,
+  data: {}, writes: [], reads: [], refused: null,
+  getItem: (key) => { storage.reads.push(key); return storage.data[key] ?? null; },
   setItem(key, text) {
-    if (key === storage.refused) throw new Error('storage full');
+    if ([storage.refused].flat().includes(key)) throw new Error('storage full');
     storage.writes.push(key);
     storage.data[key] = String(text);
   },
@@ -81,10 +84,23 @@ const someFrames = () => { for (let i = 0; i < 5; i++) frame(); };
 let listeners = {}; // of the window
 const onWindow = (type, event = {}) => { for (const fn of listeners[type] ?? []) fn({ type, ...event }); };
 let copied = [], files = [], blobs = [];
+let reloads = []; // the address at each reload that the page asked for: here nothing else happens then
 const address = {
-  search: '?lang=en', hash: '', pathname: '/',
+  search: '?lang=en', hash: '', pathname: '/', hostname: 'localhost',
+  reload() { reloads.push(address.hash); },
   get href() { return `http://localhost${address.pathname}${address.search}${address.hash}`; },
 };
+
+/** Of this tab: it lasts through a reload. A browser can refuse it altogether. */
+let session = { data: {}, isRefused: false };
+const sessionStore = {
+  getItem: (key) => session.data[key] ?? null, setItem(key, text) { session.data[key] = String(text); }, removeItem(key) { delete session.data[key]; },
+};
+let askedOfWorkers = []; // what the page wanted of navigator.serviceWorker, which is not there to be used on this computer
+const noWorkers = new Proxy({}, Object.fromEntries(['get', 'set', 'has', 'ownKeys', 'getPrototypeOf'].map((trap) => [trap, (_, key) => {
+  askedOfWorkers.push(String(key ?? trap));
+  throw new Error('navigator.serviceWorker is used');
+}])));
 
 /** The worker is a list of jobs answered by hand. */
 let jobs = [];
@@ -125,12 +141,14 @@ globalThis.noteDrawing = (canvas, scene, camera) => {
 const lastDrawing = (id) => drawn.findLast(({ canvas }) => need(id).contains(canvas)) ?? fault(`nothing was drawn in #${id}`);
 
 Object.defineProperty(performance, 'now', { configurable: true, value: () => clock });
+Date.now = () => 1.8e12 + clock;
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => (session.isRefused ? fault('refused') : sessionStore) });
 for (const [name, value] of Object.entries({
   localStorage: storage, location: address,
-  navigator: { language: 'en', clipboard: { writeText: async (text) => { copied.push(text); } } },
+  navigator: { language: 'en', serviceWorker: noWorkers, clipboard: { writeText: async (text) => { copied.push(text); } } },
   history: { replaceState(state, title, url) { address.hash = url.includes('#') ? url.slice(url.indexOf('#')).replace(/^#$/, '') : ''; } },
   window: {
-    devicePixelRatio: 1, addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+    devicePixelRatio: 1, scrollY: 0, addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
     removeEventListener(type, fn) { listeners[type] = (listeners[type] ?? []).filter((x) => x !== fn); },
   },
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -145,6 +163,8 @@ for (const [name, value] of Object.entries({
   },
   setTimeout: (fn, ms = 0) => { timers.set(++lastTimer, { fn, at: clock + ms }); return lastTimer; },
   clearTimeout: (id) => { timers.delete(id); },
+  setInterval: (fn, ms) => { timers.set(++lastTimer, { fn, at: clock + ms, every: ms }); return lastTimer; },
+  clearInterval: (id) => { timers.delete(id); },
   prompt: (question, text) => text, Worker,
 })) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
 URL.createObjectURL = (blob) => `blob:${blobs.push(blob) - 1}`;
@@ -176,21 +196,37 @@ globalThis.noteSearch = (search, [project, route, cables, goOn]) => {
 const noted = (url) => `data:text/javascript,${encodeURIComponent(`import { routeSuggestions as search } from '${url}';
 export * from '${url}';
 export const routeSuggestions = (...given) => noteSearch(search, given);`)}`;
+// The page's side of the offline copy, played by the check in the pages that ask for it: it sets the values and tells of a
+// change with tell(), and answers Reload by hand.
+let offline = null;
+function standIn(values) {
+  const waiting = [], one = {
+    line: 'wait', fresh: null, isIn: false, starts: 0, waiting, onChange: null, ...values,
+    started: () => { one.starts++; }, seen() {}, takeOver: () => new Promise((done) => { waiting.push(done); }),
+  };
+  return one;
+}
+globalThis.giveOffline = ({ onChange }) => Object.assign(offline, { onChange });
+const STAND_IN = 'data:text/javascript,export const createOffline = (given) => giveOffline(given);';
 registerHooks({ resolve(name, context, next) {
   const found = next(name === 'three' ? three : name, context), page = context.parentURL?.match(/\?page=\d+$/)?.[0];
   if (page && name === './cables.js' && context.parentURL.includes('/web/js/cable-list.js')) return { ...found, url: noted(found.url + page) };
+  if (page && offline && name === './offline.js') return { ...found, url: STAND_IN };
   return page && /\/web\/js\/[\w-]+\.js$/.test(found.url) ? { ...found, url: found.url + page } : found;
 } });
 
 let pages = 0, t, state; // the texts and the state of the page that is open
-/** Open the page. Without `stored` the storage stays as it is, without `hash` the address: both left out is a reload. */
-async function start({ hash, stored } = {}) {
+/** Open the page. Without `stored` the storage stays as it is, without `hash` the address: both left out is a reload.
+ *  `copy`: the first values of the stand-in for the offline copy. `noSession`: the browser refuses sessionStorage. */
+async function start({ hash, stored, copy, noSession = false } = {}) {
   await tick(); // what the page before still had to do
   timers.clear();
   frames = new Map(); observers = []; listeners = {}; jobs = []; drawn = []; copied = []; files = []; blobs = []; reported = [];
   searches.length = 0; instead = null;
   favouriteWrites += writesOf('uw-favourites');
-  storage.writes = []; storage.refused = null;
+  storage.writes = []; storage.reads = []; storage.refused = null;
+  if (hash !== undefined || stored) session = { data: {}, isRefused: noSession };
+  reloads = []; askedOfWorkers = []; offline = copy ? standIn(copy) : null;
   if (stored) storage.data = { ...stored };
   if (hash !== undefined) address.hash = hash;
   openPage();
@@ -266,6 +302,11 @@ async function use(target, key = 'Enter') {
   }
   await tick();
 }
+/** Answer the question about the project of another tab, `other` or `mine`: it takes no press in its first second. */
+async function answerTab(which) {
+  await advance(1100);
+  await use(need('notices').querySelector(`[data-v=${which}]`) ?? fault(`no answer ${which} in #notices`));
+}
 /** Open the groups that hide an element, and give the element. */
 async function inView(el) {
   for (const group of closedAround(el)) await use(group.querySelector('summary'));
@@ -305,13 +346,20 @@ function lost() {
   const deletes = /^(act:delete|del:|remove:)/.test(el.dataset.focus ?? '') || el.id === 'listClear' || el.textContent.trim() === t('pjDelete');
   return deletes ? `the focus is on ${nameOf(el)}, which deletes` : '';
 }
-/** What is said while something is done: by the plan after its pause, and by a toast. */
+/** What is said while something is done: by the plan after its pause, by the message above Send, and by a toast. */
 async function hear(action) {
-  const speakers = () => ['planSay', 'toast'].map($).filter(Boolean);
+  const speakers = () => [$('planSay'), $('pjSentRow')?.querySelector('p'), $('toast')].filter(Boolean);
   for (const el of speakers()) el.textContent = '';
   await action();
   await advance(200);
   return speakers().map((el) => el.textContent).join(' ').trim();
+}
+/** The texts that are written into an element while something is done: each write into a live region is read aloud. */
+async function writtenIn(el, action) {
+  const heard = [], write = el.append;
+  el.append = function (...kids) { write.apply(this, kids); if (this.textContent) heard.push(this.textContent); };
+  try { await action(); } finally { delete el.append; }
+  return heard;
 }
 /** Press a key on the plan, which has the focus or fails here. */
 async function plan(key, times = 1, init = {}) {
@@ -596,20 +644,14 @@ check('side: the notice that another tab changed the project: before, after, aft
   onWindow('storage', { key: 'uw-project' });
   await tick();
   seen.push(noticed('pjOtherTab'));
-  await use($('notices').querySelector('[data-v=other]') ?? fault('no answer in #notices'));
+  await answerTab('other');
   return [...seen, noticed('pjOtherTab'), need('projName').textContent];
 }, [false, true, false, 'Theirs']);
 
 check('side: what is said of a build in Part: nothing while Project is shown; back in Part, once that it is slow; nothing when it ends in Project', async () => {
   await start({ hash: '#shape=L', stored: keep(TURN) });
   const live = need('live'), slow = `${text('slowBuild')} ${text('stop')}`, said = [];
-  /** The texts that are written while the time passes: each write is read aloud. */
-  const listen = async (action) => {
-    const heard = [], write = live.append;
-    live.append = function (...kids) { write.apply(this, kids); if (this.textContent) heard.push(this.textContent); };
-    try { await action(); } finally { delete live.append; }
-    said.push(heard);
-  };
+  const listen = async (action) => { said.push(await writtenIn(live, action)); };
   await pick('side', 'project');
   await listen(() => advance(6000)); // Stop is offered after 5 seconds
   await listen(async () => { await pick('side', 'part'); await advance(6000); });
@@ -858,6 +900,8 @@ check('plan: left is left: [parts drawn], those that lie elsewhere, parts turned
 
 // ---------------- list ----------------
 const dialogName = (dialog) => dialog.getAttribute('aria-label') || (dialog.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => $(id)?.textContent ?? '').join('').trim();
+/** The message above Send, '' when it is not shown. */
+const sentText = () => (isShown('pjSentRow') ? $('pjSentRow').querySelector('p').textContent : '');
 /** Goes from an empty board to the print list. After every step the focus is somewhere useful, and a step that changes
  *  the project or the selection says so. `visit` is what is done between the selection and the next part. */
 async function journey({ visit, redo }) {
@@ -883,9 +927,10 @@ async function journey({ visit, redo }) {
   const placed = kept().parts.map(({ cell, params }) => [cell, params.shape]);
   await step('undo', undoKey);
   if (redo) await step('redo', redoKey);
-  let sent;
-  await step('send', async () => { await use('pjSend'); sent = [isShown('pjAsk'), $('toast').textContent]; });
-  return { faults, placed, asked: sent[0], said: sent[1] };
+  let asked;
+  await step('send', async () => { await use('pjSend'); asked = isShown('pjAsk'); });
+  if ($('toast').textContent) faults.push('send: the toast says something too');
+  return { faults, placed, asked, said: sentText() };
 }
 check('list: from an empty board to the print list by keyboard: faults, hub placed, asked, said, quantities', async () => {
   const { faults, placed, asked, said } = await journey({ redo: true });
@@ -921,6 +966,55 @@ check('list: a sending names what is wrong and is one write: [problems, missing,
 }, [[true, true, true], 0, [
   [1, LONG_ITEMS, true, 5], [1, [...LONG_ITEMS, ...LONG_ITEMS].sort(), true, 10], [1, LONG_ITEMS, true, 5],
 ], 0]);
+
+check('list: after Send, and after a second sending, which had to ask: each [message, that the snaps are not in it, toast, way to the list, focus], times it was written then', async () => {
+  await open(TURN);
+  const noSnaps = t('pjSnapsSent').split('{list}')[0], sent = text('pjSent', { n: 3 });
+  const look = () => [sentText().split(sent).length - 1, sentText().split(noSnaps).length - 1, $('toast').textContent, need('pjToList').shown && $('pjToList').textContent.trim() === text('pjToList'), nameOf(document.activeElement)];
+  await hear(() => use('pjSend'));
+  const first = look(), written = await writtenIn(need('pjSentRow').querySelector('p'), () => hear(() => send('add')));
+  return [first, look(), written.length];
+}, [[1, 1, '', true, '#pjSend'], [1, 0, '', true, '#pjSend'], 1]);
+const toList = async (button) => { await use(button); const isOpen = $('listDlg').open; await escape(); return isOpen; };
+for (const [what, act, want] of [
+  ['its close button', () => use('pjSentX'), [false, undefined, '#pjSend']], ['its button for the list, which is then closed', () => toList('pjToList'), [false, true, '#pjSend']],
+  ['the list button of the top bar, and the list is then closed', () => toList('listBtn'), [false, true, '#listBtn']], ['undo', () => use('undo'), [false, undefined, '#redo']],
+  ['a sending that the browser refuses', async () => { storage.refused = 'uw-printlist'; await send('add'); }, [false, undefined, '#pjSend']],
+  ['a visit to Part, which leaves it there', async () => { await pick('side', 'part'); await pick('side', 'project'); }, [true, undefined, 'project']],
+]) {
+  check(`list: the message after Send and ${what}: [still there, list was open, focus]`, async () => {
+    await open(TURN);
+    await rename('Shelf'); // the only step there is to undo
+    await hear(() => use('pjSend'));
+    if (!sentText()) fault('there is no message after Send');
+    const isOpen = await act();
+    await advance(200); // a text that was still to come
+    return [isShown('pjSentRow'), isOpen, nameOf(document.activeElement)];
+  }, want);
+}
+check('list: the message after Send, closed by its button: does the focus go to Send without moving the panel', async () => {
+  await open(TURN);
+  await hear(() => use('pjSend'));
+  await use('pjSentX');
+  return [nameOf(document.activeElement), document.focusOptions?.preventScroll];
+}, ['#pjSend', true]);
+check('list: the language is changed after Send: message, that the snaps are not in it, something left of the language before', async () => {
+  await open(TURN);
+  await hear(() => use('pjSend'));
+  const noSnaps = () => t('pjSnapsSent').split('{list}')[0], places = sentText().split(noSnaps())[1] || fault('the places for snaps are not said');
+  await pick('lang', 'it');
+  await advance(200);
+  return [sentText().includes(text('pjSent', { n: 3 })), sentText().includes(noSnaps()), sentText().includes(places)];
+}, [true, true, false]);
+check('list: a double click on Send: [question, items, writes]; question after one more click later', async () => {
+  await open(TURN);
+  const click = async (detail) => { reach(need('pjSend')).fire('click', { detail }); await tick(); };
+  await click(1);
+  await click(2);
+  const seen = [isShown('pjAsk'), list().length, writesOf('uw-printlist')];
+  if (!seen[0]) { await advance(2000); await click(1); }
+  return [seen, isShown('pjAsk')];
+}, [[false, 3, 1], true]);
 
 const OWN = { id: 'own', name: 'Elbow', hash: 'shape=L&radius=2', qty: 1, at: 1 };
 const withList = (value, items) => start({ hash: '#project', stored: { ...keep(value), 'uw-printlist': JSON.stringify(items) } });
@@ -1317,7 +1411,7 @@ for (const [what, action, route = 'r1'] of [
   ['the list is opened after a change', async () => { await use('pjByCables'); await widen(3); await use('pjByCables'); }],
   ['a thickness is typed', () => fill(controlOf('size:r'), '9')], ['a cable is added', () => use(entry('cable:r-add'))],
   ['the width changes', () => widen(3)], ['the wall height changes', () => fill(valueOf('wallHeight', 'number'), 30)],
-  ['the version of another tab is taken', async () => { await theirs({ ...PAIR, name: 'Theirs' }); await use($('notices').querySelector('[data-v=other]') ?? fault('no answer in #notices')); await useEntry('route:r1'); }],
+  ['the version of another tab is taken', async () => { await theirs({ ...PAIR, name: 'Theirs' }); await answerTab('other'); await useEntry('route:r1'); }],
   ['another route is selected', () => useEntry('route:r2'), 'r2'], ['a suggestion is used', () => use(entry('use:r1'))],
   ['the width changes four times, 100 ms apart', async () => { for (const width of [2, 3, 4, 5]) { await advance(100); await widen(width); } }],
 ]) {
@@ -1455,6 +1549,757 @@ check('cables: one list for both sides: rows in Part before, after a cable is ad
   await useEntry('route:r1');
   return [...rows, controlsOf('size:r').length];
 }, [1, 2, 3]);
+
+// what a search and a press on "Use this" look at, each alone: these moments are short, and a person meets them by chance
+check('cables: another route is searched after a change, then the first one is selected again: its answer from before the change does not count: searches until 399 ms, 400 ms, 3 s', async () => {
+  await openRoute();
+  await useEntry('route:r2');
+  await advance(400);
+  await widen(3);
+  await advance(400);
+  return searchedAfter(() => useEntry('route:r1'));
+}, [0, 1, 1]);
+check('cables: a thickness is typed and typed back: searches for the other one, for the first one again, not said of its answer', async () => {
+  await openRoute();
+  const other = await searchedAfter(() => fill(controlOf('size:r'), '9')), first = await searchedAfter(() => fill(controlOf('size:r'), '8'));
+  return [other, first, unsaid('#pjCables', verdict('cbFull', 68), sizeText(2, 18.6), would(30))];
+}, [[0, 1, 1], [0, 0, 0], []]);
+/** A height is typed for the route and its field is left: the project has it, and the page is drawn a moment later. */
+const heightLeft = () => {
+  const field = valueOf('wallHeight', 'number');
+  field.value = 30;
+  field.fire('change');
+};
+check('cables: a height is given in the moment when a search is due: searches of the project before it, then until 399 ms, 400 ms', async () => {
+  await openRoute();
+  setTimeout(heightLeft, 400);
+  await widen(3);
+  await advance(400);
+  const seen = [kept().routes[0].wallHeight, searches.length];
+  for (const ms of [399, 1]) { await advance(ms); seen.push(searches.length); }
+  return seen;
+}, [30, 0, 0, 1]);
+
+/** "Use this" as it was drawn, pressed after something else has happened: [the project, the list] changed by the press. */
+async function lateUse(happens, key = 'use:r1') {
+  const button = entry(key);
+  await happens();
+  const before = [keptText(), storage.data['uw-cables'], JSON.stringify(state.getClamped())];
+  button.click();
+  await tick();
+  return [keptText(), storage.data['uw-cables'], JSON.stringify(state.getClamped())].map((now, i) => now !== before[i]);
+}
+for (const [what, happens] of [
+  ['another tab has written another list', () => { storage.data['uw-cables'] = JSON.stringify([cable('usb', 4.5)]); }],
+  ['a height was typed and is not drawn yet', heightLeft],
+  ['another route is selected and searched', async () => { await useEntry('route:r2'); await advance(400); }],
+  ['the route was changed and changed back, and its search is owed again', async () => { await widen(3); await advance(400); await use('undo'); }],
+  ['the route is deleted', async () => { await useEntry('act:delete'); await advance(400); }],
+]) {
+  check(`cables: "Use this" is pressed when ${what}: [project, list, part] changed by it`, async () => {
+    await openRoute();
+    return lateUse(happens);
+  }, [false, false, false]);
+}
+check('cables: "Use this" in Part is pressed when the part is another one: [project, list, part] changed by it', async () => {
+  await withCables(PAIR, FIVE, '');
+  await openPartList();
+  return lateUse(() => { state.set({ lengthUnits: 5 }); }, 'use:p1');
+}, [false, false, false]);
+check('cables: "Use this" on a project that is as large as it may be: [said, project as before, undo, focus]', async () => {
+  // changes of parts that are not there any more go with the next change: until then they make a text of 2 000 000 characters
+  const places = Array.from({ length: 200 }, (_, i) => [i % 100, i / 100 | 0, 3]), full = { ...PAIR, edits: [] };
+  const change = (n) => ({ part: `straight@${full.edits.length % 60},${full.edits.length / 60 | 0},3:9,9,none`, exits: places.slice(0, n) });
+  let room = 2_000_001 - JSON.stringify(full).length; // one more, because the first one needs no comma
+  for (let n = 200; n > 0;) {
+    const size = JSON.stringify(change(n)).length + 1;
+    if (size > room) { n--; continue; }
+    full.edits.push(change(n));
+    room -= size;
+  }
+  await openRoute(full);
+  const before = keptText(), said = await hear(() => use(entry('use:r1')));
+  return [said.includes(text('pjLimSize')), keptText() === before, !need('undo').disabled, nameOf(document.activeElement)];
+}, [true, true, false, 'use:r1']);
+
+// ---------------- new version ----------------
+// Pages with the stand-in for the offline copy. A row needs a quiet moment, so 2.5 s pass wherever one may come.
+const SAYS = ['nvReady', 'nvInUse', 'nvLists', 'nvAsk', 'nvSave', 'nvSaved', 'nvTabs', 'nvTabsStill', 'nvFail'];
+const BUTTONS = { reload: 'nvReload', any: 'nvReloadAny', save: 'pjSave', later: 'nvLater', close: 'close' };
+const isNamed = (el, key) => [el.textContent.trim(), el.getAttribute('aria-label'), el.title].includes(text(key));
+/** What #newVersion or #helpNew says and offers: [key of the text, data-v of each button], or null when nothing is there. Several
+ *  texts are given in their order, 'nvLists nvSaved'. */
+function rowIn(id) {
+  const root = need(id), said = root.textContent;
+  if (!root.shown || !said.trim()) return null;
+  const found = SAYS.filter((k) => said.includes(t(k))), whole = found.filter((k) => !found.some((other) => other !== k && t(other).includes(t(k))));
+  const key = whole.sort((a, b) => said.indexOf(t(a)) - said.indexOf(t(b))).join(' ') || 'another text';
+  const buttons = root.querySelectorAll('[data-v]').filter((b) => b.shown);
+  return [key, ...buttons.map((b) => (isNamed(b, BUTTONS[b.dataset.v] ?? fault(`a button ${b.dataset.v} in #${id}`)) ? b.dataset.v : `${b.dataset.v} with another name`))];
+}
+const row = () => rowIn('newVersion'), inSheet = () => rowIn('helpNew');
+const READY = ['nvReady', 'reload', 'later'], SAVE = ['nvSave', 'save', 'any', 'later'], LISTS = ['nvLists', 'any', 'later'];
+const buttonIn = (id, v) => need(id).querySelector(`[data-v=${v}]`) ?? fault(`no button ${v} in #${id}`);
+const pressIn = (id, v) => use(buttonIn(id, v));
+/** The notices that are shown, by data-notice. */
+const notices = () => need('notices').querySelectorAll('[data-notice]').filter((el) => el.shown).map((el) => el.dataset.notice);
+/** Where the focus is: in the row and in First steps the button by its data-v. */
+function focusAt() {
+  document.nextFrame();
+  const el = document.activeElement, id = ['newVersion', 'helpNew'].find((x) => $(x)?.contains(el));
+  if (id) return `${id}:${el.dataset.v}`;
+  if (el === $('partMain').querySelector('section.view')) return 'the view';
+  return $('helpDlg')?.contains(el) && !need('helpBody').contains(el) && isNamed(el, 'close') ? 'close of First steps' : nameOf(el);
+}
+/** The focus goes on to another control, and the one that had it hears so, as in a browser. */
+async function goOn(target) {
+  const from = document.activeElement;
+  reach(target);
+  from.fire('blur', { bubbles: false, relatedTarget: target });
+  from.fire('focusout', { relatedTarget: target });
+  await tick();
+}
+
+/** The offline copy has other values, and the page is told. */
+async function tell(values) {
+  Object.assign(offline, values);
+  if (!offline.onChange) fault('the page does not want to know of a change of the offline copy');
+  offline.onChange();
+  await tick();
+}
+const quiet = () => advance(2500);
+/** A page on which everything is built, then a quiet moment. A new version is ready unless `copy` says otherwise. */
+async function calmPage({ hash = '#project', stored = keep(TURN), copy = { fresh: 'B' }, noSession } = {}) {
+  await start({ hash, stored, copy, noSession });
+  need('newVersion');
+  await answerAll();
+  await quiet();
+}
+/** The same tab again, as the browser loads it after F5. */
+async function reloadTab(copy = { fresh: 'B' }) {
+  await start({ copy });
+  await answerAll();
+  await quiet();
+}
+/** The take-over that Reload asked for, once, comes to its end. */
+async function takenOver(result) {
+  document.nextFrame(); // a button that is off has lost the focus by now
+  const asked = offline.waiting.splice(0);
+  if (asked.length !== 1) fault(`the take-over was asked for ${asked.length} times`);
+  asked[0](result);
+  await settled();
+}
+
+/** The project gets another name as by a field whose value comes late: nothing else happens, and the focus stays. */
+async function lateName(name) {
+  need('pjName').value = name;
+  $('pjName').fire('change');
+  await tick();
+}
+/** The project is changed, and the browser refuses to keep it from now on. */
+const lose = async () => { storage.refused = 'uw-project'; await lateName('Shelf'); };
+const intoFile = async () => { await lose(); await use('pjSave'); };
+const THEIRS = { ...TWO, name: 'Theirs' };
+/** Another tab writes its project, and the event that tells of it has not come yet. */
+const theirsUnseen = () => { storage.data['uw-project'] = JSON.stringify(THEIRS); };
+const nothing = () => {};
+
+// "Reload and the project", each line in both places. Between the press and the answer of the worker something can happen.
+for (const [place, id] of [['the row', 'newVersion'], ['First steps, opened in Part,', 'helpNew']]) {
+  const isRow = id === 'newVersion', withLater = (...found) => (isRow ? [...found, 'later'] : found);
+  const RELOADS = [[0, 1]], STAYS = [[0, 0], withLater('nvSave', 'save', 'any'), `${id}:save`, []];
+  const ASKS = [[0, 0], isRow ? null : ['nvAsk'], isRow ? '#helpBtn' : 'close of First steps', ['other']];
+  for (const [what, before, button, meanwhile, want] of [
+    ['the project is kept', nothing, 'reload', nothing, RELOADS],
+    ['the project is kept, and then changed and refused by the browser', nothing, 'reload', lose, STAYS],
+    ['the project is kept, and then another tab writes its own', nothing, 'reload', theirsUnseen, ASKS],
+    ['the project is only in a file, and is then changed', intoFile, 'reload', () => lateName('Bench'), STAYS],
+    ['the project can be lost', lose, 'any', nothing, RELOADS],
+    ['the project can be lost, and is then changed', lose, 'any', () => lateName('Bench'), RELOADS],
+    ['the project can be lost, and then another tab writes its own', lose, 'any', theirsUnseen, RELOADS],
+  ]) {
+    check(`new version: "${button}" in ${place} when ${what}: reloads [before the answer, after it]${want === RELOADS ? '' : ', then what is there, focus, notices'}`, async () => {
+      await calmPage();
+      await before();
+      if (!isRow) { await pick('side', 'part'); await use('helpBtn'); }
+      await quiet();
+      await pressIn(id, button);
+      await meanwhile();
+      const early = reloads.length;
+      await takenOver('reload');
+      return [[early, reloads.length], ...(want === RELOADS ? [] : [rowIn(id), focusAt(), notices()])];
+    }, want);
+  }
+}
+check('new version: another tab has written its project before Reload is pressed, and the page was not told: [take-overs asked for, reloads], row, notices', async () => {
+  await calmPage();
+  theirsUnseen();
+  await pressIn('newVersion', 'reload');
+  await settled();
+  return [[offline.waiting.length, reloads.length], row(), notices()];
+}, [[0, 0], null, ['other']]);
+check('new version: the question of another tab comes while Reload waits for its answer: [row, focus] at once, reloads after the answer', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'reload');
+  await theirs(THEIRS);
+  const seen = [row(), focusAt()];
+  await takenOver('reload');
+  return [seen, reloads.length];
+}, [[null, '#helpBtn'], 0]);
+
+// the question about another tab's project
+for (const side of ['project', 'part']) {
+  for (const [reply, isRefused, want] of [['other', false, READY], ['mine', false, READY], ['mine', true, SAVE]]) {
+    check(`new version: another tab asks while ${side} is shown, answer "${reply}"${isRefused ? ', which the browser cannot keep' : ''}: [buttons that reload, First steps, notices], focus after the answer, then row and notices`, async () => {
+      await calmPage();
+      await pick('side', side);
+      await quiet();
+      await theirs(THEIRS);
+      await use('helpBtn');
+      const asked = [document.querySelectorAll('[data-v=reload], [data-v=any]').length, inSheet(), notices()];
+      await escape();
+      if (isRefused) storage.refused = 'uw-project';
+      await answerTab(reply);
+      const at = focusAt();
+      await quiet();
+      return [asked, at, row(), notices()];
+    }, [[0, ['nvAsk'], ['other']], side === 'part' ? 'the view' : '#plan', want, []]);
+  }
+}
+check('new version: the project of another tab is taken in Part: in Project [name, parts, nothing is selected, undo]', async () => {
+  await calmPage();
+  await lateName('Shelf');
+  await useEntry('route:r1');
+  await pick('side', 'part');
+  await theirs(THEIRS);
+  await answerTab('other');
+  await pick('side', 'project');
+  return [need('projName').textContent, need('pjParts').textContent, need('pjSelBody').textContent.includes(text('pjSelNone')), !need('undo').disabled];
+}, ['Theirs', '4', true, false]);
+check('new version: none is there, and another tab writes its project while Part is shown: notices in Part, in Project', async () => {
+  await start({ hash: '#project', stored: keep(TURN), copy: {} });
+  await pick('side', 'part');
+  await theirs(THEIRS);
+  const inPart = notices();
+  await pick('side', 'project');
+  return [inPart, notices()];
+}, [[], ['other']]);
+
+for (const [side, which] of [['project', 'mine'], ['part', 'other']]) {
+  check(`new version: another tab asks while ${side} is shown, and "${which}" is pressed 0.9 s and 1.1 s after it: each [notices, project stored]`, async () => {
+    await calmPage();
+    await pick('side', side);
+    await theirs(THEIRS);
+    const seen = [];
+    for (const ms of [900, 200]) {
+      await advance(ms);
+      need('notices').querySelector(`[data-v=${which}]`)?.click(); // it may be off
+      await tick();
+      seen.push([notices(), kept().name]);
+    }
+    return seen;
+  }, [[['other'], 'Theirs'], [[], which === 'mine' ? 'Desk' : 'Theirs']]);
+}
+check('new version: another tab has asked in Part, unseen, when a new version is ready: [notices, row] right after a key, 1.9 s after it, 2.5 s; with First steps open for 6 s, 2.5 s after it', async () => {
+  const seen = [], note = () => seen.push([notices(), row()]);
+  for (const isOpen of [false, true]) {
+    await calmPage({ copy: {} });
+    await pick('side', 'part');
+    await theirs(THEIRS);
+    await quiet();
+    if (isOpen) await use('helpBtn'); else document.body.press('Shift');
+    await tell({ fresh: 'B' });
+    if (isOpen) { await advance(6000); note(); await escape(); await quiet(); note(); continue; }
+    note();
+    for (const ms of [1900, 600]) { await advance(ms); note(); }
+  }
+  return seen;
+}, [[[], null], [[], null], [['other'], null], [[], null], [['other'], null]]);
+check('new version: another tab writes its project while Part is shown, right after a key: notices at once, with a new version that has been there for long, and one that has just come', async () => {
+  const seen = [];
+  for (const isLong of [true, false]) {
+    await calmPage({ copy: isLong ? { fresh: 'B' } : {} });
+    await pick('side', 'part');
+    await quiet();
+    document.body.press('Shift');
+    if (!isLong) await tell({ fresh: 'B' });
+    await theirs(THEIRS);
+    seen.push(notices());
+  }
+  return seen;
+}, [['other'], ['other']]);
+
+// a project that is not kept, and saving it
+check('new version: the project is not kept: [notices, row] before, when a new version is ready, after Later', async () => {
+  await calmPage({ copy: {} });
+  await lose();
+  const seen = [[notices(), row()]];
+  await tell({ fresh: 'B' });
+  await quiet();
+  seen.push([notices(), row()]);
+  await pressIn('newVersion', 'later');
+  return [...seen, [notices(), row()]];
+}, [[['kept'], null], [[], SAVE], [['kept'], null]]);
+check('new version: a visit to a part: [notices, row] before, in the visit, there with a project that is not kept, back from it', async () => {
+  await calmPage({ stored: keep(TWO) });
+  const seen = [], note = async () => { await answerAll(); await quiet(); seen.push([notices().sort(), row()]); };
+  await note();
+  await visitTwins();
+  await note();
+  storage.refused = 'uw-project';
+  await setWall(3);
+  await note();
+  await use('pjBack');
+  await note();
+  return seen;
+}, [[[], READY], [['visit'], null], [['kept', 'visit'], null], [[], SAVE]]);
+check('new version: Save in the row: [files, row, focus], take-overs asked for by Reload 0.9 s and 1.1 s after it, reloads', async () => {
+  await calmPage();
+  await lose();
+  await quiet();
+  await pressIn('newVersion', 'save');
+  const seen = [[files.map((file) => file.name), row(), focusAt()]];
+  for (const ms of [900, 200]) {
+    await advance(ms);
+    buttonIn('newVersion', 'reload').click(); // it may be off
+    await tick();
+    seen.push(offline.waiting.length);
+  }
+  await takenOver('reload');
+  return [...seen, reloads.length];
+}, [[['Shelf.underware.json'], ['nvSaved', 'reload', 'later'], 'newVersion:reload'], 0, 1, 1]);
+check('new version: a change after saving: row, take-overs asked for by "Reload without saving" 0.9 s and 1.1 s after it', async () => {
+  await calmPage();
+  await intoFile();
+  await quiet();
+  const seen = [row()];
+  await lateName('Bench');
+  seen.push(row());
+  for (const ms of [900, 200]) {
+    await advance(ms);
+    buttonIn('newVersion', 'any').click();
+    await tick();
+    seen.push(offline.waiting.length);
+  }
+  return seen;
+}, [['nvSaved', 'reload', 'later'], SAVE, 0, 1]);
+check('new version: Project was not opened, and a damaged text lies there: row, reloads, times that it was read', async () => {
+  await calmPage({ hash: '', stored: { 'uw-project': '{"damaged' } });
+  const said = row();
+  await pressIn('newVersion', 'reload');
+  await takenOver('reload');
+  return [said, reloads.length, storage.reads.filter((key) => key === 'uw-project').length];
+}, [READY, 1, 0]);
+
+// Later
+check('new version: Later: [row, First steps, focus, kept in the tab], [row, First steps] after a reload of the tab, row for a newer version', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'later');
+  const at = focusAt();
+  await quiet();
+  const look = async () => { await use('helpBtn'); const found = [row(), inSheet()]; await escape(); return found; };
+  const first = [...await look(), at, { ...session.data }];
+  await reloadTab();
+  const again = await look();
+  await tell({ fresh: 'C' });
+  await quiet();
+  return [first, again, row()];
+}, [[null, ['nvReady', 'reload'], '#helpBtn', { 'uw-later': 'B' }], [null, ['nvReady', 'reload']], READY]);
+check('new version: Later, then the same version has taken over: row, and after Later again', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'later');
+  await tell({ isIn: true });
+  await quiet();
+  const seen = [row()];
+  await pressIn('newVersion', 'later');
+  await quiet();
+  return [...seen, row()];
+}, [['nvInUse', 'reload', 'later'], null]);
+check('new version: Later in a browser that refuses sessionStorage: row, and after a reload of the tab', async () => {
+  await calmPage({ noSession: true });
+  await pressIn('newVersion', 'later');
+  await quiet();
+  const seen = [row()];
+  await reloadTab();
+  return [...seen, row()];
+}, [null, READY]);
+
+// the answers to Reload
+check('new version: other tabs are open: [row, focus], then pressed again in First steps: [First steps, focus, row], for a newer version, reloads', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'reload');
+  await takenOver('others');
+  const first = [row(), focusAt()];
+  await use('helpBtn');
+  await pressIn('helpNew', 'reload');
+  await takenOver('others');
+  const second = [inSheet(), focusAt(), row()];
+  await tell({ fresh: 'C' });
+  return [first, second, row(), reloads.length];
+}, [[['nvTabs', 'reload', 'later'], 'newVersion:reload'], [['nvTabsStill', 'reload'], 'helpNew:reload', ['nvTabsStill', 'reload', 'later']], READY, 0]);
+check('new version: other tabs are open and the project can be lost: row after the first press, after the second, buttons when it is in a file, row when it is changed', async () => {
+  await calmPage();
+  await lose();
+  await quiet();
+  const seen = [];
+  for (let i = 0; i < 2; i++) {
+    await pressIn('newVersion', 'any');
+    await takenOver('others');
+    seen.push(row());
+    await quiet();
+  }
+  await use('pjSave');
+  seen.push(row()?.slice(1));
+  await lateName('Bench');
+  return [...seen, row()];
+}, [['nvTabs', 'any', 'later'], ['nvTabsStill', 'any', 'later'], ['reload', 'later'], SAVE]);
+// an answer does not outlive a change that the browser does not keep
+for (const [answers, before, button, said] of [
+  [['others'], nothing, 'reload', ['nvTabs', 'reload', 'later']], [['others', 'others'], nothing, 'reload', ['nvTabsStill', 'reload', 'later']], [['failed'], nothing, 'reload', ['nvFail', 'close']],
+  [['others'], lose, 'any', ['nvTabs', 'any', 'later']], [['others', 'others'], lose, 'any', ['nvTabsStill', 'any', 'later']], [['failed'], lose, 'any', ['nvFail', 'close']],
+]) {
+  check(`new version: after "${button}" it says ${said[0]}: row then${before === lose ? '' : ', after a change that is kept'}, [row, notices] after one that is not`, async () => {
+    await calmPage();
+    await before();
+    await quiet();
+    for (const result of answers) { await pressIn('newVersion', button); await takenOver(result); await quiet(); }
+    const seen = [row()];
+    if (before !== lose) { await lateName('Bench'); seen.push(row()); storage.refused = 'uw-project'; }
+    await lateName('Shelf 2');
+    return [...seen, [row(), notices()]];
+  }, [said, ...(before === lose ? [] : [said]), [SAVE, []]]);
+}
+check('new version: it did not take over, and the project is not kept: [row, notices], then after it is closed', async () => {
+  await calmPage();
+  await lose();
+  await quiet();
+  await pressIn('newVersion', 'any');
+  await takenOver('failed');
+  const said = [row(), notices()];
+  await pressIn('newVersion', 'close');
+  return [said, [row(), notices()]];
+}, [[['nvFail', 'close'], []], [null, ['kept']]]);
+check('new version: it did not take over, said and closed in First steps: [First steps, focus] then, after it', async () => {
+  await calmPage();
+  await use('helpBtn');
+  await pressIn('helpNew', 'reload');
+  await takenOver('failed');
+  const said = [inSheet(), focusAt()];
+  await pressIn('helpNew', 'close');
+  return [said, [inSheet(), focusAt()]];
+}, [[['nvFail', 'close'], 'helpNew:close'], [['nvReady', 'reload'], 'close of First steps']]);
+
+// what the browser refused to keep besides the project: each is changed on the page, as a person does it
+const KEPT = {
+  'uw-printlist': () => use('addList'),
+  async 'uw-favourites'() { const before = writesOf('uw-favourites'); await use('favBtn'); starred += writesOf('uw-favourites') - before; },
+  async 'uw-cables'() { await openPartList(); await use(entry('cable:p-add')); },
+  async 'uw-plate'() {
+    await use('listBtn');
+    if (!isShown('plChoice')) await use('plChange');
+    await fill('plPrinter', $('plPrinter').value === 'a1' ? 'mk4s' : 'a1');
+    await escape();
+  },
+};
+for (const [key, change] of Object.entries(KEPT)) {
+  check(`new version: the browser refuses to keep ${key}: row before, after it, [First steps], when it has taken a change since`, async () => {
+    await calmPage({ hash: '', stored: {} });
+    const seen = [row()];
+    storage.refused = key;
+    await change();
+    if (writesOf(key)) fault(`${key} was written`);
+    await quiet();
+    seen.push(row());
+    await use('helpBtn');
+    seen.push(inSheet());
+    await escape();
+    storage.refused = null;
+    await change();
+    if (!writesOf(key)) fault(`${key} was not written`);
+    await quiet();
+    return [...seen, row()];
+  }, [READY, LISTS, ['nvLists', 'any'], READY]);
+}
+check('new version: it is in use already, and the browser refused the print list: row, reloads after "Reload without saving"', async () => {
+  await calmPage({ hash: '', stored: {}, copy: { fresh: 'B', isIn: true } });
+  storage.refused = 'uw-printlist';
+  await KEPT['uw-printlist']();
+  await quiet();
+  const said = row();
+  await pressIn('newVersion', 'any');
+  await takenOver('reload');
+  return [said, reloads.length];
+}, [LISTS, 1]);
+check('new version: the browser refused the print list and then the project: row, when only the project is taken again', async () => {
+  await calmPage();
+  storage.refused = ['uw-printlist', 'uw-project'];
+  await pick('side', 'part');
+  await KEPT['uw-printlist']();
+  await lateName('Shelf');
+  await quiet();
+  const seen = [row()];
+  storage.refused = 'uw-printlist';
+  await lateName('Bench');
+  await quiet();
+  return [...seen, row()];
+}, [SAVE, LISTS]);
+check('new version: the project is saved to a file while the browser refuses it and the print list: row, First steps', async () => {
+  await calmPage();
+  storage.refused = ['uw-printlist', 'uw-project'];
+  await pick('side', 'part');
+  await KEPT['uw-printlist']();
+  await pick('side', 'project');
+  await lateName('Shelf');
+  await use('pjSave');
+  await quiet();
+  const said = row();
+  await use('helpBtn');
+  return [said, inSheet()];
+}, [['nvLists nvSaved', 'any', 'later'], ['nvLists nvSaved', 'any']]);
+check('new version: the browser refuses the print list while Reload waits for its answer: reloads, row, reloads after "Reload without saving"', async () => {
+  await calmPage({ hash: '', stored: {} });
+  await pressIn('newVersion', 'reload');
+  storage.refused = 'uw-printlist';
+  await KEPT['uw-printlist']();
+  await takenOver('reload');
+  const seen = [reloads.length, row()];
+  await quiet();
+  await pressIn('newVersion', 'any');
+  await takenOver('reload');
+  return [...seen, reloads.length];
+}, [0, LISTS, 1]);
+check('new version: a sending from Project is refused: [said, row], reloads after Reload', async () => {
+  await calmPage();
+  storage.refused = 'uw-printlist';
+  const said = await hear(() => use('pjSend'));
+  await quiet();
+  const seen = [said.includes(text('pjNotSent')), row()];
+  await pressIn('newVersion', 'reload');
+  await takenOver('reload');
+  return [seen, reloads.length];
+}, [[true, READY], 1]);
+check('new version: it did not take over: [row, reloads], [row, focus] after it is closed, row later, First steps', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'reload');
+  await takenOver('failed');
+  const said = [row(), reloads.length];
+  await pressIn('newVersion', 'close');
+  const closed = [row(), focusAt()];
+  await quiet();
+  const later = row();
+  await use('helpBtn');
+  return [said, closed, later, inSheet()];
+}, [[['nvFail', 'close'], 0], [null, '#helpBtn'], null, ['nvReady', 'reload']]);
+check('new version: it is taken over while its row is shown: row at once, reloads after a press', async () => {
+  await calmPage();
+  reach(buttonIn('newVersion', 'reload'));
+  await tell({ isIn: true });
+  const said = [row(), focusAt()];
+  await pressIn('newVersion', 'reload');
+  await takenOver('reload'); // the stand-in answers by hand; the real one at once
+  return [said, reloads.length];
+}, [[['nvInUse', 'reload', 'later'], 'newVersion:reload'], 1]);
+check('new version: it is taken over while Reload waits for its answer: row then, texts written meanwhile, row when the answer is that it failed', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'reload');
+  const written = await writtenIn(need('newVersion'), () => tell({ isIn: true })), meanwhile = row();
+  await takenOver('failed');
+  return [meanwhile, written, row()];
+}, [READY, [], ['nvInUse', 'reload', 'later']]);
+check('new version: a second press while the answer is awaited, in the row and in First steps: take-overs asked for', async () => {
+  await calmPage();
+  await pressIn('newVersion', 'reload');
+  buttonIn('newVersion', 'reload').click();
+  await use('helpBtn');
+  need('helpNew').querySelector('[data-v=reload]')?.click();
+  await settled();
+  return offline.waiting.length;
+}, 1);
+check('new version: the same answer a third time is written anew, to be read aloud again', async () => {
+  await calmPage();
+  const writes = () => new Map([need('newVersion'), ...need('newVersion').querySelectorAll('*')].filter((el) => el.textContent.includes(text('nvTabsStill'))).map((el) => [el, el.writes]));
+  let before;
+  for (let i = 0; i < 3; i++) {
+    before = writes();
+    await pressIn('newVersion', 'reload');
+    await takenOver('others');
+  }
+  return [before.size > 0, [...writes()].some(([el, n]) => n !== before.get(el))];
+}, [true, true]);
+
+check('new version: the address at the reload: a length whose part is still being built, in Part; a holder with every rail, in Project', async () => {
+  const seen = [];
+  for (const [hash, stored, params] of [['', {}, { lengthUnits: 5 }], ['#project', keep(TURN), { shape: 'holder', holderMount: 1, holderSlots: '111' }]]) {
+    await calmPage({ hash, stored });
+    state.load(params);
+    await tick();
+    if (!jobs.length) fault('the part is not being built');
+    await pressIn('newVersion', 'reload');
+    await takenOver('reload');
+    seen.push(...reloads);
+  }
+  return seen;
+}, ['#lengthUnits=5', '#project&shape=holder&holderMount=1&holderSlots=111']);
+
+// one at a time, and the focus
+for (const [place, id, want] of [['the row', 'newVersion', [null, '#helpBtn']], ['First steps', 'helpNew', [['nvAsk'], 'close of First steps']]]) {
+  check(`new version: another tab asks while Reload in ${place} has the focus: [what is there, focus]`, async () => {
+    await calmPage();
+    if (id === 'helpNew') await use('helpBtn');
+    reach(buttonIn(id, 'reload'));
+    await theirs(THEIRS);
+    return [rowIn(id), focusAt()];
+  }, want);
+}
+/** A notice that no step of these checks leads to: a visit takes the focus with it, and the question comes at once. */
+function putNotice() {
+  const el = document.createElement('div');
+  el.className = 'notice';
+  el.dataset.notice = 'put';
+  need('notices').append(el);
+  return el;
+}
+check('new version: a notice comes while the row has the focus: row then, when the focus has left it, when the notice has gone', async () => {
+  await calmPage();
+  reach(buttonIn('newVersion', 'later'));
+  const notice = putNotice(), seen = [];
+  await tell({});
+  await quiet();
+  seen.push(row());
+  await goOn(need('plan'));
+  seen.push(row());
+  notice.remove();
+  await tell({});
+  await quiet();
+  return [...seen, row()];
+}, [READY, null, READY]);
+
+// the moments at which no row comes: how each begins, and how it ends
+const MOMENTS = {
+  'a dialog is open': [() => use('pjAdd'), escape],
+  'a number field has the focus': [async () => reach(await inView(need('pjSettings').querySelector('[data-key=wallHeight] input[type=number]'))), () => goOn(need('pjSend'))],
+  'a route is begun on the plan': [async () => {
+    if (chosen('planMode') !== 'draw') await pick('planMode', 'draw');
+    reach(need('plan'));
+    await plan('Enter');
+    if (!isShown('planStep')) fault('no step is open on the plan');
+  }, () => plan('Escape')],
+  'a part is being built': [async () => { state.set({ lengthUnits: state.getClamped().lengthUnits + 1 }); await tick(); }, answerAll],
+  'the pointer is held': [() => { need('planArea').fire('pointerdown'); }, () => { need('planArea').fire('pointerup'); }],
+};
+check('new version: the row waits for a quiet moment: for each [6 s long, 2.5 s after it, when it begins again]', async () => {
+  const seen = {};
+  for (const [when, [begin, end]] of Object.entries(MOMENTS)) {
+    await calmPage({ copy: {} });
+    await begin();
+    await tell({ fresh: 'B' });
+    await advance(6000);
+    const found = [row()];
+    await end();
+    await quiet();
+    found.push(row());
+    await begin();
+    await quiet();
+    seen[when] = [...found, row()];
+  }
+  return seen;
+}, Object.fromEntries(Object.keys(MOMENTS).map((when) => [when, [null, READY, READY]])));
+check('new version: keys are pressed, one each second: row meanwhile, 1.9 s after the last one, 2.5 s after it', async () => {
+  await calmPage({ copy: {} });
+  reach(need('plan'));
+  await right(1);
+  await tell({ fresh: 'B' });
+  const seen = [];
+  for (let i = 0; i < 4; i++) { await advance(1000); seen.push(row()); await right(1); }
+  for (const ms of [1900, 600]) { await advance(ms); seen.push(row()); }
+  return seen;
+}, [null, null, null, null, null, READY]);
+
+// First steps, and the real module
+check('new version: the line on the network: at the opening, then what is written for each change while First steps is open', async () => {
+  await start({ hash: '', stored: {}, copy: {} });
+  await use('helpBtn');
+  const seen = [need('helpNet').textContent.trim() === text('netWait')];
+  for (const [line, key] of [['ready', 'netReady'], ['none', 'netNone'], ['local', 'netLocal'], ['wait', 'netWait']]) {
+    const heard = await writtenIn(need('helpNet'), async () => { await tell({ line }); await tell({}); });
+    seen.push(isDeepStrictEqual(heard, [text(key)]) || heard);
+  }
+  return seen;
+}, [true, true, true, true, true]);
+const onThisComputer = async () => {
+  await start({ hash: '', stored: keep(TURN) });
+  await answerAll();
+  await quiet();
+  await pick('side', 'project');
+};
+check('new version: on this computer nothing is asked of navigator.serviceWorker: after a part was built and Project was opened', async () => {
+  await onThisComputer();
+  return askedOfWorkers;
+}, []);
+check('new version: on this computer: the line on the network, row, First steps', async () => {
+  await onThisComputer();
+  await use('helpBtn');
+  return [need('helpNet').textContent.trim() === text('netLocal'), row(), inSheet()];
+}, [true, null, null]);
+check('new version: the offline copy hears of the start: times before the first part is built, after it', async () => {
+  await start({ hash: '', stored: {}, copy: {} });
+  await advance(3000);
+  const before = offline.starts;
+  await answerAll();
+  return [before, offline.starts > 0];
+}, [0, true]);
+
+// beside it: the same look at what is stored now, before the search for a route
+check('new version: another tab writes the list of cables every 100 ms: searches until 399 ms after the last time, 800 ms after it, not said of its answer', async () => {
+  await openRoute();
+  await fill(controlOf('count:r'), '6');
+  for (const count of [7, 8, 9, 10, 11, 12]) {
+    await advance(99);
+    storage.data['uw-cables'] = JSON.stringify([cable('round', 8, count)]);
+    onWindow('storage', { key: 'uw-cables' });
+    await advance(1);
+  }
+  const seen = [];
+  for (const ms of [398, 401]) { await advance(ms); seen.push(searches.length); }
+  return [...seen, unsaid('#pjCables', verdict('cbFull', 162))];
+}, [0, 1, []]);
+
+// ---------------- new version and strip ----------------
+/** Which of the three can be seen. */
+const together = () => [notices().length > 0 && 'notice', row() && 'row', isShown('hello') && 'strip'].filter(Boolean);
+/** Let time pass: were two of them there at once? */
+async function twoWithin(ms) {
+  let isTwo = false;
+  for (let passed = 0; passed < ms; passed += 100) { await advance(100); isTwo ||= together().length > 1; }
+  return isTwo;
+}
+check('new version and strip: a notice, a new version and the strip are due: [seen after 3 s, two at once meanwhile] with all, without the notice, after Later; uw-intro', async () => {
+  await start({ hash: '', stored: {}, copy: { fresh: 'B' } });
+  need('hello');
+  const intro = storage.data['uw-intro'], seen = [];
+  const note = async () => { const isTwo = await twoWithin(3000); seen.push([together(), isTwo]); };
+  await answerAll();
+  const notice = putNotice();
+  await tell({});
+  await note();
+  notice.remove();
+  await tell({});
+  await note();
+  await pressIn('newVersion', 'later');
+  await note();
+  return [...seen, [intro, storage.data['uw-intro']]];
+}, [[['notice'], false], [['row'], false], [['strip'], false], ['new', 'new']]);
+check('new version and strip: a new version is ready while the strip has the focus: what is seen then, when the focus has left it', async () => {
+  await start({ hash: '', stored: {}, copy: {} });
+  reach(buttonIn('hello', 'close'));
+  await answerAll();
+  await tell({ fresh: 'B' });
+  await quiet();
+  const seen = [together()];
+  await goOn(need('share'));
+  await quiet();
+  return [...seen, together()];
+}, [['strip'], ['row']]);
 
 // ---------------- after all pages ----------------
 let projectSeen = false;

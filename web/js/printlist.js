@@ -1,9 +1,8 @@
 // Print list: collect several configured parts (with quantities), choose the plate, and download what lies on the plates:
 // all of them, one, or a part that fits none on its own. A file holds what is on the screen.
-import { clampParams } from '../geometry.js';
 import { t } from './i18n.js';
 import { SLOW_MS, buildError } from './builder.js';
-import { MOST, fromHash, getPlate, printList, snapshot, toHash } from './state.js';
+import { MOST, getPlate, hashOf, printList, snapshot } from './state.js';
 import { shapeName } from './plan-texts.js';
 import { hasPicture, picture, symbol } from './gallery.js';
 import { fileOfPart, fileOfPlate, fileOfPlates } from './export.js';
@@ -13,12 +12,6 @@ import { createPlateView, fileNameOf, partName } from './plate-view.js';
 import { createPlateWork, settingsOf } from './plate-work.js';
 import { holdFocus, keepFocus, say } from './focus.js';
 
-/** The link of a part. A link leaves out rails that are all there, and beside a holderMount that says less they would not
- *  come back: then they are written out. */
-export function hashOf(params) {
-  const hash = toHash(params), { holderSlots } = clampParams(params);
-  return clampParams(fromHash(hash)).holderSlots === holderSlots ? hash : `${hash}&holderSlots=${holderSlots}`;
-}
 /** What a project becomes in the list: one item for each different part, or several when there are more than one can hold. */
 export function itemsOf(project, layout) {
   return layout.rows.flatMap(({ params, number }) => {
@@ -243,5 +236,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       render();
     },
     render,
+    /** A download waits for the plates. */
+    isWaiting: () => !!waiting,
   };
 }

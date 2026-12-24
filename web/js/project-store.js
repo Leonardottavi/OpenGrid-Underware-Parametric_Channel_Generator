@@ -209,6 +209,8 @@ export function createStore({ derive, prune }) {
     beginVisit: telling(beginVisit),
     endVisit: telling(endVisit),
     saveFile: telling(saveFile),
+    /** For whoever has to know what is stored now: another tab may have written, and the event that tells of it comes later. */
+    look: telling(interrupted),
     onChange: (fn) => { listeners.add(fn); },
   };
 }

@@ -7,17 +7,20 @@
 //   work:   web/js/plate-work.js alone: which parts are asked for and when, and the plates that come out
 //   list:   the print list with plates on the page: what the screen shows is what the file holds, and each wait ends
 //   cables: the kept list of cables, alone and on the page: typed values, its answer for the part, a suggestion used
+//   address: the hash of the part shown, with every rail of a holder, and links of 2.x
+//   strip:  who is greeted at the first visit, and what ends the greeting for good
 // `node test/state.mjs base work` runs these groups, without a name all run. What is missing fails the checks that need
 // it, by its name. Expected values are written out here; only texts come from web/js/i18n.js, so that their wording is free.
 import { execFile } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 import { DEFAULTS, clampParams, describe, snapPatch, snapPlan, wallCells, wallJoints } from '../web/geometry.js';
-import { CATEGORIES, SHAPES } from '../web/js/parts.js';
+import { CATEGORIES, PRESETS, SHAPES } from '../web/js/parts.js';
+import { PRESETS as CASES, SCAD_CASES } from './cases.mjs';
 import { openPage } from './dom.mjs';
 
 // ---------------- checks ----------------
-const GROUPS = { base: [], choice: [], work: [], list: [], cables: [] };
+const GROUPS = { base: [], choice: [], work: [], list: [], cables: [], address: [], strip: [] };
 /** Checks that belong together. They run at the end of this file, when their group is asked for. */
 const section = (group, run) => { GROUPS[group].push(run); };
 let running = '', fail = 0, cases = 0;
@@ -74,8 +77,12 @@ const advance = async (ms) => {
   }
   clock = end;
 };
+let heard = {}; // the listeners of the window
+const onWindow = (type, event = {}) => { for (const fn of heard[type] ?? []) fn({ type, ...event }); };
 Object.assign(globalThis, {
-  window: { addEventListener() {} }, location: { search: '', hash: '', pathname: '/', href: 'http://localhost/' }, history: { replaceState() {} },
+  window: { addEventListener(type, fn) { (heard[type] ??= []).push(fn); } }, location: { search: '', hash: '', pathname: '/', href: 'http://localhost/' },
+  history: { replaceState(_, title, url) { location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; } },
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
   matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ colorScheme: 'light' }),
   setTimeout: (fn, ms = 0) => { const id = timers.push(ms); waiting.set(id, { fn, at: clock + ms }); return id; },
   clearTimeout: (id) => { waiting.delete(id); },
@@ -159,6 +166,7 @@ async function newPage(stored) {
   await tick(); // what the page before still had to do
   store = stored;
   pages++;
+  heard = {};
   for (const list of [jobs, files, broken]) list.length = 0;
   waiting.clear();
   openPage();
@@ -2424,6 +2432,139 @@ section('cables', async () => {
     await advance(0);
     return [...got, group().open, JSON.parse(store['uw-groups'])];
   }, [true, false, { 'part:cables': false }]);
+});
+
+// ---------------- address ----------------
+const RAILS = { shape: 'holder', holderMount: 1, holderSlots: '111' }, RAILS_HASH = 'shape=holder&holderMount=1&holderSlots=111';
+const OLD_HASH = 'shape=holder&holderMount=1'; // what 2.x wrote for it, and for the holder that has only the middle rail
+const partShown = () => { const { shape, radius, lengthUnits, exitsL, holderSlots } = state.getClamped(); return { straight: [shape, lengthUnits, exitsL], holder: [shape, holderSlots] }[shape] ?? [shape, radius]; };
+const openAt = async (hash) => { await startPage({}, hash); if (app) throw app; await serve(); };
+
+// 20. the address holds the part shown, with every rail, and an address of 2.x means what it meant
+section('address', async () => {
+  await checkLater('a holder with every rail beside a holderMount that says fewer: after its build, and what a reload opens', async () => {
+    await openAt('');
+    state.load(RAILS);
+    await serve();
+    const address = location.hash;
+    await openAt(address);
+    return [address, partShown()];
+  }, [`#${RAILS_HASH}`, ['holder', '111']]);
+  await checkLater('such a holder waits while one of a project is visited: in the visit, after it', async () => {
+    const tab = await freshState({}), seen = [];
+    tab.load(RAILS);
+    tab.visitPart({ ...RAILS, holderDepth: 2 }, {});
+    seen.push(tab.hashText());
+    tab.leavePart();
+    return [...seen, tab.hashText()];
+  }, [`project&${RAILS_HASH}`, RAILS_HASH]);
+
+  const OLD = [
+    ['#shape=L&radius=2', ['L', 2]], [`#${OLD_HASH}`, ['holder', '010']], ['#shape=holder&holderSlots=101', ['holder', '101']], ['#shape=holder', ['holder', '111']],
+    ['#type=open&lengthUnits=2', ['straight', 2, '1']], ['', ['straight', 2, '0']],
+  ];
+  await checkLater('links of 2.x at the start: part', async () => {
+    const seen = [];
+    for (const [hash] of OLD) { await openAt(hash); seen.push(partShown()); }
+    return seen;
+  }, OLD.map(([, part]) => part));
+  await checkLater('links of 2.x while a holder with every rail is shown: part', async () => {
+    const seen = [];
+    for (const [hash] of OLD) {
+      await openAt('');
+      state.load(RAILS);
+      await serve();
+      location.hash = hash;
+      onWindow('hashchange');
+      await serve();
+      seen.push(partShown());
+    }
+    return seen;
+  }, OLD.map(([, part]) => part));
+  await checkLater('every preset and every case is written as before: those that are not, a plain holder and winder', async () => {
+    const tab = await freshState({}), rows = [...Object.entries(CASES), ...SCAD_CASES.map(([name, , params]) => [name, params]), ...PRESETS.map(({ id, params }) => [id, params])];
+    const written = (params) => { tab.load(params); return tab.hashText(); };
+    return [rows.filter(([, params]) => written(params) !== tab.toHash(params)).map(([name]) => name), written({ shape: 'holder', holderSlots: '111' }), written({ shape: 'winder', winderSlots: '111' })];
+  }, [[], 'shape=holder', 'shape=winder']);
+});
+
+// ---------------- strip ----------------
+const INTRO = 'uw-intro', FOR_NEW = ['hiNew', 'plan', 'part', 'close'], FOR_OLD = ['hiOld', 'plan', 'close'];
+const FROM_2 = { 'uw-theme': 'dark', 'uw-lang': 'it', 'uw-groups': '{}', 'uw-favourites': '[]', 'uw-printlist': '[]' }; // what 2.x left behind
+/** The strip: [key of its text, data-v of its buttons], or null when it is not shown. */
+function strip() {
+  if (!need('hello').shown) return null;
+  const said = $('hello').textContent;
+  return [['hiNew', 'hiOld'].find((key) => said.includes(text(key))) ?? 'another text', ...$('hello').querySelectorAll('[data-v]').filter((b) => b.shown).map((b) => b.dataset.v)];
+}
+/** One visit, at `at`, such as '/?lang=en' or '/#shape=L', with what the visits before it left in the browser: [uw-intro, the strip]. */
+async function visit(at = '/') {
+  const { search, hash } = new URL(at, 'http://localhost');
+  location.search = search;
+  try { await startPage(store, hash); } finally { location.search = ''; }
+  if (app) throw app;
+  return [store[INTRO], strip()];
+}
+/** Several visits, one after the other. */
+const visits = async (stored, ...places) => { store = { ...stored }; const seen = []; for (const at of places) seen.push(await visit(at)); return seen; };
+const focusAt = () => { document.nextFrame(); const el = document.activeElement; return $('gallery').contains(el) ? 'gallery' : el.id || el.localName; };
+
+// 21. who is greeted, and how: judged once, before the page writes anything
+section('strip', async () => {
+  for (const [what, stored, places, want] of [
+    ['an empty browser', {}, ['/'], [['new', FOR_NEW]]],
+    ['an empty browser, with a language in the address', {}, ['/?lang=en'], [['new', FOR_NEW]]],
+    ['a list of 2.x and a link to a part, then the plain address', { 'uw-printlist': '[]' }, ['/#shape=L', '/'], [['old', null], ['old', FOR_OLD]]],
+    ['an empty browser and a link to a part, then the plain address', {}, ['/#shape=L', '/'], [['new', null], ['new', FOR_NEW]]],
+    ['an empty browser and a link to Project, then the plain address', {}, ['/#project', '/'], [['new', null], ['new', FOR_NEW]]],
+    ['judged before, and a theme was chosen since', { [INTRO]: 'new', 'uw-theme': 'dark' }, ['/'], [['new', FOR_NEW]]],
+    ['ended before', { [INTRO]: 'done' }, ['/'], [['done', null]]],
+    ['another text', { [INTRO]: '<b>old</b>' }, ['/', '/'], [['<b>old</b>', null], ['<b>old</b>', null]]],
+    ['what came after 2.x is no sign of it', { 'uw-cables': '[]', 'uw-plate': '{}', 'uw-project': 'x' }, ['/'], [['new', FOR_NEW]]],
+    ...Object.entries(FROM_2).map(([key, value]) => [`${key} of 2.x`, { [key]: value }, ['/'], [['old', FOR_OLD]]]),
+  ]) await checkLater(`${what}: each visit [uw-intro, strip]`, () => visits(stored, ...places), want);
+
+  for (const [what, refused, stored, kind] of [
+    ['to write, in an empty browser', ['setItem'], {}, FOR_NEW], ['to write, with a theme of 2.x', ['setItem'], { 'uw-theme': 'dark' }, FOR_OLD],
+    ['to read and to write', ['getItem', 'setItem'], { 'uw-theme': 'dark' }, FOR_NEW],
+  ]) {
+    await checkLater(`the browser refuses ${what}: strip at each of two visits, also after it was closed`, async () => {
+      try {
+        for (const name of refused) localStorage[name] = refuse;
+        const [[, first]] = await visits(stored, '/');
+        press($('hello').querySelector('[data-v=close]') ?? fault('no button close in #hello'));
+        await tick();
+        return [first, strip(), (await visit())[1]];
+      } finally { Object.assign(localStorage, working); }
+    }, [kind, null, kind]);
+  }
+
+  // each way to end it, with the focus afterwards
+  const inStrip = (v) => press(need('hello').querySelector(`[data-v=${v}]`) ?? fault(`no button ${v} in #hello`));
+  const PROJECT = JSON.stringify({ format: 'underware-project', version: 1, name: 'Desk', board: { cols: 12, rows: 8 }, settings: { width: 1, wallHeight: 18.6, wallThickness: 2, floorThickness: 2, turns: 'round', longest: 8 }, routes: [], crossings: [], parts: [], edits: [] });
+  const toProject = () => press(need('side').querySelector('[data-v=project]'));
+  for (const [what, end, at, focus, stored] of [
+    ['its button for a plan', () => inStrip('plan'), '/', 'pjNewBtn'], ['its button for a plan, with a kept project', () => inStrip('plan'), '/', 'plan', { 'uw-project': PROJECT }],
+    ['its button for one part', () => inStrip('part'), '/', 'gallery'], ['its close button', () => inStrip('close'), '/', 'partBtn'],
+    ['Project in the top bar', toProject, '/'], ['Project in the top bar, in a visit by a link, where it is not shown', toProject, '/#shape=L'],
+    ['the address of Project typed by hand', () => { location.hash = '#project'; onWindow('hashchange'); }, '/'],
+  ]) {
+    await checkLater(`ended by ${what}: [strip, uw-intro]${focus ? ', focus' : ''}, the next visit`, async () => {
+      const [[intro, before]] = await visits({ ...stored }, at);
+      if (intro !== 'new' || !before !== (at !== '/')) fault(`before it: ${short([intro, before])}`);
+      await end();
+      await tick();
+      const after = [strip(), store[INTRO]], where = focusAt();
+      return [after, ...(focus ? [where] : []), await visit()];
+    }, [[null, 'done'], ...(focus ? [focus] : []), ['done', null]]);
+  }
+  await checkLater('the gallery that it opened is closed: focus', async () => {
+    await visits({}, '/');
+    inStrip('part');
+    if (!need('gallery').open) fault('the gallery is not open');
+    $('gallery').close();
+    return focusAt();
+  }, 'partBtn');
 });
 
 // ---------------- the groups asked for ----------------

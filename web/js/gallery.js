@@ -42,12 +42,17 @@ const SNAP_FILES = [
   ['assets/openGrid-Underware-Base-Compatibility-Snap.3mf', 'snapCompat'],
 ];
 
-export function createGallery(dialog, { onPick, currentPreset }) {
+const FILE_MS = 30000, WAIT_MS = 1000; // how long a file may take, and until it is said that it is on its way
+
+/** `toast(text, ms)` gives a function that takes the text away; `download(bytes, name, type)` saves a file. `isLocal()`: the
+ *  app runs on this computer. */
+export function createGallery(dialog, { onPick, currentPreset, download, toast, isLocal }) {
   const title = dialog.querySelector('#galleryTitle'), intro = dialog.querySelector('#galleryHint');
   const tabs = dialog.querySelector('#galleryTabs');
   const body = dialog.querySelector('#galleryBody');
   let tab = 'channels', isOnly = false, warming = false, whenClosed = null; // isOnly: this category alone, without the way to the others
-  dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
+  // beside the sheet, but not the second click of a double click on the button that opened it
+  dialog.addEventListener('click', (e) => { if ((e.target === dialog && !(e.detail > 1)) || e.target.closest('[data-close]')) dialog.close(); });
   dialog.addEventListener('close', () => { whenClosed?.(); whenClosed = null; });
   arrows(tabs, () => tabs.children, true);
 
@@ -61,6 +66,34 @@ export function createGallery(dialog, { onPick, currentPreset }) {
       type: 'button', class: 'del', 'data-focus': `del:${fav}`, title: t('remove'), 'aria-label': `${t('remove')}: ${label}`,
       onclick: () => { favourites.remove(fav); render(); },
     }, '✕'));
+  }
+
+  // ---------------- the snap files ----------------
+  // The page fetches them itself: what a browser saves from a link does not come from the offline copy, and it says nothing
+  // when the file does not come.
+  const loading = new Set(); // the files on their way
+  let endWait = null;        // takes the text away that says so
+  /** The bytes, or null for whatever is not the whole file, for example the login page of a network. */
+  async function fetchFile(href) {
+    try {
+      const answer = await fetch(href, { signal: AbortSignal.timeout(FILE_MS) });
+      const bytes = answer.status === 200 ? new Uint8Array(await answer.arrayBuffer()) : [];
+      return bytes[0] === 0x50 && bytes[1] === 0x4B ? bytes : null; // PK: a 3MF is a ZIP
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }
+  async function saveFile(href) {
+    if (loading.has(href)) return;
+    loading.add(href);
+    const timer = setTimeout(() => { endWait = toast(t('snapWait'), FILE_MS); }, WAIT_MS);
+    const bytes = await fetchFile(href);
+    clearTimeout(timer);
+    loading.delete(href);
+    if (!loading.size) endWait?.();
+    if (bytes) download(bytes, href.split('/').pop(), 'model/3mf');
+    else toast(t(isLocal() ? 'snapNoServer' : 'snapNoNet'), 6000);
   }
 
   // a deleted favourite gives the focus to a card, not to the next delete button: there is no undo
@@ -88,7 +121,9 @@ export function createGallery(dialog, { onPick, currentPreset }) {
         : h('p', { class: 'empty' }, t('favEmpty')));
     } else if (tab === 'snaps') {
       body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t('snapsNote')),
-        h('div', { class: 'files' }, SNAP_FILES.map(([href, name]) => h('a', { href, download: '', 'data-focus': `file:${name}` }, h('b', {}, t(name)), h('small', {}, '3MF'))))));
+        h('div', { class: 'files' }, SNAP_FILES.map(([href, name]) => h('a', {
+          href, download: '', 'data-focus': `file:${name}`, onclick: (e) => { e.preventDefault(); saveFile(href); },
+        }, h('b', {}, t(name)), h('small', {}, '3MF'))))));
     } else {
       const c = CATEGORIES.find((x) => x.id === tab);
       body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t(c.desc)),
@@ -116,5 +151,7 @@ export function createGallery(dialog, { onPick, currentPreset }) {
       warming = false;
     },
     render,
+    /** A snap file is on its way. */
+    isLoading: () => loading.size > 0,
   };
 }

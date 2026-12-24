@@ -35,6 +35,7 @@
     <symbol id="i-down2" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8h.01"/></symbol>
     <symbol id="i-front" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
     <symbol id="i-top" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M5 12h14M12 5v14"/></symbol>
   </svg>
@@ -65,6 +66,7 @@
       <button id="favBtn" class="icon" type="button" data-i18n-title="favSave"><svg class="ico"><use href="#i-star"/></svg></button>
       <button id="listBtn" class="icon" type="button" data-i18n-title="list"><svg class="ico"><use href="#i-list"/></svg><span id="listCount" class="badge" hidden></span></button>
       <span class="sep"></span>
+      <button id="helpBtn" type="button" data-i18n-title="help" data-i18n-aria="help"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg><span data-i18n="help">Primi passi</span></button>
       <div class="seg lang" id="lang" role="radiogroup" data-i18n-aria="language">
         <button type="button" data-v="it" role="radio">IT</button><button type="button" data-v="en" role="radio">EN</button>
       </div>
@@ -72,8 +74,51 @@
     </div>
   </header>
 
-  <!-- read aloud when a row comes; web/js/planner.js fills it -->
+  <!-- For a page whose modules do not come to their end: the script below shows it, the last statement of web/js/main.js
+       takes it away. Its texts are here and not in web/js/i18n.js, because no module may be needed for them. -->
+  <div id="noStart" role="alert">
+    <div class="notice" hidden>
+      <svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>
+      <div>
+        <p lang="it" data-for="text"><b>L’app non è partita.</b> Chiudi tutte le schede dell’app, anche in altre finestre, poi aprila di nuovo. Se succede ancora, riprova più tardi con la rete. Il lavoro conservato in questo browser resta, se non ne cancelli i dati.</p>
+        <p lang="en" data-for="text"><b>The app did not start.</b> Close all tabs of the app, in other windows too, then open it again. If it happens again, try later with a network. The work kept in this browser stays, unless you clear its data.</p>
+        <p lang="it" data-for="disk"><b>L’app non si apre dal file index.html.</b> Avviala con “Avvia Underware.bat”, oppure con “npm start” nella sua cartella.</p>
+        <p lang="en" data-for="disk"><b>The app does not open from the file index.html.</b> Start it with “Avvia Underware.bat”, or with “npm start” in its folder.</p>
+      </div>
+    </div>
+  </div>
+  <script>
+    // `load` comes when every module has arrived and run, or has failed: files that are slow do not bring the message.
+    // No sign of an element may stand here: test/dom.mjs reads this page without knowing scripts.
+    window.addEventListener('load', () => setTimeout(() => {
+      const box = document.getElementById('noStart');
+      if (!box) return;
+      let lang = new URLSearchParams(location.search).get('lang'), saved = null;
+      try { saved = localStorage.getItem('uw-lang'); } catch { /* refused: both languages */ }
+      if (lang) lang = lang === 'it' ? 'it' : 'en'; // as setLang() of web/js/i18n.js does
+      else if (saved === 'it' || saved === 'en') lang = saved;
+      const first = navigator.language?.toLowerCase().startsWith('it') ? 'it' : 'en';
+      const which = location.protocol === 'file:' ? 'disk' : 'text';
+      for (const p of box.querySelectorAll('p')) {
+        if (p.dataset.for !== which || (lang && p.lang !== lang)) p.remove();
+        else if (p.lang === first) p.parentElement.prepend(p);
+      }
+      box.querySelector('.notice').hidden = false;
+    }, 5000));
+  </script>
+
+  <!-- one at a time, in this order; web/js/planner.js fills the first, web/js/about.js the others. The strip of the first
+       visit is read in its place, the rows above it when they come -->
   <div id="notices" aria-live="polite"></div>
+  <div id="newVersion" aria-live="polite"></div>
+  <section id="hello" data-i18n-aria="hiName" hidden>
+    <div class="notice calm">
+      <svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg>
+      <p></p>
+      <div class="acts"><button type="button" data-v="plan" data-i18n="hiPlan">Pianifica i cavi su una board</button><button type="button" data-v="part" data-i18n="hiPart">Fai un pezzo solo</button></div>
+      <button class="icon" type="button" data-v="close" data-i18n-title="close" data-i18n-aria="close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+  </section>
 
   <main id="partMain">
     <aside class="panel">
@@ -197,6 +242,12 @@
         <div id="pjSettings"></div>
       </div>
       <footer class="dock">
+        <!-- what was just sent, and the way on; web/js/planner.js writes the text -->
+        <div id="pjSentRow" hidden>
+          <p role="status"></p>
+          <button id="pjToList" type="button"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span data-i18n="pjToList">Apri la lista di stampa</span></button>
+          <button id="pjSentX" class="icon" type="button" data-i18n-title="close" data-i18n-aria="close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
         <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div><button id="pjToProblems" class="stat" type="button"><span data-i18n="pjProblems">Problemi</span><b id="pjProblems"></b></button></div>
         <button id="pjSend" class="primary" type="button"><svg class="ico"><use href="#i-list"/></svg><span data-i18n="pjSend">Manda alla lista di stampa</span></button>
         <button id="pjSave" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSave">Salva su file</span></button>
@@ -316,6 +367,24 @@
     </header>
     <div class="ask-body"><p id="pjAskText"></p><div id="pjAskBody" hidden></div></div>
     <footer class="list-foot" id="pjAskActs"></footer>
+  </dialog>
+
+  <!-- First steps; web/js/about.js fills it. The row of a new version and the line on the network are read when they change,
+       so they stay while the rest is drawn anew -->
+  <dialog id="helpDlg" class="sheet side" aria-labelledby="helpTitle">
+    <header>
+      <h2 id="helpTitle" data-i18n="help">Primi passi</h2>
+      <button class="icon" type="button" data-close data-i18n-title="close" data-i18n-aria="close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div id="helpBody" class="guide" role="region" tabindex="0" aria-labelledby="helpTitle">
+      <div id="helpNew" aria-live="polite"></div>
+      <div id="helpSteps"></div>
+      <section>
+        <h3 data-i18n="fsNet">Senza rete</h3>
+        <p id="helpNet" role="status"></p>
+      </section>
+      <section id="helpNews"></section>
+    </div>
   </dialog>
 
   <!-- builds are announced here only; the pills of the 3D view are for the eye -->

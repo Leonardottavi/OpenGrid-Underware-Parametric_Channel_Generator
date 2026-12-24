@@ -78,6 +78,15 @@ export function guardHeldKeys() {
   }, true);
 }
 
+/** One action for one press: a held key repeats, and would save file after file. */
+export function onPress(button, act) {
+  button.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
+  button.addEventListener('click', act);
+}
+
+/** What appears by itself has no effect for that long, in ms, when it can lie where another button was just pressed. */
+export const SLIP_MS = 1000;
+
 /** After both disabled values are set: a button that switched itself off hands the focus to its partner.
  *  The browser takes the focus away only at the next frame, so it can still be read here. */
 export function passFocus(a, b) {

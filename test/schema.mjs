@@ -8,7 +8,8 @@
 //     both values and its reason, so a change on either side still fails;
 //   - web/css/app.css, by its cascade on small pieces of page: contrast in both themes, focus marks, reduced motion;
 //   - `copy list`: the list of the offline copy in web/sw.js has every file of web/ with its sum, and test/offline-list.mjs
-//     makes such a list by its rules, tried in a small folder of its own.
+//     makes such a list by its rules, tried in a small folder of its own;
+//   - `first steps`: a button that First steps or a message names is called so, in both languages.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -583,6 +584,37 @@ if (LIST) {
     if (withdrawn) console.log('note: the offline copy is withdrawn, web/sw.js has an empty list');
   });
 }
+
+// 13. `first steps`: a word that a text gives as the name of a button is the present text of that button. In First steps it
+// stands between stars, in the two sentences outside of it between “ and ”. The table is written by hand: the keys of the
+// buttons, in the order in which each text names them.
+function firstSteps() {
+  const STARRED = {
+    fsPlan1: ['sideProject', 'pjNew', 'pjCreate'], fsPlan2: ['pjDraw', 'pjProblems'], fsPlan3: ['pjSend', 'pjToList'], fsPlan4: ['plChange', 'plAll'],
+    fsPart1: ['sidePart'], fsPart3: ['dl3mf'], fsNeed2: ['pjParts'], fsInPart: ['sidePart'], fsInPlan: ['sideProject'],
+    fsDraw: ['pjDraw', 'pjSelect'], fsIn3d: ['pj3d'], fsDragDo: ['pjDraw', 'pjSelect'], fsKept2: ['sideProject', 'pjSave'],
+  };
+  const QUOTED = { nvSaved: ['pjOpen'], listEmpty: ['pjSend', 'listAdd'] };
+  /** What is wrong with the names in the texts of one language. */
+  const wrongNames = (texts) => {
+    const found = [], between = (key, sign) => [...(texts[key] ?? '').matchAll(sign)].map(([, name]) => name);
+    for (const [table, sign] of [[STARRED, /\*([^*]*)\*/g], [QUOTED, /“([^”]*)”/g]]) {
+      for (const [key, buttons] of Object.entries(table)) {
+        const names = between(key, sign), wanted = buttons.map((button) => texts[button] ?? `no text ${button}`);
+        if (!isDeepStrictEqual(names, wanted)) found.push(`${key} names ${JSON.stringify(names)}, and the buttons say ${JSON.stringify(wanted)}`);
+      }
+    }
+    for (const [key, text] of Object.entries(texts)) {
+      if (text.replaceAll('*', '').length !== text.length - 2 * (STARRED[key]?.length ?? 0)) found.push(`${key} has another number of stars than the table`);
+      if (/^(fs|nv|net)[A-Z]/.test(key) && !Object.hasOwn(QUOTED, key) && /[“”]/.test(text)) found.push(`${key} has a name in quotes and is not in the table`);
+    }
+    // plAll is what the button says while the plates are worked out
+    for (const key of ['listDownload', 'plAllZip']) if (!texts[key].startsWith(texts.plAll)) found.push(`${key} does not begin like plAll, "${texts.plAll}"`);
+    return found;
+  };
+  for (const [lang, texts] of Object.entries(STRINGS)) for (const problem of wrongNames(texts)) check(false, `first steps: ${lang}: ${problem}`);
+}
+firstSteps();
 
 const unused = Object.keys(it).filter((k) => !used.has(k));
 console.log(`schema: ${Object.keys(ALL_CONTROLS).length} controls, ${Object.keys(SHAPES).length} shapes, ${PRESETS.length} presets, ${Object.keys(it).length} texts`);

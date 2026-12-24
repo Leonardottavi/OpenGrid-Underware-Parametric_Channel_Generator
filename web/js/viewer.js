@@ -281,7 +281,7 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     if (!force && key === framedKey) return;
     framedKey = key;
     const below = mode === 'mount' ? -1 : 1; // mounted parts are seen from under the desk
-    const dirs = { iso: [0.9, -1.1, 0.85 * below], front: [0, -1, 0.0001 * below], top: [0.0001, -0.0001, below] };
+    const dirs = { iso: [0.9, -1.1, 0.85 * below], front: [0, -1, 0.0001 * below], top: [0, -0.0001, below] };
     look(b, dirs[kind]);
   }
 

@@ -118,6 +118,8 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
 #side { flex: none; }
 #side button { min-width: 76px; min-height: 36px; }
 .seg.lang button { min-width: 34px; font-size: 12px; font-weight: 600; }
+#helpBtn { padding: 0 10px; background: transparent; border-color: transparent; }
+#helpBtn:hover { background: var(--sunken); border-color: var(--line); }
 
 /* ---------- notices, between the top bar and the page ---------- */
 .notice {
@@ -127,8 +129,10 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
 .notice .ico { display: block; color: var(--danger); }
 .notice.calm { background: var(--accent-soft); border-left-color: var(--accent); }
 .notice.calm .ico { color: var(--accent); }
+.notice .icon .ico { color: inherit; }
 .notice p { flex: 1; margin: 0; }
 .notice .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+#noStart .notice > div { flex: 1; display: grid; gap: 6px; min-width: 0; }
 
 /* ---------- layout ---------- */
 main { flex: 1; display: grid; grid-template-columns: 380px 1fr; min-height: 0; }
@@ -199,7 +203,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
 /* switch */
-.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
+.switch { position: relative; display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; } /* relative: its input, which has the focus, scrolls into view with it */
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .switch .track { width: 34px; height: 20px; border-radius: 10px; background: var(--control); position: relative; flex: none; transition: background .15s; }
 .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .15s; }
@@ -432,6 +436,13 @@ button.delete { color: var(--danger); }
 #pjStart p { margin: 0; color: var(--muted); }
 #pjStart .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
 #pjPanel .dock { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+/* what was just sent, above Send: the dock grows upwards */
+#pjSentRow { grid-column: 1 / -1; display: grid; grid-template: "text close" auto "open open" auto / minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 10px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-sm); }
+#pjSentRow p { grid-area: text; min-height: 1.45em; margin: 0; font-size: 13px; }
+#pjSentRow b { font-weight: 600; }
+#pjSentRow small { display: block; font-size: 12px; }
+#pjToList { grid-area: open; justify-self: start; }
+#pjSentX { grid-area: close; align-self: start; }
 #pjPanel .stats { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; margin: 0; }
 button.stat { display: block; min-height: 0; border-color: var(--line); text-align: left; }
 #pjProblems .ico { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; color: var(--danger); }
@@ -608,6 +619,22 @@ dialog.side .list-foot { padding-bottom: max(14px, env(safe-area-inset-bottom));
 .list-foot #listClear { margin-right: auto; }
 .list-foot p { flex: 1 0 100%; margin: 0; }
 
+/* First steps */
+.guide { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px max(24px, env(safe-area-inset-bottom)); }
+.guide:focus-visible { outline-offset: -2px; } /* the sheet cuts off what is outside it */
+.guide > section, .guide section + section { margin-top: 22px; }
+.guide h3 { margin: 0 0 6px; font-size: 14px; }
+.guide h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.guide p, .guide ol, .guide ul { margin: 0; }
+.guide ol, .guide ul { display: grid; gap: 8px; padding-left: 22px; }
+.guide li::marker { color: var(--accent); font-weight: 700; }
+.guide section p + p, .guide ul + button { margin-top: 8px; }
+.guide dl { display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+.guide dd { margin: 0; }
+.guide kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--raised); font: inherit; font-size: 12px; font-weight: 600; }
+.guide .notice { flex-wrap: wrap; margin-bottom: 16px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r-sm); }
+.guide .notice p { flex: 1 0 80%; }
+
 /* a question, a message or a few fields */
 dialog.ask { width: min(480px, calc(100vw - 32px)); }
 .ask-body { display: grid; gap: 14px; padding: 8px 20px 18px; overflow-y: auto; }
@@ -623,15 +650,25 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 .numbox.text input { text-align: left; }
 .numbox select { width: 100%; min-width: 0; padding: 6px 2px; border: 0; background: var(--raised); color: inherit; font: inherit; outline: none; cursor: pointer; }
 
+/* never over the buttons of what is on top: --over is the height of those at the lower edge, web/js/main.js measures it */
 #toast {
-  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  position: fixed; left: 50%; bottom: calc(var(--over, 0px) + 12px); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
   width: max-content; max-width: calc(100vw - 24px); /* else the left half of the screen is all it gets */
   background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 20px; font-weight: 600; font-size: 13px;
   transition: opacity .18s, transform .18s; z-index: 10;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* on the page: in the column of the view, above its buttons */
+@media (min-width: 761px) { body > #toast { bottom: 72px; left: calc(50% + 190px); max-width: min(560px, calc(100vw - 404px)); } }
+@media (min-width: 761px) and (max-width: 980px) { body > #toast { left: calc(50% + 170px); max-width: calc(100vw - 364px); } }
+dialog.side > #toast { left: auto; right: 12px; max-width: min(536px, calc(100vw - 24px)); transform: translateY(20px); }
+dialog.side > #toast.show { transform: none; }
 
 /* ---------- small screens ---------- */
+@media (max-width: 1360px) {
+  #helpBtn { width: 36px; padding: 0; }
+  #helpBtn span { display: none; }
+}
 @media (max-width: 1180px) {
   .brand small, .partbtn .swap span { display: none; }
 }
@@ -652,14 +689,20 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .partbtn small { display: none; }
   .partbtn b { font-size: 13px; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
   .partbtn .swap { margin: 0; padding: 0; border: 0; background: none; }
-  .tools { flex: 1 0 calc(100% - 48px); justify-content: flex-end; } /* all of the first row beside the logo, or the choice would move up */
-  html { scroll-padding: 68px 0 130px; } /* what has the focus must not be behind the bar or the dock */
+  .tools { flex: 1 0 calc(100% - 48px); flex-wrap: wrap; justify-content: flex-end; } /* all of the first row beside the logo, or the choice would move up */
+  html { scroll-padding: 68px 0 var(--dock, 130px); } /* what has the focus must not be behind the bar or the dock */
+  .tools .sep { display: none; }
   .notice { flex-wrap: wrap; }
+  #noStart .notice { flex-wrap: nowrap; align-items: flex-start; }
+  #newVersion .notice, #hello .notice { padding: 8px 10px; }
+  #newVersion .notice > .ico, #hello .notice > .ico { display: none; }
   .notice p { flex: 1 0 80%; }
+  #hello .notice p { flex: 1 0 0; }
   /* the whole page scrolls: picture on top, then the settings, the dock stays at the bottom */
   html, body { height: auto; }
   main { display: flex; flex-direction: column; }
   .view { flex: none; height: 44vh; min-height: 260px; order: -1; }
+  #hello:not([hidden]) ~ #partMain .view { height: 30svh; min-height: 200px; } /* the first download stays on the screen */
   .panel { border-right: 0; }
   .pview { flex: none; height: clamp(320px, 56svh, 560px); }
   .plan-bar { padding: 6px 10px; }
@@ -690,17 +733,43 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
 
+@media (max-width: 700px) {
+  /* the sentence and its close button, the others below */
+  #hello .acts { order: 3; flex: 1 0 100%; }
+  #hello .acts button { flex: 1 1 auto; }
+}
 @media (max-width: 760px) and (max-height: 480px) {
   .pview { height: max(240px, calc(100svh - 116px)); }
   /* the dock is one row */
   #pjPanel .dock { grid-template-columns: 1fr auto auto; }
   #pjPanel .stats { grid-column: auto; grid-template-columns: 1fr; }
   #pjPanel div.stat { display: none; }
+  #pjSentRow { grid-template: "text open close" auto / minmax(0, 1fr) auto auto; }
+}
+/* a wide phone on its side: the page does not scroll, so the panel does, and only the buttons of the dock stay in view */
+@media (min-width: 761px) and (max-height: 480px) {
+  .panel { display: block; overflow-y: auto; scroll-padding: 8px 0 84px; }
+  .panel-scroll { overflow: visible; }
+  #partMain .dock { display: contents; }
+  #partMain .stats { padding: 0 12px; }
+  .dock-actions { position: sticky; bottom: 0; z-index: 2; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+  #pjPanel { scroll-padding-bottom: var(--dock, 130px); }
+  #pjPanel .dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 12px; }
+  #pjPanel .stats { grid-template-columns: 1fr; }
+  #pjPanel div.stat { display: none; }
 }
 @media (max-width: 480px) {
   #listDownload { flex: 1 1 auto; }
   .plate { grid-template-columns: minmax(0, 1fr); }
   .drawing { justify-self: center; width: 100%; max-width: 280px; --tall: 264px; }
+}
+@media (max-width: 374px) {
+  .top { padding: 8px; }
+  .seg.lang button { min-width: 32px; padding: 4px 6px; }
+}
+@media (max-width: 340px) {
+  .brand { display: none; }
+  .tools { flex-basis: 100%; justify-content: space-between; }
 }
 /* a phone on its side: a row of the list and the download are in view together */
 @media (max-height: 480px) {
@@ -713,6 +782,8 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .plate-set button, #plSum button, #plOut button, #plChoice select, #plChoice .numbox input { min-height: 44px; }
   .cables button, .cables select, .cables .numbox input { min-height: 44px; }
   .cables button.icon { width: 44px; height: 44px; }
+  #newVersion button, #hello button, .guide button, #helpDlg header button { min-height: 44px; }
+  #helpDlg button.icon, #hello button.icon, #pjSentRow button.icon { min-width: 44px; }
   #projMain button, #notices button, dialog.ask button, #projBtn, dialog.ask .numbox input { min-height: 44px; }
   dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button, #asmBar button { min-width: 44px; }
   #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }

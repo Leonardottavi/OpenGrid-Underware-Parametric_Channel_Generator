@@ -2,4 +2,4 @@
 // package.json (npm test checks). BUILD names this state of all files of web/, for the offline copy: only
 // `npm run offline` writes it.
 export const VERSION = '2.0.0';
-export const BUILD = '2.0.0-6aa03099';
+export const BUILD = '2.0.0-98171e7a';

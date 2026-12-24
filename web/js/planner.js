@@ -18,11 +18,12 @@ import { openVisit, visitChange, visitView } from './visit.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
 import { createPanel, h, icon, longList, num, startOver, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
-import { afterLeaving, arrows, choose, isPressing, keepFocus, passFocus, say } from './focus.js';
+import { afterLeaving, arrows, choose, isPressing, keepFocus, onPress, passFocus, say, SLIP_MS } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const LONG = 6000; // ms for a toast that explains something
+const SAY_MS = 100; // a status is read aloud when its text changes, not when it appears with it
 const BOARD = 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18'; // the sign of a project, as #i-grid of the page
 
 // ---------------- texts that depend on the case ----------------
@@ -72,12 +73,6 @@ function startParams({ shape, ...own }, { width, wallHeight: height, wallThickne
 }
 
 // ---------------- helpers ----------------
-/** One action for one press: a held key repeats, and would save file after file. */
-function onPress(button, act) {
-  button.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
-  button.addEventListener('click', act);
-}
-
 /** Name, columns and rows of a project, in the dialog for a new one and in that of the one shown. A value counts when
  *  its field is left: `change(fn, key)` gets it, and the field then shows what the project of `get` says. */
 function projectFields(prefix, get, change) {
@@ -105,12 +100,15 @@ function projectFields(prefix, get, change) {
 }
 
 /** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page.
- *  `showSnaps(closed)` opens the files of the snaps. `view3d`: can this browser show 3D, as far as the page knows?
- *  `onState()` is called when steps or the lock can have changed, `onSent()` when the print list has. */
-export function createPlanner({ toast, download, showSide, focusView, showSnaps, view3d, onState, onSent }) {
+ *  `showSnaps(closed)` opens the files of the snaps, `openList()` the print list. `view3d`: can this browser show 3D, as far as the page knows?
+ *  `onState()` is called when steps or the lock can have changed, `onSent()` when the print list has, `onNotices()` when a
+ *  notice was written or taken away. `isRowShown()`: the row of a new version can be seen; `isVersionDue()`: there is one,
+ *  also when its row was put off. */
+export function createPlanner({ toast, download, showSide, focusView, showSnaps, openList, view3d, onState, onSent, onNotices, isRowShown, isVersionDue }) {
   const store = createStore({ derive, prune });
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
-  let shown = false, isOther = true; // isOther: the next project to be drawn is not a change of the one on the plan
+  let shown = false, isComing = false; // isComing: Project is about to be shown, and draws its notices then
+  let isOther = true; // the next project to be drawn is not a change of the one on the plan
 
   // ---------------- changes: one way in for each kind, so that no button goes round a rule ----------------
   /** Another tab has changed the project and the person has not answered yet: it can be looked at, not changed. */
@@ -316,14 +314,39 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     draw();
     return box;
   }
+  // What was sent is said above Send, with the way on to the list. It belongs to the project as it was sent: another one,
+  // also after a change or a step back, takes it away.
+  const sentRow = $('pjSentRow'), sentText = sentRow.querySelector('p');
+  let sent = null, sentTimer = 0; // sent: { project, texts, said }, `texts()` in the language of now, `said` what is written
+  function showSent(project, texts) {
+    closeSent(); // sent again: emptied and written, so that it is read again
+    sent = { project, texts, said: null };
+    sentRow.hidden = false;
+    sentTimer = setTimeout(writeSent, SAY_MS);
+  }
+  function writeSent() {
+    const [text, more] = sent.texts(), said = JSON.stringify([text, more]);
+    if (said === sent.said) return;
+    sent.said = said;
+    sentText.replaceChildren(h('b', {}, text), ...(more ? [h('small', {}, more)] : []));
+  }
+  function closeSent() {
+    clearTimeout(sentTimer);
+    if (sentRow.contains(document.activeElement)) ($('pjSend').disabled ? $('pjSave') : $('pjSend')).focus({ preventScroll: true }); // the page stays at the plan
+    sent = null;
+    sentRow.hidden = true;
+    sentText.replaceChildren();
+  }
+
   /** A copy of what is shown at the press goes to the list, all of it or nothing. Its problems and what the list holds
    *  already are said first; only what was there then can be replaced. That the snaps are not in it is said once:
    *  in the question when there is one, or else after the sending. */
-  async function send() {
+  async function send(e) {
+    if (e.detail > 1) return; // the second click of a double click would ask what to do with the parts just sent
     const { project, layout } = store, items = itemsOf(project, layout), before = printList.all(), ids = before.map((x) => x.id);
     const { problems, total } = layout, missing = problems.filter(({ kind }) => kind === 'bridge' || kind === 'turn');
     const held = before.reduce((n, x) => n + (x.qty || 1), 0), body = [];
-    const places = snapsText(layout).map(({ text }) => text).join(' · '), noSnaps = places && t('pjSnapsSent', { list: places });
+    const snaps = () => { const list = snapsText(layout).map(({ text }) => text).join(' · '); return list && t('pjSnapsSent', { list }); }, noSnaps = snaps();
     if (problems.length) body.push(h('p', {}, t('pjSendProblems', { n: num(problems.length) })));
     if (missing.length) body.push(h('p', { id: 'pjAskMissing' }, t('pjSendMissing', { n: num(missing.length) })), missingList(missing));
     if (held) body.push(h('p', { id: 'pjAskHas' }, t('pjSendHas', { n: num(held) })));
@@ -338,10 +361,13 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
       });
     }
     if (reply === 'cancel') return;
-    if (!printList.send(items, reply === 'replace' ? ids : [])) { toast(t('pjNotSent'), LONG); return; }
+    if (!printList.send(items, reply === 'replace' ? ids : [])) {
+      closeSent();
+      toast(t('pjNotSent'), LONG);
+      return;
+    }
     onSent();
-    const sent = t('pjSent', { n: num(total) });
-    if (noSnaps && !isAsked) toast(`${sent} ${noSnaps}`, LONG); else toast(sent);
+    showSent(project, () => [t('pjSent', { n: num(total) }), !isAsked && snaps()]);
   }
 
   // ---------------- files ----------------
@@ -383,13 +409,21 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
   // ---------------- notices ----------------
   // A row is read aloud each time it is written, so each has a place of its own and is written only when it says
   // something else.
-  const places = { kept: h('div'), other: h('div'), visit: h('div') }, said = {};
+  const places = { kept: h('div'), other: h('div'), visit: h('div') }, said = { kept: null, other: null, visit: null };
   $('notices').append(...Object.values(places));
   let seenOther = null, again = false; // again: the other tab went on before the person had answered
-  function notice(id, text, acts) {
-    const saying = text && JSON.stringify([text, acts.map(([, key]) => t(key))]);
-    if (said[id] === saying) return;
+  let askedAt = 0; // when the question of another tab was written
+  /** What takes the focus of a notice that is gone. In Part without a visit it is the view. */
+  function afterNotice() {
+    if (!shown && !visit) { focusView(); return null; }
+    return $(visit ? 'pjBack' : kind === '3d' ? 'projBtn' : 'plan');
+  }
+  /** Gives whether something was written. */
+  function notice(id, text, acts = []) {
+    const saying = text ? JSON.stringify([text, acts.map(([, key]) => t(key))]) : null;
+    if (said[id] === saying) return false;
     said[id] = saying;
+    if (id === 'other') askedAt = performance.now();
     const isCalm = id === 'visit'; // the others are about work that can be lost
     const row = () => h('div', { class: `notice${isCalm ? ' calm' : ''}`, 'data-notice': id }, isCalm ? icon(BOARD) : warning(), h('p', {}, text),
       h('div', { class: 'acts' }, acts.map(([v, key]) => {
@@ -397,31 +431,39 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
         onPress(button, () => answer(v));
         return button;
       })));
-    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $(visit ? 'pjBack' : kind === '3d' ? 'projBtn' : 'plan'));
+    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? afterNotice());
+    return true;
   }
   function answer(v) {
     if (v === 'save') save();
     else if (v === 'copy') saveCopy(store.other.text);
     else if (v === 'back') showSide('project');
-    else {
-      said.other = undefined; // changed again meanwhile: the same words have to be read again
-      isOther = v === 'other';
-      const { ok } = store.answer(v);
-      isOther = false;
-      if (!ok) drawNotices(); else if (visit) focusView(); else plan.focus();
+    else if (performance.now() - askedAt >= SLIP_MS) { // either gives a project up, and it may lie where Reload was
+      said.other = undefined; // nothing equals that: changed again meanwhile, the same words have to be read again
+      const before = isOther;
+      isOther ||= v === 'other'; // until it is drawn: in Part that is when Project is shown again
+      if (!store.answer(v).ok) {
+        isOther = before;
+        drawNotices();
+      } else if (shown) plan.focus(); else focusView();
     }
   }
+  /** What may stand there now. In Project and during a visit that is all there is to say, but the row of a new version says
+   *  itself that a project is not kept. In Part without a visit it is only the question of another tab, and only while a
+   *  new version is there, which has to wait for the answer. */
   function drawNotices() {
-    const { other } = store, name = store.project?.name;
-    notice('visit', visit && (visit.ids.length > 1 ? t('pjBanner', { name, n: num(visit.ids.length) }) : t('pjBannerOne', { name })), [['back', 'pjBack']]);
-    if (other !== seenOther) { again = !!(other && seenOther); seenOther = other; }
-    notice('kept', store.project && !store.kept ? t('pjNoStore') : null, [['save', 'pjSave']]);
-    if (!other) { notice('other', null, []); return; }
-    const [key, ...acts] = OTHER[other.why];
-    notice('other', [again && t('pjOtherAgain'), t(key), other.why === 'damaged' && t('pjKeptPart', counts(other.damage))].filter(Boolean).join(' '), acts);
-  }
-  function clearNotices() {
-    for (const id of Object.keys(places)) notice(id, null, []);
+    const { other } = store, name = store.project?.name, isHere = shown || !!visit;
+    const isAsked = !!other && (isHere || isVersionDue());
+    const written = [
+      notice('visit', visit && (visit.ids.length > 1 ? t('pjBanner', { name, n: num(visit.ids.length) }) : t('pjBannerOne', { name })), [['back', 'pjBack']]),
+      notice('kept', isHere && store.project && !store.kept && !isRowShown() ? t('pjNoStore') : null, [['save', 'pjSave']]),
+    ];
+    if ((isAsked || !other) && other !== seenOther) { again = !!(other && seenOther); seenOther = other; }
+    if (isAsked) {
+      const [key, ...acts] = OTHER[other.why];
+      written.push(notice('other', [again && t('pjOtherAgain'), t(key), other.why === 'damaged' && t('pjKeptPart', counts(other.damage))].filter(Boolean).join(' '), acts));
+    } else written.push(notice('other', null));
+    if (written.includes(true)) onNotices(); // at the end: it can lead here again
   }
 
   // ---------------- drawing ----------------
@@ -480,7 +522,7 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
   /** Everything again, in the language chosen now. The plan is never behind the store: a press on it begins with what it
    *  shows. What is around it waits while a field is left. */
   function render() {
-    if (!shown) { if (visit) drawNotices(); return; }
+    if (!shown) { if (!isComing) drawNotices(); return; }
     const { project } = store;
     $('projMain').classList.toggle('bare', !project);
     for (const id of ['projBtn', 'pjPanel', 'pjPlan']) $(id).hidden = !project;
@@ -489,14 +531,18 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     if (project && isOther) { lists.reset(); plan.open(project, store.layout); } else if (project) plan.draw(project, store.layout);
     isOther = !project;
     if (kind === '3d') assembly.show(project, store.layout);
+    if (sent?.said) writeSent();
     afterLeaving(drawAround);
   }
-  store.onChange(() => { if (visit) followVisit(); else { render(); onState(); } });
+  store.onChange(() => {
+    if (sent && sent.project !== store.project) closeSent();
+    if (visit) followVisit(); else { render(); onState(); }
+  });
 
   // ---------------- buttons ----------------
   for (const [id, act] of Object.entries({
     projBtn: openDetails, pjNewBtn: startNew, pjDlgNew: startNew, pjNewGo: create, pjAdd: openAdd, pjOpenBtn: chooseFile, pjDlgOpen: chooseFile,
-    pjToProblems: lists.toProblems, pjSend: send, pjSave: save, pjDlgSave: save, pjCopyBtn: () => saveCopy(store.blocked.text), pjRestBtn: () => replace(store.blocked.project, false),
+    pjToProblems: lists.toProblems, pjSend: send, pjSentX: closeSent, pjToList() { closeSent(); openList(); }, pjSave: save, pjDlgSave: save, pjCopyBtn: () => saveCopy(store.blocked.text), pjRestBtn: () => replace(store.blocked.project, false),
   })) onPress($(id), act);
   $('pjFile').addEventListener('change', () => {
     const [file] = $('pjFile').files;
@@ -508,7 +554,9 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     /** The plan again. What was in the editor is marked there, and the focus is on the plan. */
     show() {
       const from = store.visit; // null when the version of another tab has ended the visit
+      isComing = true;
       endVisit();
+      isComing = false;
       shown = true;
       if (from) showView('plan');
       render();
@@ -523,11 +571,18 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
       assembly.hide();
       stopReading();
       closeDialogs();
-      if (visit) drawNotices(); else clearNotices();
       shown = false;
+      drawNotices();
       $('projBtn').hidden = true;
     },
-    render,
+    render, drawNotices, save, isBusy, closeSent,
+    /** How the project stands, looked at anew: can it be lost now, and does the question of another tab wait? `project` is
+     *  only to compare: a change gives another object. */
+    standing() {
+      store.look();
+      const { project, kept, savedToFile, other } = store;
+      return { project, kept: !project || kept, savedToFile: !project || savedToFile, asked: other !== null };
+    },
     undo: () => step(store.undo, 'pjSayUndo'),
     redo: () => step(store.redo, 'pjSayRedo'),
     canUndo: () => store.canUndo,
@@ -539,7 +594,7 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     leaveVisit() {
       if (!visit) return;
       endVisit();
-      clearNotices();
+      drawNotices();
     },
     key(e) {
       if ((e.key === 'g' || e.key === 'G') && store.project) $('pjAdd').click();

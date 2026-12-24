@@ -6,7 +6,7 @@ import { clampParams } from '../geometry.js';
 import { SHAPES } from './parts.js';
 import { SIGNS } from './plan-drawing.js';
 import { adviceText, anyOf, listNames, partName, partPlace, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
-import { hashOf } from './printlist.js';
+import { hashOf } from './state.js';
 import { snapsNeeded } from './snap-count.js';
 import { canOpenWall } from './visit.js';
 import { hasPicture, picture, symbol } from './gallery.js';

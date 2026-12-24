@@ -10,14 +10,15 @@ import { toggleCell, toggleJoint } from './joints.js';
 import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
 import { SLOW_MS, build, buildError, newest, stop } from './builder.js';
 import { createGallery, clearPictures, withoutPictures } from './gallery.js';
-import { createPrintList, hashOf } from './printlist.js';
+import { createPrintList } from './printlist.js';
 import { createPlanner } from './planner.js';
 import { fileName } from './naming.js';
 import { fileOfPart } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
-import { arrows, choose, guardHeldKeys, holdFocus, passFocus, say, watchPresses } from './focus.js';
+import { arrows, choose, guardHeldKeys, holdFocus, isPressing, passFocus, say, watchPresses } from './focus.js';
 import { PLA_DENSITY } from './plates.js';
 import { createOffline } from './offline.js';
+import { createAbout } from './about.js';
 import { BUILD, VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ const isLinear = (s) => s === 'straight' || s === 'ramp';
 const fmt = (x, d = 1) => (+(+x).toFixed(d)).toLocaleString(getLang() === 'it' ? 'it-IT' : 'en-US');
 
 // ---------------- language and theme ----------------
+const intro = state.startIntro(); // first: a language in the address is kept, and would look like that of an earlier visit
 const urlLang = new URLSearchParams(location.search).get('lang');
 setLang(urlLang || detectLang(), !!urlLang);
 try { const th = localStorage.getItem('uw-theme'); if (th) document.documentElement.dataset.theme = th; } catch { /* storage unavailable */ }
@@ -50,15 +52,26 @@ function onTheme() {
 
 // ---------------- toast ----------------
 let toastTimer = 0;
+/** What the buttons at the lower end take away there, in px from the edge of the window: a toast stands above them. */
+function heightBelow(host) {
+  const isPage = host === document.body;
+  if (isPage && !matchMedia('(max-width: 760px)').matches) return 0; // there the dock is beside the view
+  const foot = isPage ? $(state.getSide() === 'project' ? 'projMain' : 'partMain').querySelector('.dock') : host.querySelector('.list-foot');
+  const { height, top } = foot?.getBoundingClientRect() ?? { height: 0 };
+  return height ? Math.max(0, window.innerHeight - top) : 0;
+}
+/** Gives a function that takes this text away before its time; it does nothing to a later one. */
 function toast(msg, ms = 1900) {
   const el = $('toast');
   // outside an open dialog it is behind the backdrop, and not read aloud
   const host = document.querySelector('dialog[open]') ?? document.body;
   if (el.parentElement !== host) host.append(el);
+  el.style.setProperty('--over', `${heightBelow(host)}px`);
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  const mine = toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  return () => { if (toastTimer === mine) el.classList.remove('show'); };
 }
 
 // ---------------- 3D view ----------------
@@ -204,6 +217,8 @@ function tellNoGl() {
   say($('noGlTitle'), t('noGlTitle'));
   say($('noGlText'), t('noGlText'));
 }
+const canvas = $('canvasWrap').querySelector('canvas'); // none without 3D
+canvas?.setAttribute('role', 'img');
 themeIcon();
 
 // x of an openGrid cell line, so the drawn grid matches where the part sits on the board
@@ -221,7 +236,13 @@ const steps = () => (state.getSide() === 'project' ? planner : state);
 function showSide(side) {
   if (side === state.getSide()) return;
   const project = side === 'project';
-  if (project) planner ??= createPlanner({ toast, download, showSide, focusView, showSnaps: (closed) => gallery.open('snaps', true, closed), view3d, onState: syncBar, onSent: () => list.render() });
+  if (project && isUp) about.endStrip(); // the way was found; a visit that begins there has not shown the strip yet
+  if (project) {
+    planner ??= createPlanner({
+      toast, download, showSide, focusView, view3d, showSnaps: (closed) => gallery.open('snaps', true, closed), openList: () => list.open(), onSent: () => list.render(),
+      onState() { syncBar(); about.draw(); }, onNotices: () => about.draw(), isRowShown: () => about.isShown(), isVersionDue: () => about.isDue(),
+    });
+  }
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;
@@ -242,6 +263,14 @@ function syncBar() {
 }
 for (const b of sideBtns) b.addEventListener('click', () => showSide(b.dataset.v));
 arrows($('side'), () => sideBtns);
+
+// The dock covers the end of what scrolls where the screen is small: the style has to know how high the one shown is.
+const docks = [...document.querySelectorAll('.dock')];
+const dockSize = new ResizeObserver(() => {
+  const height = Math.max(...docks.map((dock) => dock.getBoundingClientRect().height)); // one of them is hidden
+  document.documentElement.style.setProperty('--dock', height ? `${Math.ceil(height) + 12}px` : '');
+});
+for (const dock of docks) dockSize.observe(dock);
 
 // ---------------- panel ----------------
 const cables = createCableList({
@@ -274,6 +303,7 @@ function partHeader(q) {
   $('partIcon').setAttribute('d', s.icon);
   $('partCat').textContent = t(CATEGORIES.find((c) => c.id === (preset?.cat ?? s.cat)).label);
   $('partName').textContent = preset ? t(preset.label) : `${t(s.label)} · ${t('customPart').toLowerCase()}`;
+  canvas?.setAttribute('aria-label', t('viewName', { name: partLabel() }));
 }
 
 function renderStats() {
@@ -405,9 +435,11 @@ state.onChange((_, why) => { syncUI(); if (why !== 'same') rebuild(); });
 let isUp = false; // this file has run to its end: a version that breaks off before must not count as one that works
 const offline = createOffline({
   build: BUILD,
-  host: location.hostname, folder: new URL('./', location.href).href,
+  host: location.hostname,
+  folder: new URL('./', location.href).href,
   container: (() => { try { return navigator.serviceWorker; } catch { return undefined; } })(), // a browser may refuse it
   clock: { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) },
+  onChange: () => about.draw(),
 });
 /** A page that stays open looks for a new version too; offline.js knows when it is time. */
 function seen() { if (document.visibilityState === 'visible') offline.seen(); }
@@ -450,11 +482,9 @@ for (const ext of ['stl', '3mf']) {
   });
 }
 fileBtn('shotBtn', (r) => saveLink(viewer.screenshot(), fileName(r.params, 'png')));
-/** The hash of the part shown: a holder of a project can have rails that the plain one would lose. */
-const partHash = () => hashOf(state.getParams());
 $('share').addEventListener('click', async () => {
   state.writeHash();
-  try { await navigator.clipboard.writeText(state.partLink(partHash())); toast(t('copied')); } catch { toast(t('copyFail')); }
+  try { await navigator.clipboard.writeText(state.partLink(state.hashOf())); toast(t('copied')); } catch { toast(t('copyFail')); }
 });
 const partLabel = () => $('partName').textContent;
 
@@ -465,7 +495,7 @@ function editPart(hash) {
   state.load(state.fromHash(hash));
   showSide('part');
 }
-const gallery = createGallery($('gallery'), { onPick: (p) => state.load(p), currentPreset });
+const gallery = createGallery($('gallery'), { onPick: (p) => state.load(p), currentPreset, download, toast, isLocal: () => offline.line === 'local' });
 let warmTimer = 0;
 /** Pictures of the gallery, made after the part on screen. Not in Project: drawing one takes the page long enough to
  *  make a drag on the plan stutter. */
@@ -478,14 +508,31 @@ $('partBtn').addEventListener('click', () => {
   if (state.visiting()) state.set({}); // changes nothing, and says so when it is because of another tab
   else gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat);
 });
-$('listBtn').addEventListener('click', () => list.open());
-$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel(), partHash()), qty: 1 }); list.render(); toast(t('listAdded')); });
+$('listBtn').addEventListener('click', () => { planner?.closeSent(); list.open(); });
+$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel(), state.hashOf()), qty: 1 }); list.render(); toast(t('listAdded')); });
 $('favBtn').addEventListener('click', () => {
   const name = prompt(t('favName'), partLabel());
   if (!name) return;
-  state.favourites.add(state.snapshot(name.trim(), partHash()));
+  state.favourites.add(state.snapshot(name.trim(), state.hashOf()));
   toast(t('favSaved'));
 });
+
+// ---------------- new version, strip and First steps ----------------
+const about = createAbout({
+  offline,
+  project: () => planner?.standing() ?? { project: null, kept: true, savedToFile: true, asked: false }, // never opened: nothing can be lost
+  areListsKept: state.areListsKept,
+  save: () => planner.save(),
+  // pictures, plates and the 3D view of a project go on for minutes, and nobody waits for them
+  isBusy: () => busy || state.visiting() || isPressing() || !!planner?.isBusy() || list.isWaiting() || gallery.isLoading(),
+  onShown: () => planner?.drawNotices(),
+  reload() {
+    state.writeHash(); // otherwise written after a build: a change that is still being built would be lost
+    location.reload();
+  },
+  showSide, openSnaps: () => gallery.open('snaps', true), endIntro: state.endIntro,
+});
+state.onListsKept(() => about.draw());
 
 // ---------------- view toolbar ----------------
 for (const b of modeBtns) b.addEventListener('click', () => { viewer.setMode(b.dataset.v); syncUI(); });
@@ -530,7 +577,7 @@ function showOutcome() {
   if (stopped) showStopped(); else showFault(buildFault);
 }
 for (const b of langBtns) {
-  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showOutcome(); planner?.render(); });
+  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showOutcome(); planner?.render(); about.draw(); });
 }
 arrows($('lang'), () => langBtns);
 
@@ -542,11 +589,13 @@ window.addEventListener('hashchange', () => {
   if (hash.slice(1) === state.hashText()) return;
   const { project, part } = state.readHash(hash);
   planner?.leaveVisit();
-  if (part !== state.toHash()) state.load(state.fromHash(hash), 'link');
+  if (part !== state.hashOf()) state.load(state.fromHash(hash), 'link');
   showSide(project ? 'project' : 'part');
 });
 const { hash } = location;
 state.load(state.fromHash(hash), 'start');
 if (state.readHash(hash).project) showSide('project');
 warmLater();
-isUp = true; // stays the last statement
+if (!hash && intro !== 'done') about.greet(intro); else about.draw();
+isUp = true;
+$('noStart')?.remove(); // stays the last statement: the page tells of a start that does not come to its end
