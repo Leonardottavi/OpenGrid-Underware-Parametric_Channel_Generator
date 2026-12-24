@@ -108,8 +108,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
         for (let i = 0; i < (it.qty || 1); i++) objects.push({ mesh, name: it.qty > 1 ? `${it.name} (${i + 1})` : it.name });
       }
       part = '';
-      const offsets = arrange(objects.map((o) => meshBounds(o.mesh)));
-      objects.forEach((o, i) => { o.offset = offsets[i]; });
+      const places = arrange(objects.map((o) => meshBounds(o.mesh)));
+      objects.forEach((o, i) => { o.places = [places[i]]; });
       download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${objects.length}parts.3mf`, 'model/3mf');
     } catch (e) {
       toast(!e.stopped ? buildError(e, part) : stoppedHere ? t('listStopped', { part }) : t('listEnded'), 6000);

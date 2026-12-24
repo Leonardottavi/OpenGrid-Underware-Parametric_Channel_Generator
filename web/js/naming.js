@@ -1,27 +1,37 @@
 // Descriptive file names for the exported parts (e.g. underware-channel-4x-w2.3mf).
 import { armWidth, BASE_HEIGHT, DEFAULTS, clampParams } from '../geometry.js';
 
+/** Lengths are written with one decimal. */
+const short = (v) => +v.toFixed(1);
+
+/** The same settings always give the same name. A code follows when the readable name leaves out a setting that changes
+ *  the part, so that two different parts do not overwrite each other. */
 export function fileName(params, ext) {
-  const q = clampParams(params);
+  const q = clampParams(params), left = untold(q);
+  return `${[...readable(q), ...(left.length ? [codeOf(left)] : [])].join('-')}.${ext}`;
+}
+
+/** The words of the name. What they leave out, or round, belongs in `untold`. */
+function readable(q) {
   const len = q.lengthMode === 'mm' ? `${q.lengthMm}mm` : `${q.lengthUnits}x`;
-  const h = (v) => (q.heightMode === 'mult' ? `${v / BASE_HEIGHT}xh` : `h${+v.toFixed(1)}`);
+  const h = (v) => (q.heightMode === 'mult' ? `${v / BASE_HEIGHT}xh` : `h${short(v)}`);
   let parts;
   if (q.shape === 'winder') {
-    parts = ['underware', 'winder', `${q.winderCells}W`, `arm${+q.winderArm.toFixed(1)}`, `p${+q.winderPocket.toFixed(1)}`, `${q.winderDepth}d`];
+    parts = ['underware', 'winder', `${q.winderCells}W`, `arm${short(q.winderArm)}`, `p${short(q.winderPocket)}`, `${q.winderDepth}d`];
     if (/[^1]/.test(q.winderSlots)) parts.push(`s${q.winderSlots}`);
     if (q.winderThick !== DEFAULTS.winderThick) parts.push(`t${q.winderThick}`);
     if (q.winderLip !== DEFAULTS.winderLip) parts.push(`lip${q.winderLip}`);
-    return parts.join('-') + '.' + ext;
+    return parts;
   }
   if (q.shape === 'holder') {
-    parts = ['underware', 'holder', `${q.holderWidthMode === 'cells' ? `${q.holderWidthCells}w` : +q.holderWidth.toFixed(1)}x${+q.holderHeight.toFixed(1)}`,
-      q.holderDepthMode === 'mm' ? `${+q.holderDepthMm.toFixed(1)}mm` : `${q.holderDepth}d`];
-    if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${+q.holderStopHeight.toFixed(1)}`);
+    parts = ['underware', 'holder', `${q.holderWidthMode === 'cells' ? `${q.holderWidthCells}w` : short(q.holderWidth)}x${short(q.holderHeight)}`,
+      q.holderDepthMode === 'mm' ? `${short(q.holderDepthMm)}mm` : `${q.holderDepth}d`];
+    if (q.holderStop !== 'none') parts.push(`stop-${q.holderStop}${q.holderStopFrom === 'top' ? '-top' : ''}-${short(q.holderStopHeight)}`);
     if (!q.holderWindow) parts.push('solid');
     if (/[^1]/.test(q.holderSlots)) parts.push(`s${q.holderSlots}`);
     if (q.holderClear !== DEFAULTS.holderClear) parts.push(`c${q.holderClear}`);
     if (q.holderWall !== DEFAULTS.holderWall) parts.push(`t${q.holderWall}`);
-    return parts.join('-') + '.' + ext;
+    return parts;
   }
   if (q.shape === 'hook') {
     parts = ['underware', 'hook', q.hookSides === 'double' ? 'double' : 'single', `${q.hookCells}W`, `${q.hookGrooves * (q.hookSides === 'double' ? 2 : 1)}g`, `gap${q.hookGap}`];
@@ -29,7 +39,7 @@ export function fileName(params, ext) {
     if (q.hookDepth > 1) parts.push(`d${q.hookDepth}`);
     if (q.hookInner !== DEFAULTS.hookInner) parts.push(`in${q.hookInner}`);
     if (q.hookWall !== DEFAULTS.hookWall) parts.push(`t${q.hookWall}`);
-    return parts.join('-') + '.' + ext;
+    return parts;
   }
   if (q.shape === 'straight') {
     const open = q.opensL.includes('1') || q.opensR.includes('1') || q.cornerEnd !== 'none';
@@ -67,5 +77,49 @@ export function fileName(params, ext) {
   if (q.capStart || q.capEnd) parts.push(q.capStart && q.capEnd ? 'capped' : 'end');
   if (q.exitsJ && q.exitsJ.includes('1')) parts.push(`exits-${q.exitsJ.split('').filter((b) => b === '1').length}`);
   if (q.opensJ && q.opensJ.includes('1')) parts.push(`open-${q.opensJ.split('').filter((b) => b === '1').length}`);
-  return parts.join('-') + '.' + ext;
+  return parts;
+}
+
+/** The settings that change the part and are not in its readable name, or not exactly: [[key, value]], always in the same
+ *  order. Settings that a shape does not use are empty or 0 after clampParams, or are not asked for here. */
+function untold(q) {
+  const found = [];
+  const add = (...keys) => { for (const k of keys) found.push([k, q[k]]); };
+  const unusual = (...keys) => add(...keys.filter((k) => q[k] !== DEFAULTS[k]));
+  const rounded = (...keys) => add(...keys.filter((k) => short(q[k]) !== q[k]));
+  const some = (k) => q[k].includes('1'), every = (k) => some(k) && !q[k].includes('0');
+  const chosen = (...keys) => add(...keys.filter(some));
+
+  unusual('pitch');
+  if (q.shape === 'winder') {
+    rounded('winderArm', 'winderPocket');
+  } else if (q.shape === 'holder') {
+    if (q.holderWidthMode === 'mm') rounded('holderWidth');
+    if (q.holderDepthMode === 'mm') rounded('holderDepthMm');
+    rounded('holderHeight');
+    if (q.holderStop !== 'none') { rounded('holderStopHeight'); unusual('holderStopThick'); }
+    if (q.holderWindow) unusual('holderWindowW', 'holderWindowL');
+  } else if (q.shape === 'hook') {
+    unusual('slotPos');
+    if (q.slotPos === 'mm') add('slotPosMm');
+  } else {
+    unusual('edgeGap', 'latches');
+    if (q.heightMode === 'mm') rounded('H0', ...(q.shape === 'ramp' ? ['H1'] : []));
+    // "open" says that every joint of a straight has both exits
+    const saidOpen = q.shape === 'straight' && q.cornerEnd === 'none' && !some('opensL') && !some('opensR') && every('exitsL') && every('exitsR');
+    if (!saidOpen) chosen('exitsL', 'exitsR');
+    if (q.shape !== 'L') chosen('opensL', 'opensR'); // an L writes them out
+    chosen('exitsJ', 'opensJ');
+    if (['exitsL', 'exitsR', 'exitsJ'].some(some)) unusual('openHeight');
+    if (q.capStart && !q.capEnd) add('capStart'); // "end" alone is a closed end
+    unusual('shiftA', 'shiftB', 'shiftC', 'shiftD');
+  }
+  return found;
+}
+
+/** Six signs for a list of settings: FNV-1a, 32 bits, in base 36. Another hash or order would rename files of the same part. */
+function codeOf(settings) {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(JSON.stringify(settings))) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  return hash.toString(36).padStart(6, '0').slice(-6);
 }

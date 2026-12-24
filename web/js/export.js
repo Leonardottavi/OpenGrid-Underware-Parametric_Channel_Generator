@@ -27,35 +27,55 @@ export function meshToSTL(mesh) {
   return new Uint8Array(buf);
 }
 
-/** One or more objects in a 3MF. objects: [{ mesh, name, offset: [x, y, z] }] (offset = build placement). */
-export function meshesTo3MF(objects, title = 'Underware') {
-  const parts = [];
-  parts.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
-  parts.push(`<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric ${VERSION}</metadata>\n<resources>\n`);
-  objects.forEach(({ mesh, name }, o) => {
-    const { vertProperties: vp, triVerts: tv, numProp: np } = mesh;
-    parts.push(`<object id="${o + 1}" name="${esc(name)}" type="model">\n<mesh>\n<vertices>\n`);
-    for (let i = 0, n = vp.length / np; i < n; i++) {
-      const j = i * np;
-      parts.push(`<vertex x="${f(vp[j])}" y="${f(vp[j + 1])}" z="${f(vp[j + 2])}"/>\n`);
-    }
-    parts.push('</vertices>\n<triangles>\n');
-    for (let t = 0; t < tv.length; t += 3) parts.push(`<triangle v1="${tv[t]}" v2="${tv[t + 1]}" v3="${tv[t + 2]}"/>\n`);
-    parts.push('</triangles>\n</mesh>\n</object>\n');
-  });
-  parts.push('</resources>\n<build>\n');
-  objects.forEach(({ offset }, o) => {
-    const [x, y, z] = offset ?? [0, 0, 0];
-    parts.push(offset ? `<item objectid="${o + 1}" transform="1 0 0 0 1 0 0 0 1 ${f(x)} ${f(y)} ${f(z)}"/>\n` : `<item objectid="${o + 1}"/>\n`);
-  });
-  parts.push('</build>\n</model>\n');
+/** The largest file, in bytes: a browser has to hold it in memory twice. */
+const MOST_BYTES = 500_000_000;
+const tooLarge = () => Object.assign(new Error('The file is too large'), { tooLarge: true });
+const utf8 = new TextEncoder();
 
-  const enc = new TextEncoder();
+/**
+ * One or more objects in a 3MF. objects: [{ mesh, name, places }]. places: [{ x, y, turned }], one copy each: the front
+ * left corner of its box as laid, mm, and whether it is turned by 90 degrees; it stands on z = 0. An object without
+ * places is there once, in its own frame.
+ * Each object becomes bytes before the next one is written, and the writing ends as soon as `limit` is passed: all the
+ * text of a large plate together takes many times the memory of the file.
+ */
+export function meshesTo3MF(objects, title = 'Underware', limit = MOST_BYTES) {
+  const model = [];
+  let size = 0;
+  const write = (lines) => {
+    const bytes = utf8.encode(lines.join(''));
+    size += bytes.length;
+    if (size > limit) throw tooLarge();
+    model.push(bytes);
+  };
+  write(['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n',
+    `<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Underware for openGrid - parametric ${VERSION}</metadata>\n<resources>\n`]);
+  objects.forEach(({ mesh, name }, o) => write(objectLines(mesh, name, o + 1)));
+  write(['</resources>\n<build>\n', ...objects.flatMap(({ mesh, places }, o) => itemLines(mesh, places, o + 1)), '</build>\n</model>\n']);
+
   return zipStore([
-    ['[Content_Types].xml', enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')],
-    ['_rels/.rels', enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')],
-    ['3D/3dmodel.model', enc.encode(parts.join(''))],
-  ]);
+    ['[Content_Types].xml', [utf8.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')]],
+    ['_rels/.rels', [utf8.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')]],
+    ['3D/3dmodel.model', model],
+  ], limit);
+}
+function objectLines({ vertProperties: vp, triVerts: tv, numProp: np }, name, id) {
+  const lines = [`<object id="${id}" name="${esc(name)}" type="model">\n<mesh>\n<vertices>\n`];
+  for (let j = 0; j < vp.length; j += np) lines.push(`<vertex x="${f(vp[j])}" y="${f(vp[j + 1])}" z="${f(vp[j + 2])}"/>\n`);
+  lines.push('</vertices>\n<triangles>\n');
+  for (let t = 0; t < tv.length; t += 3) lines.push(`<triangle v1="${tv[t]}" v2="${tv[t + 1]}" v3="${tv[t + 2]}"/>\n`);
+  lines.push('</triangles>\n</mesh>\n</object>\n');
+  return lines;
+}
+/** The build items of an object: its copies share the one mesh. */
+function itemLines(mesh, places, id) {
+  if (!places) return [`<item objectid="${id}"/>\n`];
+  const { min, max } = meshBounds(mesh);
+  return places.map(({ x, y, turned }) => {
+    // turned counter-clockwise, (px, py) goes to (-py, px): the box then begins at (-max y, min x)
+    const [turn, tx, ty] = turned ? ['0 1 0 -1 0 0 0 0 1', x + max[1], y - min[0]] : ['1 0 0 0 1 0 0 0 1', x - min[0], y - min[1]];
+    return `<item objectid="${id}" transform="${turn} ${f(tx)} ${f(ty)} ${f(-min[2])}"/>\n`;
+  });
 }
 export const meshTo3MF = (mesh, name = 'Underware') => meshesTo3MF([{ mesh, name }], name);
 
@@ -66,16 +86,49 @@ export function meshBounds({ vertProperties: vp, numProp: np }) {
   return { min, max };
 }
 
-/** Lay parts out in rows on the print bed (gap in mm). Returns one build offset per part. */
+/** Lay parts out in rows on the print bed (gap in mm). Returns one place per part, as meshesTo3MF takes them. */
 export function arrange(bounds, bed = 250, gap = 6) {
   let x = 0, y = 0, row = 0;
   return bounds.map(({ min, max }) => {
     const w = max[0] - min[0], d = max[1] - min[1];
     if (x > 0 && x + w > bed) { x = 0; y += row + gap; row = 0; }
-    const off = [x - min[0], y - min[1], -min[2]];
+    const place = { x, y, turned: false };
     x += w + gap; row = Math.max(row, d);
-    return off;
+    return place;
   });
+}
+
+// ---- files of the plates that layOut gives (web/js/plates.js) ----
+// parts: [{ mesh, name }] by piece, meshes in printing position. The names of the files are made here and hold no name
+// of a part, which can come from somebody else.
+const MIME_3MF = 'model/3mf';
+const allName = (plates) => `underware-print-list-${plates.reduce((n, places) => n + places.length, 0)}parts`;
+const plateName = (plates, index) => (plates.length === 1 ? `${allName(plates)}.3mf` : `${allName(plates)}-plate-${index + 1}-of-${plates.length}.3mf`);
+
+/** The 3MF of one plate: an object for each piece on it, in the order of their first places. */
+function plateTo3MF(places, parts, limit) {
+  const objects = new Map();
+  for (const place of places) {
+    if (!objects.has(place.piece)) objects.set(place.piece, { ...parts[place.piece], places: [] });
+    objects.get(place.piece).places.push(place);
+  }
+  return meshesTo3MF([...objects.values()], undefined, limit);
+}
+/** One plate alone, as it is in the file of all: { name, mime, bytes }. index counts from 0. */
+export const fileOfPlate = (plates, index, parts, limit = MOST_BYTES) => (
+  { name: plateName(plates, index), mime: MIME_3MF, bytes: plateTo3MF(plates[index], parts, limit) });
+
+/** All plates in one file, { name, mime, bytes }: a 3MF for one plate, a ZIP with a 3MF for each of several.
+ *  Over `limit` bytes it throws an error with `tooLarge`. */
+export function fileOfPlates(plates, parts, limit = MOST_BYTES) {
+  if (plates.length === 1) return fileOfPlate(plates, 0, parts, limit);
+  let room = limit; // each plate may take what the ones before it left
+  const files = plates.map((places, i) => {
+    const bytes = plateTo3MF(places, parts, room);
+    room -= bytes.length;
+    return [plateName(plates, i), [bytes]];
+  });
+  return { name: `${allName(plates)}.zip`, mime: 'application/zip', bytes: zipStore(files, limit) };
 }
 
 const f = (x) => (Math.round(x * 1e5) / 1e5).toString();
@@ -92,40 +145,44 @@ const CRC_TABLE = (() => {
   }
   return t;
 })();
-function crc32(d) {
+function crc32(chunks) {
   let c = 0xffffffff;
-  for (let i = 0; i < d.length; i++) c = CRC_TABLE[(c ^ d[i]) & 0xff] ^ (c >>> 8);
+  for (const d of chunks) for (let i = 0; i < d.length; i++) c = CRC_TABLE[(c ^ d[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-function zipStore(files) {
-  const enc = new TextEncoder();
+const MOST_FILES = 65_535; // the end record counts them in 16 bits
+const sizeOf = (chunks) => chunks.reduce((s, c) => s + c.length, 0);
+/** files: [[name, chunks]], the bytes of a file in pieces that follow each other. */
+function zipStore(files, limit) {
+  if (files.length > MOST_FILES) throw tooLarge();
   const chunks = [];
   const central = [];
   let offset = 0;
   for (const [name, data] of files) {
-    const nb = enc.encode(name);
+    const nb = utf8.encode(name), size = sizeOf(data);
     const crc = crc32(data);
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0, true);
     lh.setUint16(8, 0, true); lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true);
-    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
     lh.setUint16(26, nb.length, true); lh.setUint16(28, 0, true);
-    chunks.push(new Uint8Array(lh.buffer), nb, data);
+    chunks.push(new Uint8Array(lh.buffer), nb, ...data);
     const ch = new DataView(new ArrayBuffer(46));
     ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
     ch.setUint16(8, 0, true); ch.setUint16(10, 0, true); ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true);
-    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
     ch.setUint16(28, nb.length, true); ch.setUint32(42, offset, true);
     central.push(new Uint8Array(ch.buffer), nb);
-    offset += 30 + nb.length + data.length;
+    offset += 30 + nb.length + size;
   }
-  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const cdSize = sizeOf(central), total = offset + cdSize + 22;
+  if (total > limit) throw tooLarge(); // before the array that holds it all
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
   end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
   const all = [...chunks, ...central, new Uint8Array(end.buffer)];
-  const out = new Uint8Array(all.reduce((s, c) => s + c.length, 0));
+  const out = new Uint8Array(total);
   let p = 0;
   for (const c of all) { out.set(c, p); p += c.length; }
   return out;
