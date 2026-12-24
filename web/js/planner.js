@@ -105,7 +105,7 @@ function projectFields(prefix, get, change) {
 }
 
 /** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page.
- *  `showSnaps()` opens the files of the snaps. `view3d`: can this browser show 3D, as far as the page knows?
+ *  `showSnaps(closed)` opens the files of the snaps. `view3d`: can this browser show 3D, as far as the page knows?
  *  `onState()` is called when steps or the lock can have changed, `onSent()` when the print list has. */
 export function createPlanner({ toast, download, showSide, focusView, showSnaps, view3d, onState, onSent }) {
   const store = createStore({ derive, prune });

@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import Module from '../web/vendor/manifold.js';
 import { DEFAULTS, buildPart, clampParams } from '../web/geometry.js';
-import { derive } from '../web/js/layout.js';
+import { derive, prune } from '../web/js/layout.js';
 
 // A module or export that is missing fails the checks that need it, and no others.
 const module = await import('../web/js/visit.js').catch((e) => ({ loadError: e.message.split('\n')[0] }));
@@ -40,6 +40,11 @@ const T = joined([[6, 4], [6, 8]]), X = joined([[6, 1], [6, 8]], { wallThickness
 const OVER = 'straight@5,1,0:1,7,none', BRIDGE = 'bridge@4,4,3:1,1';
 const bridged = (edits = [], height = 18.6) => project([[[[1, 4], [10, 4]]], [[[5, 1], [5, 7]], { wallHeight: height }]],
   { crossings: [{ cell: [5, 4], under: 'a', over: 'b', along: 'row' }], edits });
+// two widths in line, and the same reducer the other way round: drawn from narrow to wide, and from wide to narrow
+const SHARED = [4, 4], NARROW = [[[1, 4], SHARED]], WIDE = [[SHARED, [8, 4]], { width: 2 }];
+const REDUCER = 'reducer@4,4,1:2,1,0,1', TURNED = 'reducer@4,7,3:2,1,0,1';
+const reduced = (...routes) => project(routes, { edits: [{ part: REDUCER, wallThickness: 3, latches: false }] });
+const JOINED = project([NARROW, WIDE, [[[1, 7], [4, 7]], { width: 2, extra: 'left' }], [[[4, 7], [8, 7]]]]);
 const placed = (...parts) => project([], { parts: parts.map(([cell, turn, params], i) => ({ id: `p${i + 1}`, cell, turn, params })) });
 const S = { shape: 'S', widthUnits: 2, armA: 2, offsetDir: 'right', pathStyle: 'straight' }, RAMP = { shape: 'ramp', lengthUnits: 3 };
 
@@ -253,17 +258,20 @@ function another(q, key) {
   return tries.find((x) => x !== v && clampParams({ ...q, [key]: x })[key] === x) ?? null;
 }
 const LOCKED = Object.keys(DEFAULTS).filter((key) => !ROUTE_KEYS.includes(key));
-check('a part of a route: no other key changes the project, alone or beside a change that is allowed', () => [[ROW, DOWN], [TURN, CORNER], [T, joint(T)], [bridged(), BRIDGE]].flatMap(([P, id]) => {
-  const { shown } = visit(P, [id]), passed = [];
+/** The keys that the project sets and that change it all the same, alone or beside a change that is allowed. */
+const passed = (P, id) => {
+  const { shown } = visit(P, [id]), wrong = [];
   let tried = 0;
   for (const key of LOCKED) {
     const value = another(shown, key);
     if (value === null) continue;
     tried++;
-    for (const patch of [{ [key]: value }, { [key]: value, wallThickness: 4 }]) if (!isDeepStrictEqual(visit(P, [id]).change(patch).project, P)) passed.push(`${id} ${JSON.stringify(patch)}`);
+    for (const patch of [{ [key]: value }, { [key]: value, wallThickness: 4 }]) if (!isDeepStrictEqual(visit(P, [id]).change(patch).project, P)) wrong.push(`${id} ${JSON.stringify(patch)}`);
   }
-  return tried < 20 ? [`only ${tried} keys tried`] : passed;
-}), []);
+  return tried < 20 ? [`only ${tried} keys tried`] : wrong;
+};
+check('a part of a route: no other key changes the project, alone or beside a change that is allowed',
+  () => [[ROW, DOWN], [TURN, CORNER], [T, joint(T)], [bridged(), BRIDGE]].flatMap(([P, id]) => passed(P, id)), []);
 check('a key of the project with the value it has does not stop the change beside it', () => {
   const v = visit(ROW, [DOWN]), { shape, lengthUnits, capStart } = v.shown;
   return editsOf(v.change({ shape, lengthUnits, capStart, wallThickness: 4 }).project);
@@ -278,6 +286,35 @@ check('what the editor holds fixed', () => {
   return [fixed(ROW, DOWN, LOCKED).length === LOCKED.length, fixed(ROW, DOWN, ROUTE_KEYS.slice(0, 5)),
     fixed(placed([[2, 2], 0, S]), 'p1', ['shape', 'widthUnits', 'wallHeight', 'offsetDir', 'latches', 'exitsJ'])];
 }, [true, [], ['shape']]);
+
+// ---------------- a reducer ----------------
+check('a reducer: floor, walls and latches reach the part, and the one of its row that runs the other way', () => {
+  const change = { floorThickness: 3, wallThickness: 4, latches: false }, v = visit(JOINED, rowOf(JOINED, REDUCER)).change({ floorThickness: 3 }).change({ wallThickness: 4, latches: false });
+  const seen = [REDUCER, TURNED].map((id) => { const q = partOf(v.project, id).params; return Object.fromEntries(Object.keys(change).map((key) => [key, q[key]])); });
+  return [editsOf(v.project), seen, rowOf(v.project, REDUCER)];
+}, [Object.fromEntries([REDUCER, TURNED].map((id) => [id, { floorThickness: 3, wallThickness: 4, latches: false }])), Array(2).fill({ floorThickness: 3, wallThickness: 4, latches: false }), [REDUCER, TURNED]]);
+check('a reducer: no other key changes the project, and each is shown as fixed', () => {
+  const { view } = visit(JOINED, [REDUCER]);
+  return [passed(JOINED, REDUCER), LOCKED.filter((key) => !view.fixed(key)), ['floorThickness', 'wallThickness', 'latches'].filter((key) => view.fixed(key))];
+}, [[], [], []]);
+check('a reducer: digits for exits and openings, which it does not offer, leave no edit', () => ROUTE_KEYS.slice(3)
+  .filter((key) => ['1', '11', '*'].some((digits) => !isDeepStrictEqual(visit(JOINED, [REDUCER]).change({ [key]: digits }).project, JOINED))), []);
+const EDITED = () => { const P = reduced(NARROW, WIDE); partOf(P, REDUCER); return P; }; // the part has to be there before
+check('a reducer: its edit stays while the same reducer is in the same place', () => [
+  ['another route', reduced(NARROW, WIDE, [[[1, 8], [9, 8]]])],
+  ['other heights', reduced([NARROW[0], { wallHeight: 25 }], [WIDE[0], { width: 2, wallHeight: 30 }])],
+  ['a longer narrow route', reduced([[[0, 4], SHARED]], WIDE)],
+].map(([what, P]) => { const { project: next, dropped } = prune(P, EDITED()); return [what, next === P, dropped, partOf(next, REDUCER).params.wallThickness]; }),
+['another route', 'other heights', 'a longer narrow route'].map((what) => [what, true, [], 3]));
+check('a reducer: its edit goes, and is named, when another reducer is there', () => [
+  ['the shared cell', reduced([[[1, 4], [5, 4]]], [[[5, 4], [8, 4]], { width: 2 }])],
+  ['a width', reduced(NARROW, [WIDE[0], { width: 3 }])],
+  ['the extra cell', reduced(NARROW, [WIDE[0], { width: 2, extra: 'left' }])],
+].map(([what, P]) => {
+  const { project: next, dropped } = prune(P, EDITED()), others = derive(next).parts.filter((p) => p.params.shape === 'reducer');
+  return [what, next.edits, dropped, others.map((p) => [p.id, p.params.wallThickness, p.params.latches])];
+}), [['the shared cell', 'reducer@5,4,1:2,1,0,1'], ['a width', 'reducer@5,3,1:3,1,1,2'], ['the extra cell', 'reducer@4,3,1:2,1,1,1']]
+  .map(([what, id]) => [what, [], [REDUCER], [[id, undefined, undefined]]]));
 
 console.log(fail ? `visit: ${fail} of ${cases} checks failed` : `visit OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

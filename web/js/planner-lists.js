@@ -5,7 +5,7 @@
 import { clampParams } from '../geometry.js';
 import { SHAPES } from './parts.js';
 import { SIGNS } from './plan-drawing.js';
-import { anyOf, listNames, partName, partPlace, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
+import { adviceText, anyOf, listNames, partName, partPlace, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
 import { hashOf } from './printlist.js';
 import { snapsNeeded } from './snap-count.js';
 import { canOpenWall } from './visit.js';
@@ -26,7 +26,7 @@ export function snapsText(layout) {
 }
 
 /** `toSelection()` puts the focus on the title of the group Selection, `edit(ids, all)` opens parts in the editor,
- *  `showSnaps()` the files of the snaps. */
+ *  `showSnaps(closed)` the files of the snaps, and calls `closed()` when they are closed again. */
 export function createLists({ plan, toSelection, edit, showSnaps }) {
   let project = null, layout = null;
   const groups = { contents: $('pjContents'), problems: $('pjProblemList'), parts: $('pjPartsList') };
@@ -74,10 +74,10 @@ export function createLists({ plan, toSelection, edit, showSnaps }) {
         canOpenWall(parts.get(first), parts.get(wall), cells) && 'pjFixOpen', own && 'pjFixMove'].filter(Boolean).map((key) => t(key));
     }
     const entry = (problem) => {
-      const list = problem.what.includes('wall') ? remedies(problem) : [];
+      const list = problem.what.includes('wall') ? remedies(problem) : [], advice = adviceText(layout, problem);
       return h('button', { type: 'button', 'data-focus': `problem:${problem.id}`, onclick: () => plan.selectProblem(problem) },
         icon(SIGNS[problem.kind], '-8 -8 16 16'), h('span', {}, problemText(project, layout, problem),
-          list.length ? hint(t('pjFix', { list: anyOf(list) })) : null, problem.why.includes('low') ? hint(t('pjMoreRoom')) : null));
+          list.length ? hint(t('pjFix', { list: anyOf(list) })) : null, advice && hint(advice), problem.why.includes('low') ? hint(t('pjMoreRoom')) : null));
     };
     fill('problems', layout.problems.length, layout.problems.length ? longList('problems', layout.problems, entry, drawProblems) : [hint(t('pjProblemsNone'))]);
   }
@@ -119,13 +119,20 @@ export function createLists({ plan, toSelection, edit, showSnaps }) {
     const [columns, rows] = turn % 2 ? [long[1], long[0]] : long, size = `${num(columns)} × ${num(rows)} ${t('cells')}`;
     return ACCESSORIES.includes(q.shape) ? size : `${size} · ${num(Math.max(q.H0, q.H1))} mm`;
   }
+  /** The button can be drawn anew while the files are shown, and the browser then finds nothing to give the focus back to. */
+  function openSnaps({ currentTarget: button }) {
+    showSnaps(() => {
+      if (button.isConnected) return;
+      (groups.parts.querySelector('[data-focus="snaps:files"]') ?? groups.parts.querySelector('summary')).focus();
+    });
+  }
   const placeName = (part) => t('pjAt', partPlace(project, part));
   function snapBox() {
     const texts = snapsText(layout);
     if (!texts.length) return [];
     return [h('div', { class: 'snapbox' },
       texts.map(({ key, text }) => h('div', {}, text, key === 'pjSnapsCh' ? hint(t('pjSnapsChHint')) : null)),
-      h('button', { type: 'button', 'data-focus': 'snaps:files', onclick: showSnaps }, t('pjSnapsFiles')))];
+      h('button', { type: 'button', 'data-focus': 'snaps:files', onclick: openSnaps }, t('pjSnapsFiles')))];
   }
 
   function drawParts() {

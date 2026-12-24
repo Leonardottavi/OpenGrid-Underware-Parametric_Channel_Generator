@@ -2,7 +2,7 @@
 // A channel is drawn as the geometry makes it: the outer outline of all its runs and arcs, then the inside of all of them
 // on top, so that a T, an X, a Y and every corner open up by themselves.
 import {
-  EXIT_HALF, cellOpenings, channelLayout, clampParams, exitJoints, hookLayout, openCells, partDz, slotZ, snapPlan, snapRails, wallJoints,
+  EXIT_HALF, cellOpenings, channelLayout, clampParams, exitJoints, hookLayout, openCells, partDz, reducerWalls, slotZ, snapPlan, snapRails, wallJoints,
 } from '../geometry.js';
 
 const RAD = Math.PI / 180;
@@ -186,6 +186,20 @@ function hub(q) {
   const corners = [[[h - r, -h], [h, r - h]], [[h, h - r], [h - r, h]], [[r - h, h], [-h, h - r]], [[-h, r - h], [r - h, -h]]];
   return { paths: { wall: [box(-h, -h, h, h)], floor: [`M${corners.map(([a, b]) => `${POINT(a)}${arc}${POINT(b)}`).join('L')}Z`] }, gaps: [] };
 }
+const PAST = 1; // mm: the inside of a reducer goes this far past both ends, so that it is open there
+/** From the lines of its two long walls. The inner face lies a wall thickness in, and bends earlier than the outer one. */
+function reducer(q) {
+  const tw = q.wallThickness, end = q.lengthUnits * q.pitch, outer = reducerWalls(q);
+  const inner = outer.map(({ s, x0, y0, x1, y1 }) => {
+    const earlier = tw * Math.tan(Math.atan2(Math.abs(x1 - x0), y1 - y0) / 2);
+    return { x0: x0 - s * tw, y0: y0 - earlier, x1: x1 - s * tw, y1: y1 - earlier };
+  });
+  const line = ({ x0, y0, x1, y1 }, from, to) => [[x0, from], [x0, y0], [x1, y1], [x1, to]];
+  const between = ([left, right], from, to) => closed([...line(right, from, to), ...line(left, from, to).reverse()]);
+  return { gaps: [], paths: {
+    wall: [between(outer, 0, end)], floor: [between(inner, -PAST, end + PAST)], edge: outer.map((wall) => `M${line(wall, 0, end).map(POINT).join('L')}`),
+  } };
+}
 /** The plate against the board. Its snap rails run out at the end where the snaps go in. */
 function accessory(q) {
   const depth = partDz(q);
@@ -212,13 +226,13 @@ function innerCorner(q) {
 }
 
 const known = new Map(), MOST_KNOWN = 1000; // a project has few different parts, but a drag passes by many
+const MAKERS = { hub, reducer, hook: accessory, holder: accessory, winder: accessory }; // all others are channels
 /** The paths of a part { wall, floor, edge, rail, tick }, the inside of its corner and the gaps in its walls, each as its two
  *  ends. `text`: its parameters, written out. */
 export function shapeOf(text) {
   let shape = known.get(text);
   if (!shape) {
-    const q = clampParams(JSON.parse(text)), make = q.shape === 'hub' ? hub : ['hook', 'holder', 'winder'].includes(q.shape) ? accessory : channel;
-    const { paths, gaps } = make(q);
+    const q = clampParams(JSON.parse(text)), { paths, gaps } = (MAKERS[q.shape] ?? channel)(q);
     shape = { ...Object.fromEntries(Object.entries(paths).map(([key, list]) => [key, list.join('')])), corner: innerCorner(q), gaps };
     if (known.size >= MOST_KNOWN) known.clear();
     known.set(text, shape);

@@ -46,8 +46,9 @@ export function createGallery(dialog, { onPick, currentPreset }) {
   const title = dialog.querySelector('#galleryTitle'), intro = dialog.querySelector('#galleryHint');
   const tabs = dialog.querySelector('#galleryTabs');
   const body = dialog.querySelector('#galleryBody');
-  let tab = 'channels', isOnly = false, warming = false; // isOnly: this category alone, without the way to the others
+  let tab = 'channels', isOnly = false, warming = false, whenClosed = null; // isOnly: this category alone, without the way to the others
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
+  dialog.addEventListener('close', () => { whenClosed?.(); whenClosed = null; });
   arrows(tabs, () => tabs.children, true);
 
   function card(key, label, params, { current, fav } = {}) {
@@ -96,10 +97,11 @@ export function createGallery(dialog, { onPick, currentPreset }) {
   }
 
   return {
-    /** `only`: nothing but this category, for a place where a part cannot be chosen. */
-    open(category, only = false) {
+    /** `only`: nothing but this category, for a place where a part cannot be chosen. `closed()` is called once, after closing. */
+    open(category, only = false, closed = null) {
       if (category) tab = category;
       isOnly = only;
+      whenClosed = closed;
       render();
       dialog.showModal();
     },

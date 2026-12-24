@@ -1,11 +1,12 @@
 // Straight stretches between meetings and ends, the bridges in them, and who gets the free cells.
 // Lines, passes and meetings are only looked at, through a `view`, and the caller stores what follows for them. What is
-// written here are the bridges, which are made anew each time, and the map of arms that the caller hands over. So a
-// crossing can also ask what would be if its lines went another way, with a `view` that answers differently for its cell.
+// written here are the bridges, the gaps and the passes of a stretch, which are made anew each time, and the map of arms
+// that the caller hands over. So a crossing can also ask what would be if its lines went another way, with a `view` that
+// answers differently for its cell. It asks that without reducers, which only take what nothing else needs.
 //   end:    { pass, side, meeting }: where a stretch begins or stops; `side` points into the stretch
 //   bridge: the crossings of one stretch under which it goes in one part, `first` to `last` along its axis
 import { clampParams } from '../../geometry.js';
-import { SIDES, axisOf, beside, highSide, keyOf, opposite } from './grid.js';
+import { SIDES, axisOf, beside, highSide, keyOf, opposite, pushTo } from './grid.js';
 import { armsOf, bandOf, canBuild, hasArm, headingOn, isStraight, nextPass, runsAlong } from './lines.js';
 import { LEAST_PASSAGE, passageOf } from './shapes.js';
 
@@ -154,7 +155,8 @@ function edgeOf({ pass, meeting }, axis, out) {
   return meeting.block[axis][out < 0 ? 1 : 0];
 }
 /** Shares out the cells of one stretch: { bridges, gaps }. A gap is what is free between two owners, `low` and `high`:
- *  an end of the stretch or a bridge. `lowTakes` and `highTakes` tell who gets a cell of it for an arm. */
+ *  an end of the stretch or a bridge. `lowTakes` and `highTakes` tell who gets a cell of it for an arm, `lowClaim` and
+ *  `highClaim` how much each of them wants one. */
 export function shareOut(stretch, view) {
   const { axis, low, high } = stretch, bridges = bridgesOf(stretch, view);
   const owners = [
@@ -170,9 +172,77 @@ export function shareOut(stretch, view) {
   const gaps = owners.slice(1).map((b, i) => {
     const a = owners[i], from = a.last + 1, to = b.first - 1, free = to - from + 1;
     const lowTakes = a.claim > 0 && (free > 1 || (free === 1 && a.claim >= b.claim));
-    return { low: a.owner, high: b.owner, from, to, lowTakes, highTakes: b.claim > 0 && (free > 1 || (free === 1 && !lowTakes)) };
+    const highTakes = b.claim > 0 && (free > 1 || (free === 1 && !lowTakes));
+    return { low: a.owner, high: b.owner, from, to, lowClaim: a.claim, highClaim: b.claim, lowTakes, highTakes };
   });
   return { bridges, gaps };
+}
+
+// ---------------- two widths in line ----------------
+/** Does what is at the other end of a gap lose its part without a cell of it? A T can do without every arm. */
+function needsCell({ meeting, side, crossings, why }) {
+  if (crossings) return !why.length;
+  if (!meeting || meeting.nothing || meeting.kind === 'joint' || meeting.kind === 'T') return false;
+  return meeting.kind === 'X' || meeting.lead.line.width === 1 || side === (meeting.first + 1) % 4;
+}
+const freeCells = ({ to, from }) => to - from + 1;
+/** The joints of two widths in reading order, each with the ends of its two stretches: { meeting, wide, narrow }. */
+function widthChanges(stretches) {
+  const ends = new Map();
+  for (const stretch of stretches) for (const isLow of [true, false]) {
+    const { pass, meeting } = isLow ? stretch.low : stretch.high;
+    if (meeting?.kind !== 'joint' || meeting.passes[0].line.width === meeting.passes[1].line.width) continue;
+    const gap = isLow ? stretch.gaps[0] : stretch.gaps.at(-1);
+    pushTo(ends, meeting, { stretch, pass, isLow, gap, needs: needsCell(isLow ? gap.high : gap.low) ? 1 : 0 });
+  }
+  return [...ends].sort(([a], [b]) => keyOf(a.at) - keyOf(b.at)).map(([meeting, both]) => {
+    const [narrow, wide] = both.sort((a, b) => a.pass.line.width - b.pass.line.width);
+    return { meeting, wide, narrow };
+  });
+}
+function cellsOverBridges(stretches, view) {
+  const over = new Set();
+  for (const { bridges } of stretches) for (const bridge of bridges) {
+    if (!bridge.why.length) for (const crossing of bridge.crossings) for (const { key } of passesOver(bridge, crossing, view)) over.add(key);
+  }
+  return over;
+}
+/** Moves the end of a free stretch at the joint, by `cells` more or, below 0, fewer. */
+function lengthen({ isLow, gap }, cells) {
+  if (isLow) gap.from -= cells; else gap.to += cells;
+}
+/** Settles who has the cell in which two lines of different width go on in line, and which cells of the wider one the
+ *  reducer takes. For the stretches after `shareOut`, before the heights of bridges are known; their gaps and passes change
+ *  where there is a reducer. Gives for each such joint, in reading order, { meeting, reducer } or { meeting, room }:
+ *  reducer: { stretch, narrow, wider, narrower, side, first, last }: both stretches, the two lines that meet, the side
+ *           towards the narrower one, and its cells along the axis
+ *  room:    { line, cells }: the wider line, and how many straight cells it lacks */
+export function settleJoints(stretches, view) {
+  const joints = widthChanges(stretches);
+  if (!joints.length) return [];
+  const covered = cellsOverBridges(stretches, view);
+  return joints.map(({ meeting, wide, narrow }) => {
+    const { stretch, isLow, gap } = wide, { axis, band } = stretch, wider = wide.pass.line;
+    const has = (end) => meeting.lead === end.pass, beyond = (end) => freeCells(end.gap) - (has(end) ? 1 : 0); // without the shared cell
+    // the narrower line keeps the cell when it cannot do without it, and where a bridge passes under it
+    const owner = !covered.has(keyOf(meeting.at)) && beyond(narrow) >= narrow.needs ? wide : narrow;
+    const needed = band.some((edge, i) => edge === narrow.stretch.band[i]) ? 1 : 2, room = beyond(wide) - wide.needs + (owner === wide ? 1 : 0);
+    if (room < needed) return { meeting, room: { line: wider, cells: needed - room } };
+    for (const end of [wide, narrow]) {
+      lengthen(end, (end === owner ? 1 : 0) - (has(end) ? 1 : 0));
+      const others = end.stretch.passes.filter((p) => !meeting.passes.includes(p));
+      end.stretch.passes = end === owner ? [...others, ...meeting.passes] : others;
+    }
+    const [first, last] = isLow ? [gap.from, gap.from + needed - 1] : [gap.to - needed + 1, gap.to];
+    lengthen(wide, -needed);
+    // what is at the other end gets its arm from what is left
+    for (const end of [wide, narrow]) {
+      const isLeft = freeCells(end.gap) > 0;
+      if (end.isLow) end.gap.highTakes = end.gap.highClaim > 0 && isLeft; else end.gap.lowTakes = end.gap.lowClaim > 0 && isLeft;
+    }
+    const side = isLow ? opposite(highSide(axis)) : highSide(axis);
+    return { meeting, reducer: { stretch, narrow: narrow.stretch, wider, narrower: narrow.pass.line, side, first, last } };
+  });
 }
 
 // ---------------- arms ----------------

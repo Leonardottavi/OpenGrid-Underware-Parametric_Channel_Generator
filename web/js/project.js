@@ -122,7 +122,7 @@ function idReader(list, letter, named = []) {
 const NUM = '(?:0|-?[1-9]\\d?)', nums = (n) => Array(n).fill(NUM).join(',');
 const PART_ID = new RegExp(`^(?:(?:straight@${NUM},${NUM},[0-3]:${nums(2)},(?:none|left|right))`
   + `|(?:L@${NUM},${NUM},[0-3]:${nums(4)})|(?:T@${NUM},${NUM},[0-3]:${nums(9)})|(?:X@${NUM},${NUM},[0-3]:${nums(12)})`
-  + `|(?:bridge@${NUM},${NUM},[0-3]:${nums(2)}))(?:~(?:[2-9]|[1-9]\\d{1,3}))?$`);
+  + `|(?:bridge@${NUM},${NUM},[0-3]:${nums(2)})|(?:reducer@${NUM},${NUM},[0-3]:${nums(4)}))(?:~(?:[2-9]|[1-9]\\d{1,3}))?$`);
 /** The written name of a part made by a route, e.g. straight@3,3,0:1,2,right. Each part has one way to write it,
  *  because an edit is found by this text. */
 export const isPartId = (text) => typeof text === 'string' && text.length <= MAX_PART_ID && PART_ID.test(text);

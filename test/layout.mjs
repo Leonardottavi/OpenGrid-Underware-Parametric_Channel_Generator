@@ -3,11 +3,12 @@
 //   2. the same examples as real solids: nothing overlaps, and a cable fits through every bridge;
 //   3. where a part lies on the board, placed parts, edits, rows and the cell lookup;
 //   4. random projects, judged by their solids and by the drawn lines, not by what the layout says of itself;
-//   5. three hostile files within one second each.
+//   5. where two widths meet in line: the reducer, and what to do where there is none;
+//   6. three hostile files within one second each.
 // Expected values and the placing of solids are this file's own. A value or a transform taken from the module under
 // test would agree with itself when it is wrong.
 // Names of checks: `routes:` needs parts, turns and bridges; `whole:` also needs the other problems, placed parts,
-// edits, rows and the lookup.
+// edits, rows and the lookup; `reducers:` and `advice:` are those of 5.
 import { isDeepStrictEqual } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import Module from '../web/vendor/manifold.js';
@@ -59,6 +60,7 @@ function unfold(text) {
   if (shape === 'straight') { put('lengthUnits', n[1], 2); put('cornerEnd', n[2], 'none'); }
   if (shape === 'L') { put('armA', n[1], 1); put('armB', n[2], 1); put('radius', n[3], 1); }
   if (shape === 'bridge') put('bridgeCross', n[1], 1);
+  if (shape === 'reducer') { put('narrowUnits', n[1], 1); put('narrowPlace', n[2], 0); put('lengthUnits', n[3], 2); }
   if (shape === 'T' || shape === 'X') for (let i = 0; i < n.length / 3; i++) {
     const arm = 'ABCD'[i];
     if (i) put(`width${arm}`, n[3 * i], n[0]);
@@ -244,6 +246,101 @@ function workedExamples() {
     check(`${whole ? 'whole' : 'routes'}: ${name}: problems`, () => derive(P).problems.map((q, i) => problemSeen(q, problems[i])), problems);
   }
 }
+
+// ---------------- two widths in line ----------------
+const ROOMY = { cols: 16, rows: 14 }, LEFT = { extra: 'left' }, wide = (width, own) => ({ width, ...own });
+const reduced = (routes, more) => project(routes, { board: ROOMY, ...more });
+const advised = (kind, routes, at, what, advice, more = {}) => ({ ...problem(kind, routes, at, { what: what ? [what] : [], ...more }), advice });
+const noRoom = (route, cells) => ({ kind: 'room', route, cells });
+const NARROW = [[1, 4], [4, 4]], WIDE = [[4, 4], [8, 4]], TWO = [[1, 5], [4, 5]];
+const FROM_A = 'straight@1,4,3:1,3,none | a', HAPPY = 'reducer@4,4,1:2,1,0,1 | ab b>a';
+const SHUT_IN = (own) => reduced([[NARROW], [[[4, 4], [5, 4]], wide(3, own)], [[[6, 1], [6, 8]]]]);
+const SHUT_IN_PARTS = ['straight@6,1,0:1,8,none | c', 'reducer@5,3,1:3,1,1,2 | ab b>a', FROM_A], SHUT_IN_PROBLEMS = [advised('match', 'bc', [5, 3], 'wall', null)];
+const BESIDE_X = reduced([[[[1, 6], [6, 6]]], [[[6, 6], [14, 6]], wide(2)], [[[7, 1], [7, 12]]]]);
+const BESIDE_BRIDGE = reduced([[[[1, 6], [5, 6]]], [[[5, 6], [12, 6]], wide(3)], [[[7, 1], [7, 11]]]], { crossings: [under([7, 6], 'b', 'c')] });
+const BESIDE_TURN = (own) => reduced([[[[1, 5], [3, 5]]], [[[3, 5], [6, 5], [6, 10]], wide(3, own)]]);
+const BESIDE_REDUCER = reduced([[NARROW], [[[4, 4], [6, 4]], wide(3)], [[[6, 4], [10, 4]]]]);
+// the wider route is drawn last, so the others have both of its cells and it has no part
+const CRAMPED = (own) => reduced([[NARROW], [[[5, 4], [9, 4]], own], [[[4, 4], [5, 4]], wide(3)]]);
+const CRAMPED_CORNER = reduced([[NARROW], [[[4, 5], [4, 9]]], [[[4, 4], [4, 5]], wide(2)]]);
+const CRAMPED_AT = [advised('match', 'ac', [4, 4], 'width', noRoom('c', 1)), advised('match', 'bc', [5, 4], 'width', noRoom('c', 1))];
+
+// name, project, parts as 'id | the routes it holds', of a reducer also 'wider>narrower', and problems
+const REDUCED = [
+  ['narrow to wide', reduced([[NARROW], [WIDE, wide(2)]]), [FROM_A, HAPPY, 'straight@5,5,3:2,4,none | b'], []],
+  ['the extra cell on the left', reduced([[NARROW], [WIDE, wide(2, LEFT)]]),
+    ['reducer@4,3,1:2,1,1,1 | ab b>a', 'straight@5,4,3:2,4,none | b', FROM_A], []],
+  ['there and back', reduced([[WIDE, wide(3)], [NARROW], [[[8, 4], [11, 4]]]]),
+    ['reducer@5,3,1:3,1,1,2 | ab a>b', 'straight@6,5,3:3,1,none | a', 'reducer@7,5,3:3,1,1,2 | ac a>c', 'straight@1,4,3:1,3,none | b', 'straight@9,4,3:1,3,none | c'], []],
+  ['the narrower route turns at once', reduced([[[[4, 4], [5, 4], [5, 5], [3, 5]]], [[[4, 4], [1, 4]], wide(2)]]),
+    ['straight@1,4,3:2,2,none | b', 'reducer@3,4,3:2,1,0,1 | b b>a', 'straight@4,4,3:1,2,left sharp | ab', 'straight@3,5,3:1,1,none | a', 'straight@4,5,3:1,2,right sharp | a'], []],
+  ['a T gives up its cell', reduced([[NARROW], [[[4, 4], [9, 4]], wide(2)], [[[5, 4], [5, 9]]]]),
+    [FROM_A, HAPPY, 'T@6,4,1:2,1,0,1,1,0,2,0,0 | bc', 'straight@7,5,3:2,3,none | b', 'straight@5,7,0:1,3,none | c'], []],
+  ['a bridge under the shared cell', reduced([[[[1, 4], [5, 4]]], [[[5, 4], [9, 4]], wide(2)], [[[4, 0], [4, 8]], wide(2, LEFT)]], { crossings: [under([4, 4], 'c', 'a', 'column')] }),
+    ['straight@4,0,0:2,3,none | c', 'bridge@4,3,0:2,1 | c', 'straight@1,4,3:1,5,none | ab', 'reducer@6,4,1:2,1,0,1 | b b>a', 'straight@7,5,3:2,3,none | b', 'straight@4,6,0:2,3,none | c'], []],
+  ['an X keeps its cell', BESIDE_X,
+    ['straight@7,1,0:1,4,none | c', 'X@7,5,0:1,1,0,2,1,0,1,1,0,2,0,0 | bc', 'straight@1,6,3:1,6,none | ab', 'straight@9,7,3:2,6,none | b', 'straight@7,9,0:1,4,none | c'],
+    [advised('match', 'abc', [6, 6], 'width', noRoom('b', 1))]],
+  ['the narrower route turns up at once', reduced([[[[4, 4], [5, 4], [5, 3], [3, 3]]], [[[4, 4], [1, 4]], wide(2)]]),
+    ['straight@1,4,3:2,2,none | b', 'reducer@3,4,3:2,1,0,1 | b b>a', 'straight@3,3,3:1,1,none | a', 'straight@4,3,3:1,2,left sharp | a', 'straight@4,4,3:1,2,right sharp | ab'],
+    [advised('overlap', 'ab', [3, 3], null, null)]],
+  ['a bridge keeps its cell', BESIDE_BRIDGE,
+    ['straight@7,1,0:1,8,none | c', 'bridge@6,7,3:3,1 | b', 'straight@9,7,3:3,4,none | b', 'straight@1,6,3:1,5,none | ab', 'straight@7,9,0:1,3,none | c'],
+    [advised('match', 'ab', [6, 5], 'width', noRoom('b', 1))]],
+  ['a bridge that cannot be made keeps none', reduced([[[[1, 6], [6, 6]]], [[[6, 6], [12, 6]], wide(2)], [[[7, 1], [7, 11]]]], { crossings: [under([7, 6], 'b', 'c')] }),
+    ['straight@7,1,0:1,8,none | c', 'straight@1,6,3:1,5,none | a', 'reducer@6,6,1:2,1,0,1 | ab b>a', 'straight@8,7,3:2,5,none | b', 'straight@7,9,0:1,3,none | c'],
+    [advised('bridge', 'bc', [7, 6], null, null, { why: ['noBefore'] })]],
+  ['a wide turn, on the side where it needs none', reduced([[[[1, 6], [6, 6]]], [[[6, 6], [7, 6], [7, 0]], wide(2)]]),
+    ['straight@7,0,0:2,5,none | b', 'L@7,7,3:2,0,1,0 sharp | b', 'straight@1,6,3:1,5,none | a', 'reducer@6,6,1:2,1,0,1 | ab b>a'], []],
+  ['two reducers side by side', reduced([[NARROW], [[[4, 4], [7, 4]], wide(3)], [[[7, 4], [10, 4]]]]),
+    ['reducer@5,3,1:3,1,1,2 | ab b>a', 'reducer@6,5,3:3,1,1,2 | bc b>c', FROM_A, 'straight@8,4,3:1,3,none | c'], []],
+  ['a reducer that takes the whole route, and a wall behind it', SHUT_IN(), SHUT_IN_PARTS, SHUT_IN_PROBLEMS],
+  ['the same, and the end is to be closed', SHUT_IN({ closeEnd: true }), SHUT_IN_PARTS, SHUT_IN_PROBLEMS],
+  ['an overlap in place of the match', reduced([[[[1, 6], [6, 6]]], [[[7, 0], [7, 6], [6, 6]], wide(2)]]),
+    ['straight@6,0,0:2,4,none | b', 'L@6,6,3:2,0,1,0 sharp | b', 'straight@1,6,3:1,6,none | ab'], [advised('overlap', 'ab', [6, 6], null, null)]],
+  ['a wide turn too close', BESIDE_TURN(), ['L@7,7,2:3,1,1,1 | b', 'straight@1,5,3:1,3,none | ab', 'straight@5,8,0:3,3,none | b'],
+    [advised('match', 'ab', [4, 4], 'width', noRoom('b', 1))]],
+  ['two heights as well', reduced([[NARROW], [WIDE, wide(2, high(30))]]),
+    [FROM_A, 'reducer@4,4,1:2,1,0,1 h30 | ab b>a', 'straight@5,5,3:2,4,none h30 | b'], [advised('match', 'ab', [3, 4], 'height', null)]],
+  ['room for the first of two', BESIDE_REDUCER,
+    ['reducer@5,3,1:3,1,1,2 | ab b>a', 'straight@6,5,3:3,1,none | bc', FROM_A, 'straight@7,4,3:1,4,none | c'], [advised('match', 'bc', [6, 3], 'width', noRoom('b', 1))]],
+  ['no part left of the wider route', CRAMPED(), ['straight@1,4,3:1,4,none | ac', 'straight@5,4,3:1,5,none | bc'], CRAMPED_AT],
+  ['no part left of the wider route, at a corner', CRAMPED_CORNER, ['straight@1,4,3:1,2,none | a', 'straight@3,4,3:1,2,left sharp | ac', 'straight@4,5,0:1,5,none | bc'],
+    [advised('match', 'bc', [4, 5], 'width', noRoom('c', 1))]],
+  ['no part left of the wider route, and two heights that meet', CRAMPED(high(30)), ['straight@1,4,3:1,4,none | ac', 'straight@5,4,3:1,5,none h30 | bc'],
+    [advised('match', 'abc', [4, 4], 'height', null), ...CRAMPED_AT]],
+  ['equal routes in one piece: the one that ends there is the wider', reduced([[NARROW, wide(2)], [[[4, 4], [7, 4]], wide(2)], [[[7, 4], [10, 4]]]]),
+    ['straight@1,5,3:2,6,none | ab', 'reducer@7,5,3:2,1,1,1 | bc b>c', 'straight@8,4,3:1,3,none | c'], []],
+  ['equal routes in one piece: the one that ends there is the narrower', reduced([[NARROW], [[[4, 4], [7, 4]]], [[[7, 4], [10, 4]], wide(2)]]),
+    ['straight@1,4,3:1,6,none | ab', 'reducer@7,4,1:2,1,0,1 | bc c>b', 'straight@8,5,3:2,3,none | c'], []],
+];
+const byCell = (a, b) => a[1] - b[1] || a[0] - b[0];
+/** Cells and open ends of a reducer, from its written name: turned like every part, the wide end at its first cell. */
+function reducerCells(id) {
+  const [column, row, turn, across, narrow, place, long] = id.match(/-?\d+/g).map(Number), [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn];
+  const at = (x, y) => [column + x * dx - y * dy + 0, row + x * dy + y * dx + 0], row_ = (from, n, y) => Array.from({ length: n }, (_, i) => at(from + i, y)).sort(byCell);
+  const height = id.includes(' h30') ? 30 : 18.6;
+  return {
+    cells: Array.from({ length: long }, (_, y) => row_(0, across, y)).flat().sort(byCell),
+    openings: [{ side: turn, cells: row_(0, across, 0), height, exact: true }, { side: (turn + 2) % 4, cells: row_(place, narrow, long - 1), height, exact: true }].sort((a, b) => a.side - b.side),
+  };
+}
+function unfoldReduced(text) {
+  const [part, from] = text.split(' | '), [routes, joined] = from.split(' '), [wider, narrower] = joined?.split('>') ?? [];
+  return { ...unfold(part), from: { routes: [...routes], ...(joined && { wider, narrower }) }, ...(joined && reducerCells(part)) };
+}
+const reducedSeen = (p) => ({ ...partSeen(p), from: p.from, ...(p.params.shape === 'reducer' && { cells: p.cells, openings: p.openings }) });
+const advisedSeen = (q, want) => ({ ...problemSeen(q, want), advice: q.advice });
+const reducersOf = (P) => derive(P).parts.filter((p) => p.params.shape === 'reducer');
+
+/** The route ends in other cells: the cell that two of them share goes on by n cells into the narrower one. */
+function moveShared(P, wider, narrower, n) {
+  const [w, s] = [wider, narrower].map((id) => P.routes.find((r) => r.id === id)), ends = (r) => [r.points[0], r.points.at(-1)];
+  const at = ends(w).find((p) => ends(s).some((q) => q.join() === p.join())), first = s.points[0].join() === at.join(), next = first ? s.points[1] : s.points.at(-2);
+  const to = at.map((v, k) => v + n * Math.sign(next[k] - v));
+  return { ...P, routes: P.routes.map((r) => (r === w || r === s ? { ...r, points: r.points.map((p) => (p.join() === at.join() ? to : p)) } : r)) };
+}
+const joins = (P, wider, narrower) => reducersOf(P).some((p) => p.from.wider === wider && p.from.narrower === narrower);
 
 // ---------------- fields that one example each is enough for ----------------
 function exactFields() {
@@ -956,6 +1053,226 @@ function optionsKept() {
   }, { wrong: [], enough: true });
 }
 
+// ---------------- two widths in line: the examples, and their solids ----------------
+function twoWidths() {
+  for (const [name, P, parts, problems] of REDUCED) {
+    check(`reducers: ${name}: parts, their routes and open ends`, () => derive(P).parts.map(reducedSeen), parts.map(unfoldReduced));
+    check(`reducers: ${name}: problems`, () => derive(P).problems.map((q, i) => advisedSeen(q, problems[i])), problems);
+  }
+  check('reducers: nothing else is new in the answer, and the cell where the routes meet is still a line', () => {
+    const D = derive(REDUCED[0][1]), [j] = D.junctions, keys = (o) => sorted(Object.keys(o)).join();
+    return { shapes: D.parts.map((p) => p.params), D: keys(D), part: keys(D.parts[1]) === keys(D.parts[0]), junction: [keys(j), j.cell, j.kind] };
+  }, {
+    shapes: [{ shape: 'straight', lengthUnits: 3 }, { shape: 'reducer', widthUnits: 2, lengthUnits: 1 }, { shape: 'straight', widthUnits: 2, lengthUnits: 4 }],
+    D: 'at,junctions,parts,problems,routes,rows,total', part: true, junction: ['cell,choice,id,kind,lines,options', [4, 4], 'line'],
+  });
+  check('reducers: an end that a reducer takes cannot be closed', () => { const { end } = derive(SHUT_IN()).routes[1].ends; return end; }, { closed: false, possible: false });
+  check('reducers: one row whichever way they run, and a row of its own for the step on the other side', () => {
+    const D = derive(reduced([[[[1, 1], [4, 1]]], [[[4, 1], [8, 1]], wide(2)], [[[1, 5], [4, 5]], wide(2, LEFT)], [[[4, 5], [8, 5]]], [[[1, 8], [4, 8]], wide(2)], [[[4, 8], [8, 8]]]]));
+    return D.rows.filter((r) => r.params.shape === 'reducer').map((r) => [r.number, r.parts]);
+  }, [[2, ['reducer@4,1,1:2,1,0,1', 'reducer@4,5,3:2,1,0,1']], [1, ['reducer@4,9,3:2,1,1,1']]]);
+
+  const kinds = [
+    ['a corner of two widths', reduced([[TWO, wide(2)], [[[4, 5], [4, 9]]]]), advised('match', 'ab', [3, 7], 'width', { kind: 'corner' })],
+    ['ends in neighbouring cells', reduced([[TWO, wide(2)], [[[5, 5], [9, 5]]]]), advised('match', 'ab', [4, 5], 'width', { kind: 'end' })],
+    ['the extra cell on different sides', reduced([[TWO, wide(2)], [[[4, 5], [9, 5]], wide(2, LEFT)]]), advised('match', 'ab', [5, 4], 'align', { kind: 'extra' })],
+    ['the extra cell on different sides, in neighbouring cells', reduced([[TWO, wide(2)], [[[5, 5], [9, 5]], wide(2, LEFT)]]), advised('match', 'ab', [5, 4], 'align', { kind: 'extra' })],
+    ['the extra cell on different sides, and two heights', reduced([[TWO, wide(2)], [[[4, 5], [9, 5]], wide(2, { ...LEFT, ...high(30) })]]),
+      advised('match', 'ab', [5, 4], null, null, { what: ['align', 'height'] })],
+    ['a placed part after a route', reduced([[TWO, wide(2)]], { parts: [placed('p', [5, 5], 3, { shape: 'S' })] }), advised('match', 'a', [4, 5], 'width', null)],
+    ['a placed part before a route', reduced([[[[5, 5], [9, 5]], wide(2)]], { parts: [placed('p', [4, 5], 1, { shape: 'S' })] }), advised('match', 'a', [4, 5], 'width', null)],
+    ['no room, and two heights', BESIDE_TURN(high(30)), advised('match', 'ab', [4, 4], null, noRoom('b', 1), { what: ['height', 'width'] })],
+  ];
+  for (const [name, P, want] of kinds) check(`advice: ${name}`, () => derive(P).problems.map((q) => advisedSeen(q)), [want]);
+  // moved by the cells that are missing the reducer is there, by one less it is not
+  const TWO_SHORT = reduced([[[[1, 6], [6, 6]]], [[[6, 6], [14, 6]], wide(3)], [[[7, 1], [7, 12]]]]);
+  for (const [name, P, wider, narrower, cells, said = 1] of [
+    ['an X', BESIDE_X, 'b', 'a', 1], ['a bridge', BESIDE_BRIDGE, 'b', 'a', 1], ['a wide turn', BESIDE_TURN(), 'b', 'a', 1], ['another reducer', BESIDE_REDUCER, 'b', 'c', 1],
+    ['an X, both walls move', TWO_SHORT, 'b', 'a', 2],
+    ['two routes that leave the wider one no part', CRAMPED(), 'c', 'a', 1, 2], ['a corner that leaves it no part', CRAMPED_CORNER, 'c', 'b', 1],
+  ]) check(`advice: beside ${name}, the number of cells is right: advice, and is the reducer there by one less, by these`, () => [
+    derive(P).problems.map((q) => q.advice), [cells - 1, cells].map((n) => joins(moveShared(P, wider, narrower, n), wider, narrower)),
+  ], [Array(said).fill(noRoom(wider, cells)), [false, true]]);
+}
+
+function reducerSolids() {
+  for (const [name, P, parts, problems] of REDUCED) {
+    const number = parts.filter((t) => t.startsWith('reducer')).length;
+    if (!number || problems.some((q) => q.kind === 'overlap')) continue;
+    check(`reducers: ${name}: solids: reducers, faults`, () => {
+      const D = derive(P), bodies = D.parts.map(onBoard), bad = meeting(bodies, D.parts.map((p) => p.id));
+      D.parts.forEach((p, i) => {
+        if (bodies[i].project().subtract(CrossSection.union(p.cells.map((c) => square(c, -0.01)))).area() > 0.01) bad.push(`${p.id} lies outside its cells`);
+        if (!near(need('placement')(p, p.params), matrix(p))) bad.push(`${p.id} is shown at another place`);
+      });
+      freed(bodies);
+      return [D.parts.filter((p) => p.params.shape === 'reducer').length, bad];
+    }, [number, []]);
+  }
+  // A mirrored reducer has the same cells and volume. Where the step must be follows from the drawn points alone.
+  check('reducers: the step is on the side that the drawn lines show', () => {
+    const wrong = [], J = [7, 7], along = (side, n) => [J[0] + DX[side] * n, J[1] + DY[side] * n];
+    for (const ahead of SIDES) for (const width of [2, 3]) for (const own of [{}, LEFT]) for (const back of [false, true]) {
+      const points = [J, along(ahead, 5)], P = reduced([[[along(ahead, -4), J]], [back ? points.reverse() : points, wide(width, own)]]);
+      const drawnTo = back ? (ahead + 2) % 4 : ahead, extra = (drawnTo + (own === LEFT ? 3 : 1)) % 4, D = derive(P), all = Manifold.union(D.parts.map(onBoard));
+      const middle = centre(J), say = (what) => wrong.push(`${what}: ${JSON.stringify(P.routes)}`);
+      /** `on` mm along the wider route from the narrow end of the reducer, `out` mm to a side of the narrower channel's middle */
+      const point = (on, side, out, z) => [0, 1].map((k) => middle[k] + [DX, DY][k][ahead] * (on - S / 2) + [DX, DY][k][side] * out).concat(z);
+      if (D.parts.filter((p) => p.params.shape === 'reducer').length !== 1) say('no reducer');
+      const box = Manifold.cube([4, 4, 4], true), floor = -TOP - 18.6 + 2; // just over the floor
+      for (let on = -14; on <= 2 * S; on += 3) if (shared(all, box.translate(point(on, extra, 0, floor + 2.5))) > 0.01) { say(`shut ${on} mm from the step`); break; }
+      // 6 mm in, the wall of a step is 5 mm outside the narrower channel: 21 mm long, 28 mm wide, 2 mm thick
+      for (const side of [(ahead + 1) % 4, (ahead + 3) % 4]) {
+        const is = wallAt(all, point(6, side, S / 2 + 5, -TOP - 4)), want = width === 3 || side === extra ? 'closed' : 'open';
+        if (is !== want) say(`the wall to side ${side} is ${is}, not ${want}`);
+      }
+    }
+    return wrong.length ? [wrong.length, ...wrong.slice(0, 3)] : [];
+  }, []);
+}
+
+// ---------------- random joints of two widths ----------------
+const JOINTS = 140, CRAMPED_PROJECTS = 500, MEET = [12, 12];
+/** The cells across a line at one of its cells, for the direction in which it was drawn. An even width has one more cell
+ *  on the right, or on the left when the route says so. */
+function acrossAt(route, cell, heading) {
+  const half = Math.floor((route.width - 1) / 2), right = (heading + 1) % 4, more = route.width % 2 ? 0 : 1, left = route.extra === 'left';
+  const from = -half - (left ? more : 0);
+  return times(route.width, (i) => [cell[0] + DX[right] * (from + i), cell[1] + DY[right] * (from + i)]);
+}
+const sideBetween = (a, b) => SIDES.find((s) => Math.sign(b[0] - a[0]) === DX[s] && Math.sign(b[1] - a[1]) === DY[s]);
+/** All cells that the drawn width of a route covers, at a corner those of both arms. */
+function bandOfRoute(route) {
+  const cells = cellsAlong(route.points);
+  return new Set(cells.flatMap((c, i) => [i && sideBetween(cells[i - 1], c), i < cells.length - 1 && sideBetween(c, cells[i + 1])]
+    .filter((h, n) => (n ? i < cells.length - 1 : i > 0)).flatMap((h) => acrossAt(route, c, h))).map(String));
+}
+/** A narrower and a wider route that meet in one cell and go on in line, each with something next to it. */
+function jointProject(d) {
+  const ahead = d.below(4), width = 2 + d.below(5), narrow = 1 + d.below(d.below(2) ? width - 1 : Math.min(2, width - 1)), extra = () => (d.below(2) ? LEFT : {}), crossings = [], others = [];
+  const go = (at, side, n) => [at[0] + DX[side] * n, at[1] + DY[side] * n];
+  const arm = (id, side, own, kinds, far) => {
+    const kind = d.one(kinds), away = 1 + d.below(far), at = go(MEET, side, away), turned = (side + d.one([1, 3])) % 4, opposite = (turned + 2) % 4, other = id === 'w' ? 'y' : 'z';
+    const route = (points, more) => others.push({ id: other, points: d.flip(points), width: 1, ...more }), lane = [go(at, turned, 5), go(at, opposite, 5)];
+    let points = [MEET, go(at, side, kind === 'end' || kind === 'joint' ? 0 : 5)];
+    // a channel of one cell can turn twice in a row, and the first turn then has only the cell on this side
+    if (kind === 'turn') points = own.width === 1 && d.below(3) ? [MEET, at, go(at, turned, 1), go(go(at, turned, 1), side, 4)] : [MEET, at, go(at, turned, 6)];
+    if (kind === 'T') route([at, lane[0]], { width: 1 + d.below(2), ...extra() });
+    if (kind === 'X') route(lane, { width: 1 + d.below(2), ...extra() });
+    if (kind === 'joint') route([at, go(at, side, 5)], { width: own.width === 1 ? 2 : 1 + d.below(own.width - 1), ...extra() });
+    if (kind === 'bridge' || kind === 'wide bridge') {
+      const below = kind === 'bridge';
+      route(lane, below ? {} : { width: 2, ...extra() });
+      crossings.push(under(at, below ? id : other, below ? other : id, (side % 2 === 1) === below ? 'row' : 'column'));
+    }
+    return { kind, away, route: { id, points: d.flip(points), ...own } };
+  };
+  const w = arm('w', ahead, { width, ...extra() }, ['end', 'turn', 'T', 'X', 'bridge', 'joint'], 6);
+  const n = arm('n', (ahead + 2) % 4, { width: narrow, ...extra() }, ['end', 'turn', 'T', 'X', 'bridge', 'wide bridge'], 5);
+  const list = [w.route, n.route, ...others], from = d.below(list.length), routes = [...list.slice(from), ...list.slice(0, from)];
+  if (d.below(2)) routes.reverse();
+  const settings = { turns: d.one(['round', 'sharp']), longest: d.one([8, 3]) };
+  return { P: freeze({ ...project([], { board: { cols: 25, rows: 25 }, crossings }, settings), routes }), ahead, w, n };
+}
+/** What the drawn lines say of the two routes: `k` cells that the reducer needs and where, and how far each is free. */
+function drawnRoom({ P, ahead, w, n }) {
+  const heading = ({ route: r }) => (r.points[0].join() === MEET.join() ? sideBetween(r.points[0], r.points[1]) : sideBetween(r.points.at(-2), r.points.at(-1)));
+  const strip = (arm, i) => acrossAt(arm.route, [MEET[0] + DX[ahead] * i, MEET[1] + DY[ahead] * i], heading(arm)).map(String), wideAt = strip(w, 0), slimAt = strip(n, 0);
+  const outer = [wideAt[0], wideAt.at(-1)], k = outer.some((c) => slimAt.includes(c)) ? 1 : 2;
+  const foreign = P.routes.filter((r) => r !== w.route && r !== n.route).map(bandOfRoute), hit = (arm, i) => strip(arm, i).some((c) => foreign.some((set) => set.has(c)));
+  /** Cells from the shared one on, itself included, that are straight, in no other band and not in a turn. */
+  const free = (arm, sign) => {
+    const own = arm.route.width, last = arm.kind === 'turn' ? arm.away - Math.floor(own / 2) - 1 : cellsAlong(arm.route.points).length - 1;
+    let i = 0;
+    while (i <= last && !hit(arm, sign * i) && !hit(w, sign * i)) i++;
+    return i;
+  };
+  return { k, wide: free(w, 1), narrow: free(n, -1), at: (i) => strip(w, i) };
+}
+/** With both routes of one width there is no reducer: a turn that is lost then too has another reason. */
+const lostAnyway = (P) => {
+  const { width } = P.routes.find((r) => r.id === 'n');
+  return derive({ ...P, routes: P.routes.map((r) => (r.id === 'w' ? { ...r, width } : r)) }).problems.some((q) => q.kind === 'turn' && q.routes.includes('n'));
+};
+/** Evidence from the drawn lines and the solids: is the reducer where it must be, and is the advice true? */
+function runJoints(d) {
+  const reducerFaults = [], adviceFaults = [], count = { sure: 0, one: 0, two: 0, solid: 0, room: 0, moved: 0 };
+  const kinds = {};
+  for (let i = 0; i < JOINTS; i++) {
+    const made = jointProject(d), { P, w, n } = made, room = drawnRoom(made), tell = (list, what) => list.push(`joints ${i}: ${what}: ${JSON.stringify([P.routes, P.crossings, P.settings])}`);
+    try {
+      const D = derive(P), reducers = D.parts.filter((p) => p.params.shape === 'reducer'), own = reducers.find((p) => p.from.wider === 'w' && p.from.narrower === 'n');
+      for (const p of reducers) {
+        const band = P.routes.find((r) => r.id === p.from.wider), cells = band && bandOfRoute(band);
+        if (!cells || p.cells.some((c) => !cells.has(String(c)))) tell(reducerFaults, `${p.id} lies outside the wider route`);
+      }
+      // free for one cell more than it needs, and the narrower route has a cell besides the shared one: nobody else can want these
+      const ended = (arm, cells) => arm.kind === 'end' && cells > arm.away;
+      if ((room.wide > room.k || (ended(w, room.wide) && room.wide >= room.k)) && (room.narrow > 1)) {
+        count.sure++;
+        const want = times(room.k, room.at).flat().sort();
+        if (!own || !isDeepStrictEqual(own.cells.map(String).sort(), want)) tell(reducerFaults, `no reducer on ${want.join(' ')}`);
+      }
+      if (n.route.width === 1 && n.kind === 'turn' && D.problems.some((q) => q.kind === 'turn' && q.routes.includes('n')) && !lostAnyway(P)) tell(reducerFaults, 'the turn of the narrower route is lost');
+      const lost = D.problems.some((q) => ['turn', 'overlap'].includes(q.kind)), refused = D.problems.some((q) => q.kind === 'bridge');
+      if (!lost && !refused) {
+        for (const f of faultsOnSolids(P, D.parts)) tell(reducerFaults, f);
+        count.solid++;
+        for (const kind of [`wider: ${w.kind}`, `narrower: ${n.kind}`]) kinds[kind] = (kinds[kind] ?? 0) + 1;
+        if (own) count[(own.params.lengthUnits ?? 2) === 1 ? 'one' : 'two']++;
+      }
+      if (own || lost) continue;
+      const all = D.problems.map((q) => q.advice).filter((a) => a?.kind === 'room' && a.route === 'w'), [said] = all;
+      if (!said) {
+        // a refused bridge beside the shared cell is what is reported there
+        if (!refused) tell(adviceFaults, 'no reducer, and nothing says how many cells are missing');
+        continue;
+      }
+      count.room++;
+      if (room.narrow <= said.cells + 1) continue; // the narrower route is not straight and free for so long
+      count.moved++;
+      // where both ends of the wider route lack room, the cell that is won can go to the reducer at the other end
+      const there = [joins(moveShared(P, 'w', 'n', said.cells - 1), 'w', 'n'), reducersOf(moveShared(P, 'w', 'n', said.cells)).some((p) => p.from.wider === 'w' && (all.length > 1 || p.from.narrower === 'n'))];
+      if (there.join() !== 'false,true') tell(adviceFaults, `${said.cells} cells missing; by one less, by these the reducer is there: ${there}`);
+    } catch (e) { tell(reducerFaults, `${e.name}: ${e.message}`); tell(adviceFaults, `${e.name}: ${e.message}`); }
+  }
+  return { reducerFaults: [reducerFaults.length, ...reducerFaults.slice(0, 4)], adviceFaults: [adviceFaults.length, ...adviceFaults.slice(0, 4)], count, kinds };
+}
+/** A short wide route between two others, in line with one of them at least. Drawn after them it can be left without a
+ *  part, and then no open end shows that the widths differ. */
+function crampedProject(d) {
+  const ahead = d.below(4), width = 2 + d.below(3), go = (at, side, n) => [at[0] + DX[side] * n, at[1] + DY[side] * n], end = go(MEET, ahead, d.one([1, 1, 2, 3]));
+  const own = () => ({ width: 1 + d.below(width - 1), ...(d.below(2) ? LEFT : {}), ...(d.below(3) ? {} : high(30)) });
+  const w = { id: 'w', points: d.flip([MEET, end]), width, ...(d.below(2) ? LEFT : {}) }, n = { id: 'n', points: d.flip([MEET, go(MEET, ahead, -1 - d.below(4))]), ...own() };
+  const beyond = { id: 'y', points: d.flip([end, go(end, d.below(3) ? ahead : (ahead + d.one([1, 3])) % 4, 1 + d.below(4))]), ...own() };
+  const routes = d.below(2) ? [n, beyond] : [beyond, n];
+  routes.splice(d.below(3) ? 2 : d.below(2), 0, w);
+  return freeze({ ...project([], { board: { cols: 25, rows: 25 } }, { turns: d.one(['round', 'sharp']) }), routes });
+}
+/** Two routes of different width that go on in line have a reducer, or the place is reported. */
+function runCramped(d) {
+  const faults = [], count = { reducer: 0, room: 0, bare: 0, bareHeight: 0, other: 0 };
+  for (let i = 0; i < CRAMPED_PROJECTS; i++) {
+    const P = crampedProject(d), w = P.routes.find((r) => r.id === 'w'), tell = (what) => faults.push(`cramped ${i}: ${what}: ${JSON.stringify([P.routes, P.settings.turns])}`);
+    try {
+      const D = derive(P), bare = !D.parts.some((p) => (p.params.widthUnits ?? 1) === w.width);
+      for (const r of P.routes) {
+        const cell = w.points.find((p) => r !== w && r.points.some((q) => q.join() === p.join())), away = (route) => sideBetween(cell, route.points.find((p) => p.join() !== cell.join()));
+        if (!cell || (away(r) + 2) % 4 !== away(w)) continue; // a corner
+        if (D.parts.some((p) => p.from.wider === 'w' && p.from.narrower === r.id)) { count.reducer++; continue; }
+        const beside = [cell, ...SIDES.map((s) => [cell[0] + DX[s], cell[1] + DY[s]])], at = D.problems.filter((q) => holdsCell(q.cells, cell));
+        if (at.some((q) => q.kind === 'match' && q.what.includes('width') && q.advice?.kind === 'room' && q.advice.route === 'w' && q.routes.includes('w') && q.routes.includes(r.id))) {
+          count.room++;
+          if (bare) count.bare++;
+          if (bare && at.some((q) => q.kind === 'match' && q.what.join() === 'height')) count.bareHeight++;
+        } else if (D.problems.some((q) => ['overlap', 'turn', 'bridge'].includes(q.kind) && beside.some((c) => holdsCell(q.cells, c)))) count.other++;
+        else tell(`nothing says that ${r.id} and w do not fit at ${cell}`);
+      }
+    } catch (e) { tell(`${e.name}: ${e.message}`); }
+  }
+  return { faults: [faults.length, ...faults.slice(0, 4)], count };
+}
+
 // ---------------- hostile files ----------------
 function hostileFiles() {
   const file = (routes, crossings = []) => JSON.stringify({ ...project([], { board: { cols: 60, rows: 60 }, crossings }, { longest: 1 }), routes });
@@ -1015,17 +1332,19 @@ function hostileFiles() {
 
 // ---------------- run ----------------
 if (!isMainThread) {
-  parentPort.postMessage(workerData.map((kind) => [kind, KINDS[kind] ? runKind(kind) : runWider(kind)]));
+  parentPort.postMessage(workerData.map((kind) => [kind, KINDS[kind] ? runKind(kind) : kind === 'joints' ? { ...runJoints(dice(201)), cramped: runCramped(dice(202)) } : runWider(kind)]));
 } else {
   const started = performance.now(), lap = (name) => { if (process.argv.includes('--times')) console.log(`${name}: ${Math.round(performance.now() - started)} ms`); };
   workedExamples();
   exactFields();
+  twoWidths();
   lap('examples');
   exampleSolids();
   placing();
   placedParts();
   rowsAndEdits();
   projectOnly();
+  reducerSolids();
   lap('solids');
   optionsKept();
   lap('options');
@@ -1034,7 +1353,7 @@ if (!isMainThread) {
   lap('hostile');
 
   // side by side, because building the solids takes most of the time
-  const results = {}, groups = [['plain', 'jog'], ['hub', 'desk'], ['lanes', 'under'], ...WIDER_KINDS.map((kind) => [kind])];
+  const results = {}, groups = [['plain', 'jog'], ['hub', 'desk'], ['lanes', 'under'], ...WIDER_KINDS.map((kind) => [kind]), ['joints']];
   let threadError;
   if (layout.derive) await Promise.all(groups.map((kinds) => new Promise((done) => {
     const w = new Worker(new URL(import.meta.url), { workerData: kinds });
@@ -1058,6 +1377,21 @@ if (!isMainThread) {
     const sum = (key) => wider().reduce((n, r) => n + r.count[key], 0);
     if (process.argv.includes('--times')) console.log(Object.keys(few).map((key) => `${key} ${sum(key)}`).join(', '));
     return Object.keys(few).filter((key) => sum(key) < few[key]).map((key) => `${key}: ${sum(key)}, not ${few[key]}`);
+  }, []);
+  const joints = () => { all(); return results.joints; };
+  check('reducers: random joints of two widths: where the drawn lines leave room there is one, in the band of the wider route, and all solids fit', () => joints().reducerFaults, [0]);
+  check('advice: random joints of two widths: without a reducer the missing cells are named, and moving the shared cell by them helps', () => joints().adviceFaults, [0]);
+  check('reducers: enough random joints of every kind', () => {
+    const { count, kinds } = joints(), few = { sure: 40, one: 20, two: 20, solid: 60, room: 10, moved: 5 };
+    const seen = ['end', 'turn', 'T', 'X', 'bridge'].flatMap((kind) => [`wider: ${kind}`, `narrower: ${kind}`]).concat('wider: joint', 'narrower: wide bridge');
+    if (process.argv.includes('--times')) console.log(JSON.stringify({ ...count, ...kinds }));
+    return [...Object.keys(few).filter((key) => count[key] < few[key]).map((key) => `${key}: ${count[key]}, not ${few[key]}`), ...seen.filter((key) => !(kinds[key] >= 3)).map((key) => `${key}: ${kinds[key] ?? 0}, not 3`)];
+  }, []);
+  check('advice: random short wide routes between two others: no joint without a reducer is silent', () => joints().cramped.faults, [0]);
+  check('advice: enough of these without room, also without a part of the wider route and with two heights', () => {
+    const { count } = joints().cramped, few = { reducer: 40, room: 80, bare: 40, bareHeight: 8 };
+    if (process.argv.includes('--times')) console.log(JSON.stringify(count));
+    return Object.keys(few).filter((key) => count[key] < few[key]).map((key) => `${key}: ${count[key]}, not ${few[key]}`);
   }, []);
   lap('random');
 

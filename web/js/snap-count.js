@@ -1,4 +1,4 @@
-// How many places for snaps a part has, from its parameters alone. It is asked for every row at each step of a drag,
+// How many places for snaps a part has, from its parameters alone. It is asked for every row at each step of a slider,
 // so no solid is built.
 import { channelLayout, clampParams, hookLayout, reducerWalls, snapPlan, wallCells } from '../geometry.js';
 
@@ -15,7 +15,7 @@ export function snapsOf(params) {
 }
 
 let known = new Map(); // parameters as text -> what snapsOf gives, for the rows of the last layout
-/** The sums over the rows of a project layout, each times its number. A step of a drag leaves most rows as they were, and
+/** The sums over the rows of a project layout, each times its number. A step of a slider leaves most rows as they were, and
  *  a large part takes about a millisecond, so only new ones are worked out. */
 export function snapsNeeded({ rows }) {
   const sum = { accessories: 0, channels: 0 }, now = new Map();

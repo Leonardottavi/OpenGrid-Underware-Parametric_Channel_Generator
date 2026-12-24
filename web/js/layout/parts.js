@@ -1,4 +1,4 @@
-// The parts for the meetings, bridges and free cells of the lines, their names, and the edits stored for those names.
+// The parts for the meetings, bridges, reducers and free cells of the lines, their names, and the edits stored for those names.
 // Heights come last: first every cell has its owner, then parts get their name, then edits change walls and floors, and
 // then each bridge gets the height of what lies over it.
 import { DEFAULTS, armWidth, clampParams } from '../../geometry.js';
@@ -25,7 +25,7 @@ function along({ axis, band }, first, last) {
  *  in its cells, also of lines that join there. `lines`: those that the part carries, as drawn. */
 function partOf(values, { turn, cell }, passes, held = []) {
   const [start] = [...passes].sort(drawnBefore), lines = [...new Set([...passes, ...held].map((p) => p.line))].sort((a, b) => a.order - b.order);
-  return { params: values, turn, cell, lines, start, block: null, sharpForRoom: false, bridge: null, passage: null, overBridge: [] };
+  return { params: values, turn, cell, lines, start, block: null, sharpForRoom: false, bridge: null, reducer: null, passage: null, overBridge: [] };
 }
 const passesIn = ({ axis, passes }, first, last) => passes.filter((p) => p.at[axis] >= first && p.at[axis] <= last);
 
@@ -75,12 +75,24 @@ function junctionPart(meeting, held, settings) {
   return partOf(values, { turn, cell: anchorOf(...withArms(block, through), turn) }, meeting.passes, held);
 }
 
-// ---------------- bridges and straights ----------------
+// ---------------- bridges, reducers and straights ----------------
 function bridgePart(bridge, stretch, settings) {
   const { line, first, last, crossHeight } = bridge;
   const values = { ...settings, shape: 'bridge', widthUnits: line.width, wallHeight: line.height, bridgeCross: last - first + 1, crossHeight };
   const part = partOf(values, along(bridge, first - 1, last + 1), bridge.crossings.map((c) => c.pass), passesIn(stretch, first - 1, last + 1));
   part.bridge = bridge;
+  return part;
+}
+/** The reducer lies on the wider line, with its narrow end to the other one. */
+function reducerPart(reducer, settings) {
+  const { stretch, narrow, side, first, last } = reducer, { axis, band, line } = stretch, turn = opposite(side), range = [first, last];
+  // counted along the part's own X, which grows to this side of the plan
+  const place = signOf((turn + 1) % 4) > 0 ? narrow.band[0] - band[0] : band[1] - narrow.band[1];
+  const values = {
+    ...settings, shape: 'reducer', widthUnits: line.width, narrowUnits: narrow.line.width, narrowPlace: place, lengthUnits: last - first + 1, wallHeight: line.height,
+  };
+  const part = partOf(values, { turn, cell: axis ? anchorOf(band, range, turn) : anchorOf(range, band, turn) }, passesIn(stretch, first, last));
+  part.reducer = reducer;
   return part;
 }
 /** What is left of a gap when the arms are taken off. A cell for something that is not made goes back to the channel. */
@@ -93,7 +105,7 @@ const isRouteEnd = (owner) => !!owner.pass && !owner.meeting && !owner.pass.over
 const isStart = ({ pass }, out) => (armsOf(pass).length ? pass.index === 0 : out === 0);
 
 /** The straight parts of one gap, from its left or upper end in the longest parts. An end of a route is noted in
- *  `ends` with the part that carries it, which can also be a junction, turn or bridge that took its cell. */
+ *  `ends` with the part that carries it, which can also be a junction, turn, bridge or reducer that took its cell. */
 function straightParts(stretch, gap, project, settings, ends) {
   const { axis, line } = stretch, [from, to] = leftOf(gap), parts = [], outLow = opposite(highSide(axis));
   const { longest } = project.settings;
@@ -120,6 +132,7 @@ const MEASURES = {
   T: (q) => ARMS.slice(0, 3).flatMap((arm) => [armWidth(q, arm), q[`arm${arm}`], q[`shift${arm}`]]),
   X: (q) => ARMS.flatMap((arm) => [armWidth(q, arm), q[`arm${arm}`], q[`shift${arm}`]]),
   bridge: (q) => [q.widthUnits, q.bridgeCross],
+  reducer: (q) => [q.widthUnits, q.narrowUnits, q.narrowPlace, q.lengthUnits],
 };
 /** The written name, which stays while a part opens at the same places. The form is that of `isPartId` in project.js, and
  *  a change of it needs a new version of the project format. Equal names, which only an overlap has, get a number. */
@@ -199,6 +212,8 @@ export function partsOf({ meetings, stretches }, project, shapeOf) {
     add(meeting, part);
   }
   for (const stretch of stretches) for (const bridge of stretch.bridges) if (!bridge.why.length) add(bridge, bridgePart(bridge, stretch, base));
+  // before the straights: a route can end in the last cell of a reducer
+  for (const meeting of meetings) if (meeting.reducer) add(meeting, reducerPart(meeting.reducer, base));
   for (const stretch of stretches) for (const gap of stretch.gaps) parts.push(...straightParts(stretch, gap, project, base, ends));
   nameParts(parts);
   finish(parts, project.edits, shapeOf);

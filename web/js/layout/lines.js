@@ -98,11 +98,14 @@ export function meetingOf(passes) {
     const width = (kind === 'turn' ? lead : pass).line.width; // a turn has one width
     return { pass, width, band: bandOf(pass.line, pass.at[1 - axisOf(side)], headingOn(pass, side), width) };
   });
-  // `taken`: the sides on which the part of this meeting got a cell for its arm
-  const meeting = { kind, passes, lead, arms, sides, at: lead.at, height: lead.line.height, taken: [false, false, false, false], part: null };
+  // `taken`: the sides on which the part of this meeting got a cell for its arm. `reducer`, `room`: of a joint of two
+  // widths, what joins them or what is missing for it, as `settleJoints` in stretches.js gives it
+  const meeting = {
+    kind, passes, lead, arms, sides, at: lead.at, height: lead.line.height, taken: [false, false, false, false], reducer: null, room: null, part: null,
+  };
   if (kind === 'joint') {
     const [a, b] = sides.map((side) => arms[side]);
-    // one channel that goes on; else the line drawn first has the cell
+    // one channel that goes on; else the line drawn first has the cell, unless a reducer needs it
     meeting.merged = a.width === b.width && a.band[0] === b.band[0] && a.pass.line.height === b.pass.line.height;
     return meeting;
   }

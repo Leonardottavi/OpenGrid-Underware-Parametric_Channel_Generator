@@ -3,7 +3,7 @@
 import { clampParams } from '../geometry.js';
 import { setCrossing, setRoute } from './project.js';
 import { glyphOf } from './plan-drawing.js';
-import { junctionName, listNames, partName, partPlace, placeOf, routeName, whyText } from './plan-texts.js';
+import { junctionName, listNames, partName, partPlace, placeOf, reducerAt, routeName, shapeName, whyText } from './plan-texts.js';
 import { createPanel, h, icon, keepOpen, longList, num, warning } from './controls.js';
 import { afterLeaving, arrows, choose, keepFocus } from './focus.js';
 import { t } from './i18n.js';
@@ -129,8 +129,9 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
   function crossing(junction) {
     const { cell, kind, choice, lines, options } = junction, isChoice = kind === 'X' || kind === 'crossing';
     if (!isChoice) {
-      const names = listNames([...new Set(lines.map((l) => l.route))].map((id) => routeName(now().layout, id)));
-      return [h('b', {}, junctionName(junction)), hint(names), kind === 'overlap' ? hint(t('pjWhySame')) : null];
+      const { layout } = now(), names = listNames([...new Set(lines.map((l) => l.route))].map((id) => routeName(layout, id)));
+      const reducer = kind === 'line' ? reducerAt(layout, junction) : null;
+      return [h('b', {}, junctionName(junction)), hint(names), reducer && hint(shapeName(reducer.params)), kind === 'overlap' ? hint(t('pjWhySame')) : null];
     }
     const [first, second] = lines, under = (a, b) => ({ cell, under: a.route, over: b.route, along: a.along });
     /** The project can have changed since this was drawn: what is possible is asked again at the press. */
@@ -166,7 +167,7 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
     keepFocus(body, () => {
       head.replaceChildren(...content().filter(Boolean));
       for (const drawValue of drawValues) drawValue(chosenRoute);
-      between.replaceChildren(...(chosenRoute ? sideButton(chosenRoute) : []));
+      between.replaceChildren(...(chosenRoute ? [hint(t('pjWidthOn')), ...sideButton(chosenRoute)] : []));
       foot.replaceChildren(...(chosenRoute ? [...crossingsOf(chosen.id), h('div', { class: 'acts' }, removeButton())] : []));
     }, () => (isMore ? title : home));
     if ([width, wallHeight].some((root) => root.hidden && root.contains(document.activeElement))) home.focus({ preventScroll: true });

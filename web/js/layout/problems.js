@@ -1,9 +1,9 @@
 // What cannot be made or does not fit: two parts in one cell, parts off the board, open ends that differ or face a
-// wall, and the bridges, turns and crossings that got no part.
+// wall, and the bridges, turns and crossings that got no part. Where two widths do not fit, also what would help.
 // Every question about a cell goes through a map. Nothing here compares parts in pairs, because a file can stack
 // hundreds of routes on the same cells.
-import { SIDES, SIDE_NAMES, beside, byNumber, cellOf, cellsIn, faceOf, keyOf, opposite, pushTo } from './grid.js';
-import { lostBlock } from './lines.js';
+import { SIDES, SIDE_NAMES, axisOf, beside, byNumber, cellOf, cellsIn, faceOf, keyOf, opposite, pushTo } from './grid.js';
+import { armsOf, bandOf, headingOn, lostBlock } from './lines.js';
 import { inOrder } from './crossings.js';
 import { isChannel, openedFaces } from './shapes.js';
 
@@ -90,11 +90,60 @@ function differences(a, b) {
   if (!a.exact || !b.exact || (sameSize && !a.keys.every((key) => b.keys.includes(beside(key, a.side))))) what.push('align');
   return what;
 }
-function mismatches(met, report) {
+const roomAdvice = ({ room }) => ({ kind: 'room', route: room.line.id, cells: room.cells });
+/** What would help where two open ends differ, as a function (a, b, what) that gives one of these, or null:
+ *  { kind: 'room', route, cells }  no reducer has room there: the wider route, and how many straight cells it lacks
+ *  { kind: 'corner' }              two routes of different width make a corner
+ *  { kind: 'extra' }               two routes of one even width have their extra cell on different sides
+ *  { kind: 'end' }                 the parts are of different routes, which could go on in line */
+function adviser({ passesAt, meetings }) {
+  const crowded = new Map(), madeFor = new Map(), bands = new Map(); // cell -> joint without room; part -> its meeting; opening -> bands
+  for (const meeting of meetings) {
+    if (meeting.room) crowded.set(keyOf(meeting.at), meeting);
+    if (meeting.part) madeFor.set(meeting.part, meeting);
+  }
+  /** The joint without room, when this end looks from its cell to the route that does not have the cell. */
+  const crowdedAt = ({ keys, side }) => keys.map((key) => crowded.get(key)).find((m) => m?.arms[side] && m.arms[side].pass !== m.lead);
+  /** Is it the end of a turn, on the side of a route of another width than the turn has? */
+  function isCorner({ part, side }) {
+    const meeting = madeFor.get(part);
+    if (meeting?.kind !== 'turn') return false;
+    const [first, second] = meeting.passes;
+    return !!second && first.line.width !== second.line.width && meeting.arms[side]?.pass === second;
+  }
+  /** Where the lines of even width lie that go through an open end or up to it: { line, lane, first }. Lines in one lane
+   *  have the same width and middle, and `first` is the first cell of the band. */
+  function bandsAt(opening) {
+    if (bands.has(opening)) return bands.get(opening);
+    const { keys, side, part } = opening, axis = axisOf(side), meeting = madeFor.get(part), found = [];
+    const cells = new Set(['T', 'X'].includes(meeting?.kind) ? [...keys, keyOf(meeting.at)] : keys);
+    for (const key of cells) for (const pass of passesAt.get(key) ?? []) {
+      const { line } = pass, way = armsOf(pass).find((s) => axisOf(s) === axis), at = pass.at[1 - axis];
+      if (line.width % 2 || way === undefined || !part.lines.includes(line)) continue;
+      found.push({ line, lane: `${line.width} ${at}`, first: bandOf(line, at, headingOn(pass, way))[0] });
+    }
+    bands.set(opening, found);
+    return found;
+  }
+  const extraDiffers = (a, b) => bandsAt(a).some((x) => bandsAt(b).some((y) => y.line !== x.line && y.lane === x.lane && y.first !== x.first));
+  return (a, b, what) => {
+    if (a.part.placed || b.part.placed) return null;
+    if (what.includes('width')) {
+      // a wider route of two cells can have such a joint at both ends: the first in reading order counts
+      const [joint] = [crowdedAt(a), crowdedAt(b)].filter(Boolean).sort((x, y) => keyOf(x.at) - keyOf(y.at));
+      if (joint) return roomAdvice(joint);
+      if (isCorner(a) || isCorner(b)) return { kind: 'corner' };
+    }
+    if (what.length === 1 && what[0] === 'align' && extraDiffers(a, b)) return { kind: 'extra' };
+    const isOnlyHeight = what.length === 1 && what[0] === 'height';
+    return isOnlyHeight || a.part.lines.some((line) => b.part.lines.includes(line)) ? null : { kind: 'end' };
+  };
+}
+function mismatches(met, advise, report) {
   for (const [a, others] of met) for (const b of others) {
     if (a.part.place > b.part.place) continue; // each pair once
     const what = differences(a, b), parts = [a.part, b.part];
-    if (what.length) report('match', { routes: routesOf(linesIn(parts)), parts, keys: sortedKeys([...a.keys, ...b.keys]), what });
+    if (what.length) report('match', { routes: routesOf(linesIn(parts)), parts, keys: sortedKeys([...a.keys, ...b.keys]), what, advice: advise(a, b, what) });
   }
 }
 /** Is there a wall of this part before an open end that looks into its cell `key` from the side `side`? */
@@ -165,6 +214,21 @@ const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compareProblems = (a, b) => a.near - b.near || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
   || compareText(a.routes.join(), b.routes.join()) || compareText(a.parts.join(), b.parts.join()) || compareText(a.sides.join(), b.sides.join());
 
+/** Joints without room for a reducer that nothing else tells of: no part of the wider route is left there, so no two open
+ *  ends differ in width. An overlap, or a turn or bridge that got no part, at the shared cell or beside it comes first. */
+function silentJoints(meetings, partsAt, found, report) {
+  const crowded = meetings.filter((m) => m.room);
+  if (!crowded.length) return;
+  const keysOf = (isWanted) => new Set(found.filter(isWanted).flatMap((q) => q.keys));
+  const differs = keysOf(({ kind, what }) => kind === 'match' && what.includes('width')), blocked = keysOf(({ kind }) => ['overlap', 'turn', 'bridge'].includes(kind));
+  for (const joint of crowded) {
+    const key = keyOf(joint.at);
+    if (differs.has(key) || [key, ...SIDES.map((side) => beside(key, side))].some((k) => blocked.has(k))) continue;
+    const parts = (partsAt.get(key) ?? []).filter((p) => !p.placed);
+    report('match', { routes: routesOf(joint.passes.map((p) => p.line)), parts, keys: [key], what: ['width'], advice: roomAdvice(joint) });
+  }
+}
+
 /** `net`: the lines with their meetings and stretches; `parts` in the order of the layout, each with its `keys` (cells)
  *  and `openings` on the board; `ends`: those of the routes; `partsAt`: cell -> parts. */
 export function problemsOf({ passesAt, meetings, stretches }, parts, ends, partsAt, board) {
@@ -172,22 +236,23 @@ export function problemsOf({ passesAt, meetings, stretches }, parts, ends, parts
     const [column, row] = cellOf(key);
     return keyOf([Math.max(0, Math.min(board.cols - 1, column)), Math.max(0, Math.min(board.rows - 1, row))]);
   };
-  const report = (kind, { routes, parts: involved = [], keys, at = keys[0], sides = [], what = [], why = [] }) => {
-    found.push({ kind, routes, parts: involved.map((p) => p.id), keys, near: near(at), sides, what, why });
+  const report = (kind, { routes, parts: involved = [], keys, at = keys[0], sides = [], what = [], why = [], advice = null }) => {
+    found.push({ kind, routes, parts: involved.map((p) => p.id), keys, near: near(at), sides, what, why, advice });
   };
   const doubled = doubledCells(partsAt), met = facing(parts, doubled);
   overlaps(partsAt, doubled, report);
   offBoard(parts, board, report);
-  mismatches(met, report);
+  mismatches(met, adviser({ passesAt, meetings }), report);
   endsAtWalls(openEnds(parts, ends), met, { partsAt, doubled }, report);
   failedBridges(stretches, passesAt, report);
   failedMeetings(meetings, report);
+  silentJoints(meetings, partsAt, found, report);
 
   const used = new Map();
-  return found.sort(compareProblems).map(({ kind, routes, parts: ids, keys, near: key, sides, what, why }) => {
+  return found.sort(compareProblems).map(({ kind, routes, parts: ids, keys, near: key, sides, what, why, advice }) => {
     const at = cellOf(key), name = kind === 'overlap' ? `overlap@${cellOf(keys[0])}` : `${kind}@${at}:${[...routes, ...ids].join('+')}`;
     const number = (used.get(name) ?? 0) + 1;
     used.set(name, number);
-    return { id: number > 1 ? `${name}~${number}` : name, kind, routes, parts: ids, cells: keys.map(cellOf), at, sides, what, why };
+    return { id: number > 1 ? `${name}~${number}` : name, kind, routes, parts: ids, cells: keys.map(cellOf), at, sides, what, why, advice };
   });
 }

@@ -5,7 +5,7 @@
 import { addPart, addRoute, moveEnd, moveStretch, removePart, removeRoute, routeTo, setPart, setRoute, tryChange } from './project.js';
 import { derive } from './layout.js';
 import { CELL, createDrawing, routeCells } from './plan-drawing.js';
-import { junctionName, listNames, partName, placeOf, problemText, routeName } from './plan-texts.js';
+import { isReducerAt, junctionName, listNames, partName, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
 import { num } from './controls.js';
 import { arrows, choose, say as write } from './focus.js';
 import { t } from './i18n.js';
@@ -65,9 +65,10 @@ export function createPlan({ change, locked, toPlan, onSelect }) {
     if (thing.kind === 'route') return routeName(layout, thing.id);
     return thing.kind === 'junction' ? junctionName(junctionAt(thing.cell)) : partName(project, layout, thing.id);
   }
-  /** What a cell holds, with its problems. */
+  /** What a cell holds, with its problems. A reducer is named too: nothing else says that the width changes there. */
   function cellText(cell) {
-    const things = layout.at(...cell), names = things.filter((x) => x.kind === 'route' || x.kind === 'part').map(nameOf);
+    const things = layout.at(...cell), namesOf = (kind) => things.filter((x) => x.kind === kind).map(nameOf);
+    const names = [...namesOf('route'), ...layout.parts.filter((p) => isReducerAt(p, cell)).map((p) => shapeName(p.params)), ...namesOf('part')];
     const wrong = things.filter((x) => x.kind === 'problem').map(({ id }) => t('pjCellProblem', { text: problemText(project, layout, layout.problems.find((p) => p.id === id)) }));
     return t('pjCell', { ...placeOf(cell), what: [names.length ? listNames(names) : t('pjFree'), ...wrong.slice(0, 2)].join(', ') });
   }
@@ -360,10 +361,11 @@ export function createPlan({ change, locked, toPlan, onSelect }) {
   }
   const asThing = ({ kind, id }) => ({ thing: kind === 'junction' ? { kind, cell: layout.junctions.find((j) => j.id === id).cell } : { kind, id } });
   const takeAt = (cell) => takeNext(String(cell), layout.at(...cell).filter((x) => x.kind !== 'problem').map(asThing));
-  /** The first route of a problem, or its first part when no route has it. Of an open end at a wall it is the one with the end. */
+  /** The first route of a problem, or its first part when no route has it. Of an open end at a wall it is the one with the
+   *  end, and where a reducer has no room the route to make longer. */
   function ofProblem(problem) {
-    const { routes, parts, what } = problem, isPart = !routes.length || (what.includes('wall') && project.parts.some((p) => p.id === parts[0]));
-    return { problem, thing: isPart ? { kind: 'part', id: parts[0] } : { kind: 'route', id: routes[0] } };
+    const { routes, parts, what, advice } = problem, isPart = !routes.length || (what.includes('wall') && project.parts.some((p) => p.id === parts[0]));
+    return { problem, thing: isPart ? { kind: 'part', id: parts[0] } : { kind: 'route', id: advice?.route ?? routes[0] } };
   }
 
   function turnChosen() {

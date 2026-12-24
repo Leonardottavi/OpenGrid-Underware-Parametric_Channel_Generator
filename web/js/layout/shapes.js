@@ -188,6 +188,11 @@ function bridgeOutline(q) {
   const across = range(0, q.widthUnits), rows = q.bridgeCross + 2;
   return { cells: cellsIn(across, range(0, rows)), ends: [endOn(0, 0, across, q.H0), endOn(2, rows - 1, across, q.H0)] };
 }
+/** All cells, also those that the slant leaves half empty. */
+function reducerOutline(q) {
+  const across = range(0, q.widthUnits), last = q.lengthUnits - 1;
+  return { cells: cellsIn(across, range(0, q.lengthUnits)), ends: [endOn(0, 0, across, q.H0), endOn(2, last, range(q.narrowPlace, q.narrowUnits), q.H0)] };
+}
 /** The round turn fills its whole block, like the sharp one. */
 function cornerOutline(q) {
   const w = q.widthUnits, across = range(0, w), rows = range(q.armA, w);
@@ -272,8 +277,8 @@ function branchOutline(q) {
   return { cells: [...found].map(cellOf), ends: [endOn(0, 0, range(0, w), q.H0), ...ways.map((x) => endOn(2, last, range(x, w), q.H0))] };
 }
 const OUTLINES = {
-  straight: straightOutline, ramp: straightOutline, bridge: bridgeOutline, L: cornerOutline, T: junctionOutline, X: junctionOutline,
-  hub: hubOutline, S: branchOutline, Y: branchOutline, hook: plateOutline, holder: plateOutline, winder: plateOutline,
+  straight: straightOutline, ramp: straightOutline, bridge: bridgeOutline, reducer: reducerOutline, L: cornerOutline, T: junctionOutline,
+  X: junctionOutline, hub: hubOutline, S: branchOutline, Y: branchOutline, hook: plateOutline, holder: plateOutline, winder: plateOutline,
 };
 
 /** What a layout asks about parts, each different one worked out once: that is most of the time of a heavy project.

@@ -5,14 +5,14 @@
 // The way through is one pass over the files in layout/:
 //   grid       cells, sides and quarter turns
 //   lines      routes as cells, and what joins or turns in a cell
-//   stretches  the straight channel between these, bridges in it, and who gets the free cells
+//   stretches  the straight channel between these, bridges in it, who gets the free cells, and where a reducer lies
 //   crossings  what every choice at a crossing would give
 //   parts      parts with their names, then the edits stored for those names
 //   shapes     one part by itself: cells, open ends, places on its walls, its transform
 //   problems   what is covered twice, off the board, does not meet or cannot be made
 import { axisOf, byNumber, cellOf, keyOf, pushTo } from './layout/grid.js';
 import { bandOf, isStraight, linesOf, meet } from './layout/lines.js';
-import { armAt, drawnView, measureBridge, noteArm, shareOut, stretchesOf } from './layout/stretches.js';
+import { armAt, drawnView, measureBridge, noteArm, settleJoints, shareOut, stretchesOf } from './layout/stretches.js';
 import { junctionsOf } from './layout/crossings.js';
 import { partsOf } from './layout/parts.js';
 import { onBoard, shapeBook } from './layout/shapes.js';
@@ -23,9 +23,9 @@ export { placement, places } from './layout/shapes.js';
 function netOf(project) {
   const lines = linesOf(project), { passesAt, meetings } = meet(lines, project.crossings), view = drawnView(passesAt), arms = new Map();
   const stretches = stretchesOf(lines, view);
-  for (const stretch of stretches) {
-    Object.assign(stretch, shareOut(stretch, view));
-    const { low, high, gaps, bridges } = stretch;
+  for (const stretch of stretches) Object.assign(stretch, shareOut(stretch, view));
+  for (const { meeting, reducer = null, room = null } of settleJoints(stretches, view)) Object.assign(meeting, { reducer, room });
+  for (const { low, high, gaps, bridges } of stretches) {
     if (low.meeting) low.meeting.taken[low.side] = gaps[0].lowTakes;
     if (high.meeting) high.meeting.taken[high.side] = gaps.at(-1).highTakes;
     for (const bridge of bridges) for (const { pass } of bridge.crossings) pass.bridge = bridge;
@@ -108,10 +108,16 @@ function lookup(lines, parts, junctions, problems) {
   };
 }
 
+/** What a part comes from. Only a reducer names the two routes that it joins, whose shared cell can be in another part. */
+function originOf({ placed, lines, reducer }) {
+  if (placed) return { placed };
+  const routes = lines.map((line) => line.id);
+  return reducer ? { routes, wider: reducer.wider.id, narrower: reducer.narrower.id } : { routes };
+}
 /** A part as the page sees it. `overBridge`: the whole-cell openings, as an edit names them, that have no effect on this
  *  part because a bridge passes under it there. */
-const shown = ({ id, rowId, params, turn, cell, keys, lines, placed, sharpForRoom, passage, overBridge, openings }) => ({
-  id, rowId, params, turn, cell: [...cell], cells: keys.map(cellOf), from: placed ? { placed } : { routes: lines.map((line) => line.id) },
+const shown = ({ id, rowId, params, turn, cell, keys, lines, placed, reducer, sharpForRoom, passage, overBridge, openings }) => ({
+  id, rowId, params, turn, cell: [...cell], cells: keys.map(cellOf), from: originOf({ placed, lines, reducer }),
   sharpForRoom, passage, overBridge,
   openings: openings.map((o) => ({ side: o.side, cells: o.keys.map(cellOf), height: o.height, exact: o.exact })), fixed: !placed,
 });
@@ -119,7 +125,7 @@ const shown = ({ id, rowId, params, turn, cell, keys, lines, placed, sharpForRoo
 function layoutOf(project) {
   const net = netOf(project), shapeOf = shapeBook(), { parts, ends } = partsOf(net, project, shapeOf);
   for (const { id, params, turn, cell } of project.parts) {
-    parts.push({ id, placed: id, params, turn, cell, lines: [], block: null, sharpForRoom: false, bridge: null, passage: null, overBridge: [] });
+    parts.push({ id, placed: id, params, turn, cell, lines: [], block: null, sharpForRoom: false, bridge: null, reducer: null, passage: null, overBridge: [] });
   }
   for (const part of parts) lay(part, shapeOf);
   parts.sort((a, b) => a.keys[0] - b.keys[0] || (a.id < b.id ? -1 : 1));

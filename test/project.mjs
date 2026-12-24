@@ -103,6 +103,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 const model = await load('../web/js/project.js');
 const storage = await load('../web/js/project-store.js');
 const { toHash } = await import('../web/js/state.js');
+const { derive: layoutOf } = await import('../web/js/layout.js');
 check('web/js/project.js loads', () => model.loadError ?? 'loaded', 'loaded');
 check('web/js/project-store.js loads', () => storage.loadError ?? 'loaded', 'loaded');
 
@@ -383,6 +384,49 @@ check('form of a part id: refused', () => [
   ...['~1', '~0', '~02', '~-2', '~10000', '~', ' ', '\n', '\r', '\r\n', '\u2028', '\u2029', '\u0085', '\u0000'].map((end) => PART + end),
   ...[' ', '\n', '\u2028'].map((start) => start + PART), `${PART}\n${PART}`, null, 7, undefined, [PART],
 ].filter((id) => model.isPartId(id) !== false), []);
+
+// the name of a reducer, which comes in from outside with a file or another tab
+const REDUCER = 'reducer@4,4,1:2,1,0,1', NO_REDUCER = 'reducer@4,4,1:1,9,9,0'; // the second has the form, and numbers that no reducer can have
+const REDUCER_IDS = [REDUCER, `${REDUCER}~2`, `${REDUCER}~9999`, 'reducer@-1,-2,3:6,2,4,8', NO_REDUCER];
+const NOT_REDUCER_IDS = [
+  'reducer@04,4,1:2,1,0,1', 'reducer@4,4,01:2,1,0,1', 'reducer@4,4,1:2,1,00,1', 'reducer@4,4,1:2,1,-0,1', 'reducer@-0,4,1:2,1,0,1', 'reducer@+4,4,1:2,1,0,1', 'reducer@4,4,1:+2,1,0,1',
+  'reducer@4.0,4,1:2,1,0,1', 'reducer@4,4,1:2,1,0,1.0', 'reducer@100,4,1:2,1,0,1', 'reducer@4,4,4:2,1,0,1', 'reducer@4,4,-1:2,1,0,1', 'reducer@4,4,1:2,1,0', 'reducer@4,4,1:2,1,0,1,1',
+  'reducer@4,4,1:2,1,0,none', 'reducer@4,4,1:2,1,,1', 'reducer@4,4,1:', 'reducer@4,4:2,1,0,1', 'Reducer@4,4,1:2,1,0,1', 'xreducer@4,4,1:2,1,0,1', 'reducer', 'reducer@\u0664,4,1:2,1,0,1', 'reducer@4,4,1:\uff12,1,0,1',
+  ...['~1', '~0', '~02', '~-2', '~10000', '~', ' ', '\n', '\r', '\r\n', '\u2028', '\u2029', '\u0085', '\u0000'].map((end) => REDUCER + end),
+  ...[' ', '\n', '\r', '\r\n', '\u2028', '\u2029', '\u0085'].flatMap((mark) => [mark + REDUCER, REDUCER.replace(':', `:${mark}`), REDUCER.replace('@', `${mark}@`)]),
+  `${REDUCER}\n${REDUCER}`, `/* ${REDUCER} */`, `<b>${REDUCER}</b>`, [REDUCER], { toString: () => REDUCER },
+];
+const withEdit = (part) => file({ edits: [{ part: PART, wallThickness: 3 }, { part, latches: false }, { part: 'bridge@4,4,3:1,2', floorThickness: 3 }] });
+check('reducer id: accepted', () => REDUCER_IDS.filter((id) => model.isPartId(id) !== true), []);
+check('reducer id: accepted as an edit of a file, and there again when it is written', () => REDUCER_IDS.map((id) => {
+  const written = text(withEdit(id)), r = model.readProject(written), again = model.writeProject(r.project);
+  return [r.clean, r.project.edits.some((e) => e.part === id), model.writeProject(model.readProject(again).project) === again];
+}), REDUCER_IDS.map(() => [true, true, true]));
+check('reducer id: accepted as an edit of a change', () => REDUCER_IDS.map((id) => model.setEdit(open(file()), id, { latches: false }).edits), REDUCER_IDS.map((part) => [{ part, latches: false }]));
+check('reducer id: refused', () => NOT_REDUCER_IDS.filter((id) => model.isPartId(id) !== false), []);
+check('reducer id: refused as an edit of a file, which counts 1 value and keeps the others', () => NOT_REDUCER_IDS.filter((id) => {
+  const r = model.readProject(text(withEdit(id)));
+  return !isDeepStrictEqual([r.damage, r.project?.edits.map((e) => e.part).sort()], [{ routes: 0, parts: 0, values: 1 }, ['bridge@4,4,3:1,2', PART]]);
+}), []);
+check('reducer id: refused as an edit of a change, which leaves the project as it was', () => {
+  const p = open(withEdit('straight@3,1,0:1,2,none'));
+  return NOT_REDUCER_IDS.filter((id) => !isDeepStrictEqual(model.setEdit(p, id, { latches: false }), p));
+}, []);
+check('reducer id: a reducer cannot be placed by hand: a file counts it as 1 part, a change leaves the project as it was', () => {
+  const entry = { id: 'r', cell: [4, 4], turn: 1, params: { shape: 'reducer', widthUnits: 2 } }, f = full(), p = open(full());
+  f.parts.splice(1, 0, entry);
+  const r = model.readProject(text(f));
+  return [r.damage, isDeepStrictEqual(body(r.project), body(full())), isDeepStrictEqual(model.addPart(p, entry), p), isDeepStrictEqual(model.setPart(p, 's', { params: entry.params }), p)];
+}, [{ routes: 0, parts: 1, values: 0 }, true, true, true]);
+check('reducer id: a file from before the reducer is clean, one of a newer version is refused whole', () => {
+  const old = model.readProject(text(full()));
+  return [old.clean, isDeepStrictEqual(body(old.project), body(full())), model.readProject(text({ ...withEdit(REDUCER), version: 2 }))];
+}, [true, true, { error: 'newer' }]);
+check('reducer id: numbers that no reducer can have change nothing in the parts', () => {
+  const routes = [{ id: 'a', points: [[1, 4], [4, 4]] }, { id: 'b', points: [[4, 4], [8, 4]], width: 2 }];
+  const partsWith = (...ids) => layoutOf(open(file({ routes, edits: ids.map((part) => ({ part, latches: false })) }))).parts.map((p) => [p.id, p.params]);
+  return [isDeepStrictEqual(partsWith(NO_REDUCER), partsWith()), isDeepStrictEqual(partsWith(REDUCER), partsWith())];
+}, [true, false]);
 
 // a value that says what its absence says is no damage, and is not kept
 for (const [what, spoil, left] of [

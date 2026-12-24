@@ -2,7 +2,7 @@
 // aloud use the same words. No page here: names go out as text, and the caller writes them as text.
 // Columns and rows count from 0 in a project and from 1 for a person.
 import { clampParams } from '../geometry.js';
-import { SHAPES } from './parts.js';
+import { SHAPES, placeWord } from './parts.js';
 import { getLang, t } from './i18n.js';
 import { num } from './controls.js';
 
@@ -26,7 +26,8 @@ export const routeName = (layout, id) => t('pjRouteN', { n: num(layout.routes.fi
 /** What a person sees in a part: a straight that ends in an open corner is no straight, a closed end is said, and so is
  *  the side, as the editor calls it: the mirrored part has the same size and does not fit in its place. */
 export function shapeName(params) {
-  const { shape, radius, cornerEnd, offsetDir, yBranches, capStart, capEnd } = clampParams(params);
+  const q = clampParams(params), { shape, radius, cornerEnd, offsetDir, yBranches, capStart, capEnd } = q;
+  if (shape === 'reducer') return t('redName', { a: num(q.widthUnits), b: num(q.narrowUnits), place: t(...placeWord(q)) });
   const plain = t(cornerEnd !== 'none' ? 'pOL' : shape === 'L' && !radius ? 'pSharp' : SHAPES[shape].label);
   const side = shape === 'S' ? offsetDir : shape === 'Y' ? yBranches : cornerEnd;
   const name = side === 'left' ? t('pjToLeft', { a: plain }) : side === 'right' ? t('pjToRight', { a: plain }) : plain;
@@ -48,6 +49,15 @@ function placedNames(parts) {
 }
 /** The name of a part in the project or its layout. */
 export const partName = (project, layout, id) => placedNames(project.parts).get(id) ?? shapeName(layout.parts.find((p) => p.id === id).params);
+
+const isSame = (a, b) => a[0] === b[0] && a[1] === b[1];
+export const isReducerAt = ({ params, cells }, cell) => params.shape === 'reducer' && cells.some((c) => isSame(c, cell));
+/** The reducer between the two routes of a junction, or undefined: it has the cell of the junction, or lies beside it. */
+export function reducerAt(layout, { cell, lines }) {
+  const ids = lines.map((line) => line.route), near = ([c, r]) => Math.abs(c - cell[0]) + Math.abs(r - cell[1]) === 1;
+  const own = layout.parts.filter(({ from }) => from.wider !== undefined && ids.includes(from.wider) && ids.includes(from.narrower));
+  return own.find((part) => isReducerAt(part, cell)) ?? own.find((part) => part.cells.some(near));
+}
 
 /** What stands over a junction: whether something can be chosen there, or joins, or not. */
 export function junctionName({ kind, cell }) {
@@ -80,4 +90,22 @@ export function problemText(project, layout, { kind, routes, parts, at, sides, w
   const [ends, wall] = parts.map((id) => project.parts.some((p) => p.id === id) && partName(project, layout, id));
   const others = ends ? lines : lines.slice(1), b = wall || listNames(others);
   return b ? t('pjWall', { a: ends || lines[0], b, ...place }) : t('pjWallSelf', { a: lines[0], ...place });
+}
+/** The cell of the later drawn route next to the junction in which it ends. */
+function nextCell(layout, { cell, lines }) {
+  const { stretches } = layout.routes.find((r) => r.id === lines[1].route), first = stretches[0], to = isSame(first.from, cell) ? first.to : stretches.at(-1).from;
+  return cell.map((n, axis) => n + Math.sign(to[axis] - n));
+}
+const FIXES = { corner: 'pjFixCorner', end: 'pjFixEnds', extra: 'pjFixExtra' };
+/** What would help where two widths do not fit, or null. */
+export function adviceText(layout, { advice, cells }) {
+  if (!advice) return null;
+  const { kind, route, cells: missing } = advice;
+  if (kind !== 'room') return t('pjFix', { list: t(FIXES[kind]) });
+  // The wider route can meet others at both ends. Its problem lies in the cell where the two meet, alone or with the next
+  // one on the route that does not have that cell, and no reducer is there.
+  const has = (cell) => cells.some((c) => isSame(c, cell)), joints = layout.junctions.filter((j) => j.kind === 'line' && j.lines.some((l) => l.route === route) && has(j.cell));
+  const joint = joints.find((j) => (cells.length === 1 || has(nextCell(layout, j))) && !reducerAt(layout, j)) ?? joints[0];
+  const narrower = joint.lines.find((l) => l.route !== route).route;
+  return t(missing === 1 ? 'pjNoRoom1' : 'pjNoRoomN', { a: routeName(layout, route), b: routeName(layout, narrower), n: num(missing) });
 }

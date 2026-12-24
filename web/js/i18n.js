@@ -93,6 +93,7 @@ export const STRINGS = {
     redWidthHint: 'Resta sempre più stretto dell’altro lato, che se serve cambia con lui.',
     redLengthHint: 'L’obliquo occupa l’ultima cella. Con un gradino su tutti e due i lati servono almeno 2 celle: solo le pareti dritte hanno i ganci.',
     redNote: 'Girata di mezzo giro va dallo stretto al largo. Estremità chiuse, uscite e celle aperte si fanno sul canale accanto.',
+    redName: 'Riduzione da {a} a {b}, {place}',
     otherSideT: 'Ramo a sinistra: gira il pezzo stampato di mezzo giro. Se i bracci in linea sono diversi, scambiali.',
     otherSideL: 'Curva a sinistra: gira il pezzo stampato di un quarto di giro. Se i bracci sono diversi, scambiali.',
     exits: 'Uscite laterali', exitsNone: 'Nessuna', exitsAll: 'Tutte', exitsLeft: 'Solo sx', exitsRight: 'Solo dx',
@@ -188,6 +189,7 @@ export const STRINGS = {
     pjCloseKept: 'Estremità da chiudere, ma aperta: qui serve un pezzo dritto.', pjTurn: 'Gira di 90°', pjMove: 'Sposta', pjDelete: 'Elimina',
     pjSelNone: 'Premi un percorso o un pezzo sulla pianta, oppure sceglilo nel contenuto.',
     pjFollows: 'Segue il progetto.', pjOwn: 'Valore proprio di questo percorso.', pjFollow: 'Segui il progetto', pjOtherSide: 'Cella in più dall’altro lato',
+    pjWidthOn: 'Per cambiare larghezza lungo la strada, finisci qui il percorso e disegnane un altro dalla sua ultima cella.',
     // where routes meet
     pjCrossing: 'Incrocio a colonna {c}, riga {r}', pjJunction: 'Unione a colonna {c}, riga {r}', pjNoJoin: 'Nessuna unione a colonna {c}, riga {r}', pjJoined: 'Uniti',
     pjUnder: '{a} passa sotto, con un ponte', pjUnderRow: 'Il tratto orizzontale passa sotto, con un ponte', pjUnderCol: 'Il tratto verticale passa sotto, con un ponte',
@@ -211,6 +213,10 @@ export const STRINGS = {
     // the lists, and what solves a problem
     pjContents: 'Contenuto', pjContentsNone: 'Non c’è ancora niente sulla board.', pjActions: 'Azioni', pjProblemsNone: 'Nessun problema.',
     pjFix: 'Per risolvere: {list}.', pjFixClose: 'chiudi l’estremità', pjFixDraw: 'prolunga il percorso fino alla linea dell’altro canale', pjFixOpen: 'apri quella parete nell’editor', pjFixMove: 'sposta il pezzo',
+    pjFixCorner: 'fai cambiare la larghezza in un tratto dritto, prima o dopo l’angolo', pjFixEnds: 'prolunga un percorso fin dentro l’ultima cella dell’altro',
+    pjFixExtra: 'premi “Cella in più dall’altro lato” in uno dei due percorsi',
+    pjNoRoom1: 'Per una riduzione manca 1 cella dritta su {a}: accorcia {b} di 1 cella, poi allunga {a} di altrettanto. Se lì {b} non è dritto e libero, allontana invece la curva o l’incrocio di {a}.',
+    pjNoRoomN: 'Per una riduzione mancano {n} celle dritte su {a}: accorcia {b} di {n} celle, poi allunga {a} di altrettanto. Se lì {b} non è dritto e libero, allontana invece la curva o l’incrocio di {a}.',
     pjListed: 'In elenco: {n} di {m}', pjShowMore: 'Mostra altre voci: {n}', pjPartsNone: 'Ancora nessun pezzo: disegna un percorso o aggiungi un pezzo.',
     pjTotalHint: 'Pezzi da stampare. Gli snap non sono compresi.', pjSharpNote: 'Angolo vivo: qui la curva non ha spazio.',
     pjSnapsAcc: 'Snap per gli accessori: {n}', pjSnapsCh: 'Posti per snap sotto i canali: fino a {n}',
@@ -329,6 +335,7 @@ export const STRINGS = {
     redWidthHint: 'It always stays narrower than the other end, which changes with it when needed.',
     redLengthHint: 'The slant takes the last cell. With a step on both sides it needs at least 2 cells: only straight walls have clips.',
     redNote: 'Turned half round, it goes from narrow to wide. Closed ends, exits and open cells belong on the channel next to it.',
+    redName: 'Reducer {a} to {b}, {place}',
     otherSideT: 'Branch to the left: turn the printed part half round. If the arms in line differ, swap them.',
     otherSideL: 'Curve to the left: turn the printed part by a quarter. If the arms differ, swap them.',
     exits: 'Side exits', exitsNone: 'None', exitsAll: 'All', exitsLeft: 'Left only', exitsRight: 'Right only',
@@ -424,6 +431,7 @@ export const STRINGS = {
     pjCloseKept: 'End set to closed, but open: a straight part is needed here.', pjTurn: 'Turn by 90°', pjMove: 'Move', pjDelete: 'Delete',
     pjSelNone: 'Press a route or a part on the plan, or choose it in the contents.',
     pjFollows: 'Follows the project.', pjOwn: 'This route has its own value.', pjFollow: 'Follow the project', pjOtherSide: 'Extra cell on the other side',
+    pjWidthOn: 'To change the width on the way, end this route and draw another one from its last cell.',
     // where routes meet
     pjCrossing: 'Crossing at column {c}, row {r}', pjJunction: 'Junction at column {c}, row {r}', pjNoJoin: 'Nothing joins at column {c}, row {r}', pjJoined: 'Joined',
     pjUnder: '{a} passes under, with a bridge', pjUnderRow: 'The horizontal stretch passes under, with a bridge',
@@ -447,6 +455,10 @@ export const STRINGS = {
     // the lists, and what solves a problem
     pjContents: 'Contents', pjContentsNone: 'There is nothing on the board yet.', pjActions: 'Actions', pjProblemsNone: 'No problems.',
     pjFix: 'To solve it: {list}.', pjFixClose: 'close the end', pjFixDraw: 'draw the route on to the line of the other channel', pjFixOpen: 'open that wall in the editor', pjFixMove: 'move the part',
+    pjFixCorner: 'let the width change on a straight stretch, before or after the corner', pjFixEnds: 'draw one route on into the last cell of the other',
+    pjFixExtra: 'press “Extra cell on the other side” on one of the two routes',
+    pjNoRoom1: 'A reducer needs 1 more straight cell on {a}: make {b} 1 cell shorter, then {a} longer by as much. If {b} is not straight and free there, move the turn or crossing of {a} away instead.',
+    pjNoRoomN: 'A reducer needs {n} more straight cells on {a}: make {b} {n} cells shorter, then {a} longer by as much. If {b} is not straight and free there, move the turn or crossing of {a} away instead.',
     pjListed: 'Listed: {n} of {m}', pjShowMore: 'Show more entries: {n}', pjPartsNone: 'No parts yet: draw a route or add a part.',
     pjTotalHint: 'Parts to print. The snaps are not included.', pjSharpNote: 'Sharp corner: there is no room for a curve here.',
     pjSnapsAcc: 'Snaps for accessories: {n}', pjSnapsCh: 'Places for snaps under channels: up to {n}',
