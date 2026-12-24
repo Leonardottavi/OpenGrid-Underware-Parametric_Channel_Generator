@@ -15,7 +15,7 @@ import { createPlanner } from './planner.js';
 import { fileName } from './naming.js';
 import { fileOfPart } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
-import { arrows, choose, guardHeldKeys, holdFocus, isPressing, passFocus, say, watchPresses } from './focus.js';
+import { arrows, choose, guardDoubleClicks, guardHeldKeys, holdFocus, isPressing, passFocus, say, watchPresses } from './focus.js';
 import { PLA_DENSITY } from './plates.js';
 import { createOffline } from './offline.js';
 import { createAbout } from './about.js';
@@ -506,15 +506,19 @@ function warmLater() {
 const list = createPrintList($('listDlg'), { onEdit: editPart, download, toast });
 $('partBtn').addEventListener('click', () => {
   if (state.visiting()) state.set({}); // changes nothing, and says so when it is because of another tab
-  else gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat);
+  else gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getClamped().shape].cat);
 });
+/** Say that `list` took something, or that it holds it only as long as the page is open. */
+function sayAdded(list, key) {
+  if (list.isKept()) toast(t(key)); else toast(t('notKept'), 6000);
+}
 $('listBtn').addEventListener('click', () => { planner?.closeSent(); list.open(); });
-$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel(), state.hashOf()), qty: 1 }); list.render(); toast(t('listAdded')); });
+$('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel(), state.hashOf()), qty: 1 }); list.render(); sayAdded(state.printList, 'listAdded'); });
 $('favBtn').addEventListener('click', () => {
   const name = prompt(t('favName'), partLabel());
   if (!name) return;
   state.favourites.add(state.snapshot(name.trim(), state.hashOf()));
-  toast(t('favSaved'));
+  sayAdded(state.favourites, 'favSaved');
 });
 
 // ---------------- new version, strip and First steps ----------------
@@ -550,6 +554,7 @@ toggleBtn('dimsBtn', (on) => viewer.setDims(on));
 
 // ---------------- history and keyboard ----------------
 guardHeldKeys();
+guardDoubleClicks();
 watchPresses();
 $('undo').addEventListener('click', () => steps().undo());
 $('redo').addEventListener('click', () => steps().redo());

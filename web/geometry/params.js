@@ -200,6 +200,7 @@ export function clampParams(p) {
   for (const k of ['latches', 'capStart', 'capEnd']) q[k] = flag(q[k]);
   q.widthUnits = int(q.widthUnits, 1, 12);
   if (q.shape === 'hub') q.widthUnits = int(q.widthUnits, 1, 3);
+  q.lengthMode = pick(q.lengthMode, ['units', 'mm']);
   q.lengthUnits = int(q.lengthUnits, 1, 20);
   q.lengthMm = num(q.lengthMm, 10, 560, 56);
   if (q.shape === 'reducer') { // in this order: the wide end counts first

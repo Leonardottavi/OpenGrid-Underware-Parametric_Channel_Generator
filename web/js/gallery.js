@@ -51,8 +51,7 @@ export function createGallery(dialog, { onPick, currentPreset, download, toast, 
   const tabs = dialog.querySelector('#galleryTabs');
   const body = dialog.querySelector('#galleryBody');
   let tab = 'channels', isOnly = false, warming = false, whenClosed = null; // isOnly: this category alone, without the way to the others
-  // beside the sheet, but not the second click of a double click on the button that opened it
-  dialog.addEventListener('click', (e) => { if ((e.target === dialog && !(e.detail > 1)) || e.target.closest('[data-close]')) dialog.close(); });
+  dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   dialog.addEventListener('close', () => { whenClosed?.(); whenClosed = null; });
   arrows(tabs, () => tabs.children, true);
 

@@ -17,6 +17,7 @@ export const STRINGS = {
     holderObject: 'Oggetto', holderMounting: 'Montaggio', holderFloor: 'Fondo aperto',
     gallery: 'Scegli un pezzo', galleryHint: 'Parti da un modello e poi regola le misure.', changePart: 'Cambia pezzo', customPart: 'Personalizzato', close: 'Chiudi',
     favSave: 'Salva nei preferiti', favName: 'Nome della configurazione', favSaved: 'Salvato nei preferiti ✓',
+    notKept: 'Aggiunto, ma il browser non riesce a conservarlo: c’è solo finché la pagina resta aperta.',
     favEmpty: 'Nessun preferito. Usa ☆ nella barra in alto per salvare la configurazione attuale.', remove: 'Rimuovi',
     list: 'Lista di stampa', listAdd: 'Aggiungi alla lista', listAdded: 'Aggiunto alla lista ✓', listEmpty: 'La lista è vuota. In un progetto premi “Manda alla lista di stampa”, oppure configura un pezzo e premi “Aggiungi alla lista”. Poi scarichi tutto insieme, già disposto sui piatti.',
     listDownload: 'Scarica tutto (3MF)', listClear: 'Svuota', listEdit: 'Modifica', listParts: '{n} pezzi',
@@ -31,6 +32,7 @@ export const STRINGS = {
     nvSave: 'Una nuova versione è pronta, ma il browser non riesce a conservare il progetto. Salvalo su file prima di ricaricare.',
     nvSaved: 'Il progetto è salvato su file. Dopo aver ricaricato, riaprilo con “Apri file”. I passi di Annulla si perdono.',
     nvLists: 'È pronta una nuova versione, ma il browser non riesce a conservare le ultime modifiche a liste e preferiti: ricaricando si perdono.',
+    nvListsToo: 'Si perdono anche le ultime modifiche a liste e preferiti.',
     nvTabs: 'L’app è aperta anche in un’altra scheda. Chiudi le altre schede dell’app, poi premi di nuovo.',
     nvTabsStill: 'C’è ancora un’altra scheda dell’app aperta, forse in un’altra finestra. Chiudila, poi premi di nuovo.',
     nvFail: 'La nuova versione non è partita. Continua pure con questa: arriverà quando riapri l’app.',
@@ -333,6 +335,7 @@ export const STRINGS = {
     holderObject: 'Object', holderMounting: 'Mounting', holderFloor: 'Open floor',
     gallery: 'Choose a part', galleryHint: 'Start from a model, then adjust the sizes.', changePart: 'Change part', customPart: 'Custom', close: 'Close',
     favSave: 'Save to favourites', favName: 'Configuration name', favSaved: 'Saved to favourites ✓',
+    notKept: 'Added, but the browser cannot keep it: it is there only while this page stays open.',
     favEmpty: 'No favourites yet. Use ☆ in the top bar to save the current configuration.', remove: 'Remove',
     list: 'Print list', listAdd: 'Add to print list', listAdded: 'Added to the list ✓', listEmpty: 'The list is empty. In a project press “Send to print list”, or configure a part and press “Add to print list”. Then download everything together, already laid out on plates.',
     listDownload: 'Download all (3MF)', listClear: 'Clear', listEdit: 'Edit', listParts: '{n} parts',
@@ -347,6 +350,7 @@ export const STRINGS = {
     nvSave: 'A new version is ready, but the browser cannot keep the project. Save it to a file before you reload.',
     nvSaved: 'The project is saved to a file. After reloading, open it again with “Open file”. The undo steps are lost.',
     nvLists: 'A new version is ready, but the browser cannot keep the last changes to lists and favourites: they are lost when you reload.',
+    nvListsToo: 'The last changes to lists and favourites are lost too.',
     nvTabs: 'The app is also open in another tab. Close the other tabs of the app, then press again.',
     nvTabsStill: 'Another tab of the app is still open, perhaps in another window. Close it, then press again.',
     nvFail: 'The new version did not start. You can go on with this one: it will come when you open the app again.',
@@ -640,7 +644,7 @@ let lang = 'it';
 export function detectLang() {
   try {
     const saved = localStorage.getItem('uw-lang');
-    if (saved && STRINGS[saved]) return saved;
+    if (saved && Object.hasOwn(STRINGS, saved)) return saved;
   } catch { /* storage unavailable */ }
   return (navigator.language || 'en').toLowerCase().startsWith('it') ? 'it' : 'en';
 }
@@ -654,7 +658,7 @@ export function t(key, vars) {
 }
 
 export function setLang(next, persist = true) {
-  lang = STRINGS[next] ? next : 'en';
+  lang = Object.hasOwn(STRINGS, next) ? next : 'en'; // not the names that every object has
   if (persist) { try { localStorage.setItem('uw-lang', lang); } catch { /* ignore */ } }
   document.documentElement.lang = lang;
   document.title = t('appTitle');

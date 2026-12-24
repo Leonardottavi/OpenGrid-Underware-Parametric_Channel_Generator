@@ -682,6 +682,7 @@ dialog.side > #toast.show { transform: none; }
 @media (max-width: 760px) {
   /* two rows: the logo and the tools scroll away, the choice and the part or project stay */
   .top { flex-wrap: wrap; gap: 8px; padding: 8px 10px; position: sticky; top: -44px; z-index: 3; }
+  .top:has(.brand:focus-visible, .tools :focus-visible) { top: 0; } /* the row that scrolled away, while the keyboard is in it */
   #side { order: 2; width: 152px; height: 44px; }
   #side button { min-width: 0; }
   .partbtn { order: 3; flex: 1; max-width: none; height: 44px; margin: 0; padding: 4px 10px; }
@@ -725,6 +726,9 @@ dialog.side > #toast.show { transform: none; }
   .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
   .stat { padding: 4px 7px; }
   .stat.wide { grid-column: span 3; }
+  #stats { display: flex; flex-wrap: wrap; } /* each figure as wide as it is: a column would cut off the long ones */
+  #stats > .stat { flex: 1 1 auto; }
+  #stats > .wide, #stats > small { flex-basis: 100%; }
   .stats small { display: none; }
   .stats.old small:first-child { display: block; }
   .dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }

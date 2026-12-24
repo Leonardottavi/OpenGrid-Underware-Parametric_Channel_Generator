@@ -1243,6 +1243,54 @@ section('base', async () => {
   }, [[true, false, false, true], ['', true], [true, true], [partFile(4)]]);
 });
 
+// the language: a word that no language has is never taken for one, also when every object has something of that name
+section('base', async () => {
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  /** Start in a browser of this language: [language of the page, the one chosen in the top bar, texts written as the choice]. */
+  const startIn = async (language, search, stored = {}) => {
+    const before = writes.length;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language } });
+    try { location.search = search; await startPage(stored); } finally { location.search = ''; Object.defineProperty(globalThis, 'navigator', own); }
+    if (app) throw app;
+    const chosen = $('lang').querySelectorAll('button').find((b) => b.getAttribute('aria-checked') === 'true')?.dataset.v;
+    return [document.documentElement.lang, chosen, writes.slice(before).includes('uw-lang') ? store['uw-lang'] : null];
+  };
+  for (const word of ['constructor', '__proto__', 'toString', 'IT']) {
+    await checkLater(`the language kept is "${word}": in an Italian browser, in an English one [language, chosen, written]`,
+      async () => [await startIn('it-IT', '', { 'uw-lang': word }), await startIn('en-US', '', { 'uw-lang': word })], [['it', 'it', null], ['en', 'en', null]]);
+    await checkLater(`?lang=${word}: what differs from another unknown word, in an Italian browser, in an English one; languages that are none`, async () => {
+      const seen = [], unknown = [];
+      for (const language of ['it-IT', 'en-US']) { seen.push(await startIn(language, `?lang=${word}`)); unknown.push(await startIn(language, '?lang=xx')); }
+      return [seen.filter((one, i) => !isDeepStrictEqual(one, unknown[i])), seen.flat().filter((x) => ![null, 'it', 'en'].includes(x))];
+    }, [[], []]);
+  }
+});
+
+// what is said of an item that the browser refuses to keep
+section('base', async () => {
+  for (const [id, key, added, list] of [['addList', 'uw-printlist', 'listAdded', 'printList'], ['favBtn', 'uw-favourites', 'favSaved', 'favourites']]) {
+    await checkLater(`#${id}: what is said when it is kept, when the browser refuses it, when it is kept again; items on the page, items kept`, async () => {
+      await startPage();
+      if (app) throw app;
+      const said = [], add = async () => {
+        globalThis.prompt = (question, name) => name;
+        try { press(id); } finally { delete globalThis.prompt; }
+        await tick();
+        said.push(['listAdded', 'favSaved', 'notKept'].filter((text) => $('toast').textContent.includes(t(text))).join());
+      };
+      const kept = () => [state[list].all().length, JSON.parse(store[key]).length], counts = [];
+      await add();
+      try {
+        localStorage.setItem = (k, v) => (k === key ? refuse() : working.setItem(k, v));
+        await add();
+        counts.push(kept());
+      } finally { Object.assign(localStorage, working); }
+      await add();
+      return [said, [...counts, kept()]];
+    }, [[added, 'notKept', added], [[2, 1], [3, 3]]]);
+  }
+});
+
 // ---------------- choice ----------------
 const START = { id: 'none', width: 250, depth: 250, height: null, corner: null, gap: 6 }; // nobody has chosen
 /** [id, name, width, depth, height, corner] */
@@ -2481,6 +2529,28 @@ section('address', async () => {
     }
     return seen;
   }, OLD.map(([, part]) => part));
+  // a mode that nobody can choose: a text of a link must not get further than the link
+  const saved = async (hash) => {
+    await openAt(hash);
+    globalThis.prompt = (question, name) => name;
+    try { press('favBtn'); } finally { delete globalThis.prompt; }
+    press('addList');
+    return [state.getClamped().lengthMode, location.hash.slice(1), ...['uw-favourites', 'uw-printlist'].map((key) => JSON.parse(store[key] ?? '[]').map((x) => x.hash).join())];
+  };
+  for (const [what, mode] of [['another word', 'cm'], ['"MM"', 'MM'], ['"mm" with a space', 'mm '], ['markup', '<img src=x onerror=alert(1)>'], ['100000 characters', 'x'.repeat(100_000)], ['"constructor"', 'constructor'], ['"__proto__"', '__proto__']]) {
+    await checkLater(`a link whose lengthMode is ${what}: mode, then the hash in the address, in a favourite and in the print list`,
+      () => saved(`#lengthMode=${encodeURIComponent(mode)}&lengthUnits=3`), ['units', ...Array(3).fill('lengthUnits=3')]);
+  }
+  await checkLater('a link with a lengthMode that there is: the same', async () => [await saved('#lengthMode=mm&lengthMm=100'), await saved('#lengthMode=units&lengthUnits=3')],
+    [['mm', ...Array(3).fill('lengthMode=mm&lengthMm=100')], ['units', ...Array(3).fill('lengthUnits=3')]]);
+  for (const shape of ['zzz', 'constructor']) {
+    await checkLater(`a link with the shape "${shape}" and another setting: part, the gallery opened by its button, cards in it`, async () => {
+      await openAt(`#shape=${shape}&wallHeight=33`);
+      const { shape: shown, wallHeight } = state.getClamped();
+      press('partBtn');
+      return [[shown, wallHeight], $('gallery').open, $('galleryBody').querySelectorAll('.card').length > 0];
+    }, [['straight', 33], true, true]);
+  }
   await checkLater('every preset and every case is written as before: those that are not, a plain holder and winder', async () => {
     const tab = await freshState({}), rows = [...Object.entries(CASES), ...SCAD_CASES.map(([name, , params]) => [name, params]), ...PRESETS.map(({ id, params }) => [id, params])];
     const written = (params) => { tab.load(params); return tab.hashText(); };

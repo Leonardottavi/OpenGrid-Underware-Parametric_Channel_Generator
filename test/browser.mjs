@@ -301,9 +301,9 @@ async function openTab(raw, tabs, site, first) {
       const text = p.exceptionDetails.exception?.description ?? p.exceptionDetails.text;
       errors.push(text); log.push(`exception: ${text}`);
     }
-    if (method === 'Page.javascriptDialogOpening') { // an open question would stop the page and every check of it
+    if (method === 'Page.javascriptDialogOpening') { // an open question would stop the page and every check of it; a text that is asked for is the one offered
       log.push(`question answered with yes: ${p.type} ${p.message}`);
-      send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+      send('Page.handleJavaScriptDialog', { accept: true, promptText: p.defaultPrompt }).catch(() => {});
     }
   });
   for (const part of ['Runtime', 'Page', 'Log', 'DOM']) await send(`${part}.enable`);
@@ -477,6 +477,7 @@ async function selfCheck() {
       const f = await b.download();
       check(`download ${name}`, [f.name, basename(f.path), new TextDecoder().decode(f.bytes)], ['one.txt', name, 'saved']);
     }
+    check('questions are answered with yes, and with the text that is offered', await tab.run(`[confirm('sure?'), prompt('name?', 'Desk "1"'), prompt('name?')]`), [true, 'Desk "1"', '']);
     await tab.choose('#f', join(page, 'worker.js'));
     check('a chosen file', await tab.run(`document.getElementById('f').files[0].name`), 'worker.js');
 

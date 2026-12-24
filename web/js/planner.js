@@ -245,7 +245,8 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     $('pjAsk').setAttribute('aria-describedby', ['pjAskText', ...body.filter((el) => el.id).map((el) => el.id)].join(' ')); // read with the title
     // the safest button has the focus; without autofocus it would be the one that closes
     $('pjAskActs').replaceChildren(...acts.map(([v, key], i) => h('button', {
-      type: 'button', 'data-v': v, class: i === 0 && v !== 'cancel' ? 'primary' : null, autofocus: v === 'cancel', onclick: () => settle?.(v),
+      type: 'button', 'data-v': v, class: i === 0 && v !== 'cancel' ? 'primary' : null, autofocus: v === 'cancel',
+      onclick: (e) => { if (!(e.detail > 1)) settle?.(v); }, // a question can follow another in the same dialog
     }, t(key))));
     return new Promise((done) => {
       settle = (v) => { settle = null; $('pjAsk').close(); done(v); };
@@ -448,8 +449,9 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
       } else if (shown) plan.focus(); else focusView();
     }
   }
-  /** What may stand there now. In Project and during a visit that is all there is to say, but the row of a new version says
-   *  itself that a project is not kept. In Part without a visit it is only the question of another tab, and only while a
+  /** What may stand there now. In Project and during a visit that is all there is to say, but not that
+   *  the browser cannot keep the project beside the row of a new version, which says itself when something would be lost.
+   *  A project with nothing on it is told of like any other. In Part without a visit it is only the question of another tab, and only while a
    *  new version is there, which has to wait for the answer. */
   function drawNotices() {
     const { other } = store, name = store.project?.name, isHere = shown || !!visit;
@@ -576,12 +578,12 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
       $('projBtn').hidden = true;
     },
     render, drawNotices, save, isBusy, closeSent,
-    /** How the project stands, looked at anew: can it be lost now, and does the question of another tab wait? `project` is
-     *  only to compare: a change gives another object. */
+    /** How the project stands, looked at anew: can it be lost now, and does the question of another tab wait? A board with
+     *  nothing on it is no loss. `project` is only to compare: a change gives another object. */
     standing() {
       store.look();
-      const { project, kept, savedToFile, other } = store;
-      return { project, kept: !project || kept, savedToFile: !project || savedToFile, asked: other !== null };
+      const { project, kept, savedToFile, other } = store, isEmpty = !project || !(project.routes.length || project.parts.length);
+      return { project, kept: isEmpty || kept, savedToFile: isEmpty || savedToFile, asked: other !== null };
     },
     undo: () => step(store.undo, 'pjSayUndo'),
     redo: () => step(store.redo, 'pjSayRedo'),

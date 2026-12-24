@@ -92,7 +92,7 @@ export function createAbout({ offline, project, areListsKept, save, isBusy, onSh
     if (answer?.key === 'nvFail') return { keys: ['nvFail'], acts: ['close'] };
     const loss = losses(now);
     if (answer) return { keys: [answer.key], acts: [loss.project || loss.lists ? 'any' : 'reload', 'later'] };
-    if (loss.project) return { keys: ['nvSave'], acts: ['save', 'any', 'later'] };
+    if (loss.project) return { keys: ['nvSave', ...(loss.lists ? ['nvListsToo'] : [])], acts: ['save', 'any', 'later'] };
     if (loss.lists) return { keys: ['nvLists', ...(now.kept ? [] : ['nvSaved'])], acts: ['any', 'later'] };
     return { keys: [!now.kept ? 'nvSaved' : offline.isIn ? 'nvInUse' : 'nvReady'], acts: ['reload', 'later'] };
   }
@@ -177,19 +177,20 @@ export function createAbout({ offline, project, areListsKept, save, isBusy, onSh
     else if (v === 'later' || v === 'close') { putOff(); place.rest.focus(); }
     else if (!pending && performance.now() - place.since[v] >= SLIP_MS) takeOver(place, v);
   }
-  /** Something can be lost now, or another tab's project waits for an answer. Not asked after "Reload without saving". */
-  function isAtRisk(v) {
-    if (v === 'any') return false;
+  /** Can something be lost now that was not given up, or does another tab's project wait for an answer? A project given
+   *  up stays so when it is changed, and needs no answer. */
+  function isAtRisk(givenUp) {
     const now = look(), loss = losses(now);
-    return now.asked || !!loss.project || loss.lists;
+    return (!!loss.project && !givenUp.project) || (loss.lists && !givenUp.lists) || (now.asked && !givenUp.project);
   }
   async function takeOver(place, v) {
-    if (isAtRisk(v)) {
+    const givenUp = v === 'any' ? losses(look()) : { project: null, lists: false }; // Reload gives up nothing
+    if (isAtRisk(givenUp)) {
       answer = null;
       draw();
       return;
     }
-    const givenUp = losses(look()), mine = { place, v, giveBack: holdFocus(buttonIn(place, v)) };
+    const mine = { place, v, giveBack: holdFocus(buttonIn(place, v)) };
     pending = mine;
     for (const { root } of places) for (const b of root.querySelectorAll('button')) b.disabled = true;
     const result = await offline.takeOver();
@@ -197,7 +198,7 @@ export function createAbout({ offline, project, areListsKept, save, isBusy, onSh
     if (result === 'reload') {
       const at = document.activeElement;
       if (at?.matches('input, select, textarea')) at.blur(); // what is typed there is given now
-      if (!isAtRisk(v)) { reload(); return; }
+      if (!isAtRisk(givenUp)) { reload(); return; }
       if (pending !== mine) return;
       answer = null;
     } else {
@@ -207,7 +208,7 @@ export function createAbout({ offline, project, areListsKept, save, isBusy, onSh
     pending = null;
     for (const one of places) one.said = null; // also the same answer is written anew
     draw();
-    mine.giveBack(buttonIn(place, v) ?? nextIn(place));
+    mine.giveBack(nextIn(place));
   }
   /** The question has taken the place of the buttons while a Reload waits. Only "Reload without saving" goes on. */
   function leaveToQuestion() {

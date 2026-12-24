@@ -160,7 +160,7 @@ const keptListeners = new Set();
 let wereKept = true;
 /** Is everything stored that was changed in lists, favourites, cables and plate? */
 export const areListsKept = () => [printList, favourites].every((list) => list.isKept()) && areCablesKept() && getPlate().kept;
-/** `fn` is called after a write that gave `areListsKept` another value. */
+/** `fn` is called when `areListsKept` has another value: after a write, here or in another tab. */
 export const onListsKept = (fn) => { keptListeners.add(fn); };
 function tellKept() {
   const now = areListsKept();
@@ -168,6 +168,7 @@ function tellKept() {
   wereKept = now;
   for (const fn of keptListeners) fn();
 }
+globalThis.window?.addEventListener('storage', tellKept); // what another tab stored comes in the place of what was refused
 
 export const MOST = 50; // of one item of the print list
 const uid = () => Math.random().toString(36).slice(2, 10);

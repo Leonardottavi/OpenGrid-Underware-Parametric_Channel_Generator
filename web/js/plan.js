@@ -7,7 +7,7 @@ import { derive } from './layout.js';
 import { CELL, createDrawing, routeCells } from './plan-drawing.js';
 import { isReducerAt, junctionName, listNames, partName, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
 import { num } from './controls.js';
-import { arrows, choose, say as write } from './focus.js';
+import { arrows, choose, ownTouches, say as write } from './focus.js';
 import { t } from './i18n.js';
 
 export { listNames, partName, problemText, routeName } from './plan-texts.js';
@@ -610,6 +610,7 @@ export function createPlan({ change, locked, toPlan, onSelect }) {
     focus() { view.classList.toggle('keys', !isPressed); if (project) drawCursor(); },
     blur() { view.classList.remove('keys'); if (project) drawCursor(); },
   })) svg.addEventListener(type, act);
+  ownTouches(svg);
 
   // ---------------- buttons ----------------
   function setMode(next) {

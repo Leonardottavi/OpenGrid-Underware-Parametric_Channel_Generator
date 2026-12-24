@@ -33,9 +33,10 @@ function matchesPath(el, steps) {
   return false;
 }
 
+const isCapture = (options) => options === true || !!options?.capture;
 class El {
   constructor(tag) { this.localName = tag; }
-  attrs = {}; kids = []; parentElement = null; listeners = {}; style = { setProperty() {} };
+  attrs = {}; kids = []; parentElement = null; listeners = {}; captures = {}; style = { setProperty() {} };
   writes = 0; // how many times the content was set
 
   // attributes, and the properties that mirror them
@@ -108,20 +109,32 @@ class El {
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 
   // events
-  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
-  removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] ?? []).filter((x) => x !== fn); }
-  /** Send an event that bubbles, unless `init` says bubbles: false; gives the event, to read defaultPrevented. */
+  addEventListener(type, fn, options) { ((isCapture(options) ? this.captures : this.listeners)[type] ??= []).push(fn); }
+  removeEventListener(type, fn, options) {
+    const from = isCapture(options) ? this.captures : this.listeners;
+    from[type] = (from[type] ?? []).filter((x) => x !== fn);
+  }
+  /** Send an event: from the document down to the listeners that capture, then up to the others, unless `init` says
+   *  bubbles: false. Gives the event, to read defaultPrevented. */
   fire(type, init = {}) {
-    let stopped = false;
-    const e = { type, target: this, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...init };
-    for (let el = this; el && !stopped; el = el.parentElement) {
-      e.currentTarget = el;
-      for (const fn of el.listeners[type] ?? []) fn(e);
-      if (init.bubbles === false) break;
+    let stopped = false, stoppedNow = false;
+    const e = {
+      type, target: this, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() { stopped = true; },
+      stopImmediatePropagation() { stopped = stoppedNow = true; }, ...init,
+    };
+    const up = [];
+    for (let el = this; el; el = el.parentElement) up.push(el);
+    for (const [path, kind] of [[up.toReversed(), 'captures'], [init.bubbles === false ? [this] : up, 'listeners']]) {
+      for (const el of path) {
+        if (stopped) return e;
+        e.currentTarget = el;
+        for (const fn of [...el[kind][type] ?? []]) if (!stoppedNow) fn(e);
+      }
     }
     return e;
   }
-  click() { if (!this.disabled) this.fire('click'); }
+  /** As a key or the page itself does it: 0 clicks of a pointer. */
+  click() { if (!this.disabled) this.fire('click', { detail: 0 }); }
   press(key, init) { return this.fire('keydown', { key, repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...init }); }
 
   // focus: as in a browser, nothing happens on an element that cannot have it

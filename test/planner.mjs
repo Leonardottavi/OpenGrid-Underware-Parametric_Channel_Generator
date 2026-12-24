@@ -771,6 +771,11 @@ check('plan: a stretch is moved sideways, and the one beside it follows', async 
   return routes();
 }, [[[3, 1], [3, 5], [6, 5]]]);
 
+check('plan: a finger on the plan: is it kept from the browser, with a field that had the focus, with the plan that had it; focus after each', async () => {
+  await open(TURN);
+  const touch = (el) => { reach(el); return [need('plan').fire('touchstart').defaultPrevented, document.activeElement === el]; };
+  return [touch(await inView(need('pjSettings').querySelector('[data-key=wallHeight] input[type=number]'))), touch($('plan'))];
+}, [[true, false], [true, true]]);
 check('plan: an open route is dropped by Escape: [said, writes]; by undo, which undoes nothing else: routes, then again', async () => {
   await open(project());
   await toCell(0, 0);
@@ -1015,9 +1020,39 @@ check('list: a double click on Send: [question, items, writes]; question after o
   if (!seen[0]) { await advance(2000); await click(1); }
   return [seen, isShown('pjAsk')];
 }, [[false, 3, 1], true]);
+check('list: the second click of a double click on an answer of the question before Send: [question, items] for each answer, after a single click', async () => {
+  await open(TURN);
+  await use('pjSend');
+  await advance(2000);
+  await use('pjSend');
+  const click = async (value, detail) => { action(value).fire('click', { detail }); await settled(); return [isShown('pjAsk'), list().length]; }, seen = [];
+  for (const value of ['add', 'replace', 'cancel']) seen.push(isShown('pjAsk') ? await click(value, 2) : 'no question');
+  return [seen, isShown('pjAsk') && await click('add', 1)];
+}, [[[true, 3], [true, 3], [true, 3]], [false, 6]]);
 
 const OWN = { id: 'own', name: 'Elbow', hash: 'shape=L&radius=2', qty: 1, at: 1 };
 const withList = (value, items) => start({ hash: '#project', stored: { ...keep(value), 'uw-printlist': JSON.stringify(items) } });
+for (const [what, id, button, side = 'project'] of [
+  ['the question before Send', 'pjAsk', 'pjSend'], ['the project details', 'pjDlg', 'projBtn'], ['First steps', 'helpDlg', 'helpBtn'],
+  ['the print list', 'listDlg', 'listBtn'], ['the gallery', 'gallery', 'partBtn', 'part'],
+]) {
+  check(`list: a press beside ${what}: is it still open after the second click of a double click, after a single click; items in the list`, async () => {
+    await withList(TURN, [OWN]);
+    await pick('side', side);
+    reach(need(button)).fire('click', { detail: 1 });
+    await tick();
+    if (!isShown(id)) fault(`#${id} is not open`);
+    const seen = [];
+    for (const detail of [2, 1]) {
+      need(id).fire('pointerdown');
+      need(id).fire('pointerup');
+      need(id).fire('click', { detail });
+      await settled();
+      seen.push(isShown(id));
+    }
+    return [...seen, list().length];
+  }, [true, false, 1]);
+}
 check('list: replace leaves what another tab added while the question was open: [the item before, the one of the other tab, items]', async () => {
   await withList(TURN, [OWN]);
   await use('pjSend');
@@ -1624,7 +1659,7 @@ check('cables: "Use this" on a project that is as large as it may be: [said, pro
 
 // ---------------- new version ----------------
 // Pages with the stand-in for the offline copy. A row needs a quiet moment, so 2.5 s pass wherever one may come.
-const SAYS = ['nvReady', 'nvInUse', 'nvLists', 'nvAsk', 'nvSave', 'nvSaved', 'nvTabs', 'nvTabsStill', 'nvFail'];
+const SAYS = ['nvReady', 'nvInUse', 'nvLists', 'nvListsToo', 'nvAsk', 'nvSave', 'nvSaved', 'nvTabs', 'nvTabsStill', 'nvFail'];
 const BUTTONS = { reload: 'nvReload', any: 'nvReloadAny', save: 'pjSave', later: 'nvLater', close: 'close' };
 const isNamed = (el, key) => [el.textContent.trim(), el.getAttribute('aria-label'), el.title].includes(text(key));
 /** What #newVersion or #helpNew says and offers: [key of the text, data-v of each button], or null when nothing is there. Several
@@ -1638,7 +1673,7 @@ function rowIn(id) {
   return [key, ...buttons.map((b) => (isNamed(b, BUTTONS[b.dataset.v] ?? fault(`a button ${b.dataset.v} in #${id}`)) ? b.dataset.v : `${b.dataset.v} with another name`))];
 }
 const row = () => rowIn('newVersion'), inSheet = () => rowIn('helpNew');
-const READY = ['nvReady', 'reload', 'later'], SAVE = ['nvSave', 'save', 'any', 'later'], LISTS = ['nvLists', 'any', 'later'];
+const READY = ['nvReady', 'reload', 'later'], SAVE = ['nvSave', 'save', 'any', 'later'], LISTS = ['nvLists', 'any', 'later'], BOTH = ['nvSave nvListsToo', 'save', 'any', 'later'];
 const buttonIn = (id, v) => need(id).querySelector(`[data-v=${v}]`) ?? fault(`no button ${v} in #${id}`);
 const pressIn = (id, v) => use(buttonIn(id, v));
 /** The notices that are shown, by data-notice. */
@@ -1717,6 +1752,7 @@ for (const [place, id] of [['the row', 'newVersion'], ['First steps, opened in P
     ['the project can be lost', lose, 'any', nothing, RELOADS],
     ['the project can be lost, and is then changed', lose, 'any', () => lateName('Bench'), RELOADS],
     ['the project can be lost, and then another tab writes its own', lose, 'any', theirsUnseen, RELOADS],
+    ['the project can be lost, and then another tab writes its own and tells so', lose, 'any', () => theirs(THEIRS), RELOADS],
   ]) {
     check(`new version: "${button}" in ${place} when ${what}: reloads [before the answer, after it]${want === RELOADS ? '' : ', then what is there, focus, notices'}`, async () => {
       await calmPage();
@@ -1840,6 +1876,19 @@ check('new version: the project is not kept: [notices, row] before, when a new v
   await pressIn('newVersion', 'later');
   return [...seen, [notices(), row()]];
 }, [[['kept'], null], [[], SAVE], [['kept'], null]]);
+check('new version: a new project that the browser refuses to keep: row while nothing is on its board, when a route is on it', async () => {
+  await calmPage({ stored: {} });
+  storage.refused = 'uw-project';
+  await createProject('pjNewBtn');
+  if (!isShown('projBtn') || kept()) fault('there is no project that is not kept');
+  await quiet();
+  const seen = [row()];
+  await drawBend();
+  await plan('Enter');
+  if (need('pjParts').textContent !== '3') fault('the route is not on the board');
+  await quiet();
+  return [...seen, row()];
+}, [READY, SAVE]);
 check('new version: a visit to a part: [notices, row] before, in the visit, there with a project that is not kept, back from it', async () => {
   await calmPage({ stored: keep(TWO) });
   const seen = [], note = async () => { await answerAll(); await quiet(); seen.push([notices().sort(), row()]); };
@@ -2020,6 +2069,17 @@ for (const [key, change] of Object.entries(KEPT)) {
     return [...seen, row()];
   }, [READY, LISTS, ['nvLists', 'any'], READY]);
 }
+check('new version: the browser refused the print list, and then another tab writes one: row before, after it', async () => {
+  await calmPage({ hash: '', stored: {} });
+  storage.refused = 'uw-printlist';
+  await KEPT['uw-printlist']();
+  await quiet();
+  const before = row();
+  storage.data['uw-printlist'] = '[]';
+  onWindow('storage', { key: 'uw-printlist' });
+  await quiet();
+  return [before, row()];
+}, [LISTS, READY]);
 check('new version: it is in use already, and the browser refused the print list: row, reloads after "Reload without saving"', async () => {
   await calmPage({ hash: '', stored: {}, copy: { fresh: 'B', isIn: true } });
   storage.refused = 'uw-printlist';
@@ -2030,19 +2090,71 @@ check('new version: it is in use already, and the browser refused the print list
   await takenOver('reload');
   return [said, reloads.length];
 }, [LISTS, 1]);
-check('new version: the browser refused the print list and then the project: row, when only the project is taken again', async () => {
+for (const [taken, stillRefused, take, want] of [
+  ['the project', 'uw-printlist', () => lateName('Bench'), LISTS], ['the print list', 'uw-project', KEPT['uw-printlist'], SAVE],
+]) {
+  check(`new version: the browser refused the print list and then the project: row, First steps, row when only ${taken} is taken again`, async () => {
+    await calmPage();
+    storage.refused = ['uw-printlist', 'uw-project'];
+    await pick('side', 'part');
+    await KEPT['uw-printlist']();
+    await lateName('Shelf');
+    await quiet();
+    const seen = [row()];
+    await use('helpBtn');
+    seen.push(inSheet());
+    await escape();
+    storage.refused = stillRefused;
+    await take();
+    await quiet();
+    return [...seen, row()];
+  }, [BOTH, BOTH.slice(0, -1), want]);
+}
+// "Reload without saving" gives up what could be lost at the press, and nothing that comes later
+for (const [place, id] of [['the row', 'newVersion'], ['First steps', 'helpNew']]) {
+  const isSheet = id === 'helpNew', both = isSheet ? BOTH.slice(0, -1) : BOTH, asks = [0, isSheet ? ['nvAsk'] : null, isSheet ? 'close of First steps' : '#helpBtn', ['other']];
+  for (const [what, meanwhile, want] of [
+    ['nothing else is lost', nothing, [1]],
+    ['the project is refused while it waits', async () => { storage.refused = ['uw-printlist', 'uw-project']; await lateName('Shelf'); }, [0, both, `${id}:save`, []]],
+    ['another tab writes its project while it waits', theirsUnseen, asks], ['another tab writes its project while it waits, and tells so', () => theirs(THEIRS), asks],
+  ]) {
+    check(`new version: "Reload without saving" in ${place} for a refused print list, and ${what}: reloads${want.length > 1 ? ', what is there, focus, notices' : ''}`, async () => {
+      await calmPage();
+      await pick('side', 'part');
+      storage.refused = 'uw-printlist';
+      await KEPT['uw-printlist']();
+      await quiet();
+      if (id === 'helpNew') await use('helpBtn');
+      if (rowIn(id)?.[0] !== 'nvLists') fault(`before it: ${JSON.stringify(rowIn(id))}`);
+      await pressIn(id, 'any');
+      await meanwhile();
+      await takenOver('reload');
+      return [reloads.length, ...(want.length > 1 ? [rowIn(id), focusAt(), notices()] : [])];
+    }, want);
+  }
+  check(`new version: "Reload without saving" in ${place} for a project that can be lost, and the print list is refused while it waits: reloads, what is there`, async () => {
+    await calmPage();
+    await lose();
+    if (isSheet) { await pick('side', 'part'); await use('helpBtn'); }
+    await quiet();
+    await pressIn(id, 'any');
+    storage.refused = ['uw-printlist', 'uw-project'];
+    state.printList.add(state.snapshot('Straight'));
+    await takenOver('reload');
+    return [reloads.length, rowIn(id)];
+  }, [0, both]);
+}
+check('new version: "Reload without saving" for a refused print list, when another tab has written its project before the press and the page was not told: [take-overs asked for, reloads], row, notices', async () => {
   await calmPage();
-  storage.refused = ['uw-printlist', 'uw-project'];
   await pick('side', 'part');
-  await KEPT['uw-printlist']();
-  await lateName('Shelf');
-  await quiet();
-  const seen = [row()];
   storage.refused = 'uw-printlist';
-  await lateName('Bench');
+  await KEPT['uw-printlist']();
   await quiet();
-  return [...seen, row()];
-}, [SAVE, LISTS]);
+  theirsUnseen();
+  await pressIn('newVersion', 'any');
+  await settled();
+  return [[offline.waiting.length, reloads.length], row(), notices()];
+}, [[0, 0], null, ['other']]);
 check('new version: the project is saved to a file while the browser refuses it and the print list: row, First steps', async () => {
   await calmPage();
   storage.refused = ['uw-printlist', 'uw-project'];

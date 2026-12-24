@@ -78,10 +78,31 @@ export function guardHeldKeys() {
   }, true);
 }
 
+/** The second click of a double click does nothing in a dialog that the first one opened, nor under one that it closed:
+ *  neither beside it, which would close it, nor on a button that happens to lie there. Once per page. */
+export function guardDoubleClicks() {
+  let where = null; // the dialog of the first click, or null
+  document.addEventListener('click', (e) => {
+    const dialog = e.target.closest?.('dialog') ?? null;
+    if (e.detail > 1 && dialog !== where) { e.preventDefault(); e.stopPropagation(); }
+    else if (e.detail !== 0) where = dialog; // 0: by a key or by the page itself
+  }, true);
+}
+
 /** One action for one press: a held key repeats, and would save file after file. */
 export function onPress(button, act) {
   button.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
   button.addEventListener('click', act);
+}
+
+/** What a finger does on el is the matter of its pointer events alone. Else the browser takes a quick stroke for the start of a
+ *  scroll, and the next tap, up to a second later and wherever it is, only stops that. A field that has the focus is left, as
+ *  the browser would do. */
+export function ownTouches(el) {
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (document.activeElement !== el) document.activeElement?.blur();
+  }, { passive: false });
 }
 
 /** What appears by itself has no effect for that long, in ms, when it can lie where another button was just pressed. */

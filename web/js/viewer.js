@@ -4,6 +4,7 @@
 //  - "mount": as it hangs under the openGrid board (accessories turned so their plate faces up).
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
+import { ownTouches } from './focus.js';
 
 const MOUNT_TURNED = new Set(['hook', 'holder', 'winder']);
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -35,6 +36,7 @@ export function createStage(wrap, { onSize, onFrame } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   wrap.appendChild(renderer.domElement);
+  ownTouches(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 6000);
   camera.up.set(0, 0, 1);
