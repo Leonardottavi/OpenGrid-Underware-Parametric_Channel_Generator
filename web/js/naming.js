@@ -1,5 +1,5 @@
 // Descriptive file names for the exported parts (e.g. underware-channel-4x-w2.3mf).
-import { armWidth, BASE_HEIGHT, DEFAULTS, clampParams } from '../geometry.js';
+import { armWidth, BASE_HEIGHT, DEFAULTS, clampParams, slotZ } from '../geometry.js';
 
 /** Lengths are written with one decimal. */
 const short = (v) => +v.toFixed(1);
@@ -100,8 +100,8 @@ function untold(q) {
     if (q.holderStop !== 'none') { rounded('holderStopHeight'); unusual('holderStopThick'); }
     if (q.holderWindow) unusual('holderWindowW', 'holderWindowL');
   } else if (q.shape === 'hook') {
-    unusual('slotPos');
-    if (q.slotPos === 'mm') add('slotPosMm');
+    const at = slotZ(q), top = slotZ({ ...q, slotPos: 'top' }); // on a short hook several choices are the same place
+    if (at.zc !== top.zc || at.open !== top.open) add('slotPos', ...(q.slotPos === 'mm' ? ['slotPosMm'] : []));
   } else {
     unusual('edgeGap', 'latches');
     if (q.heightMode === 'mm') rounded('H0', ...(q.shape === 'ramp' ? ['H1'] : []));

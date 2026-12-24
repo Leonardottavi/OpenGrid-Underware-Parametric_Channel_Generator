@@ -515,6 +515,50 @@ dialog.side .list-foot { padding-bottom: max(14px, env(safe-area-inset-bottom));
 .warned { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.4; }
 .warned .ico { width: 16px; height: 16px; color: var(--danger); }
 #plNoStore { margin-top: 8px; }
+/* the summary, or what is being done in its place */
+#plSum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin-top: 6px; }
+#plSum p { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
+#plSum p:first-child { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+#plSum .spin { flex: none; }
+#plSum p:empty { display: none; }
+#plSumMore { color: var(--muted); font-size: 13px; }
+#plSum button { grid-column: 2; grid-row: 1 / span 2; }
+#plSum:focus { outline: none; }
+#plSum:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+/* what is on no plate, and the plates */
+#plOut { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+#plOut h3 { margin: 10px 0 0; font-size: 14px; }
+#plOut > .hint { margin: 0; }
+#plOut ul, #plOut ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.misfit { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; background: var(--raised); border: 1px solid var(--line); border-left: 4px solid var(--danger); border-radius: var(--r-sm); }
+.misfit > .ico { color: var(--danger); }
+.misfit > div { flex: 1; min-width: 0; }
+.misfit b { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.misfit b span { white-space: nowrap; }
+.misfit p { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.misfit .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.plate { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 10px 14px; padding: 10px 12px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); }
+.plate .head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.plate h4 { margin: 0; font-size: 14px; }
+.plate .head span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.plate .get { min-height: 30px; margin-left: auto; padding: 4px 10px; font-size: 13px; }
+.drawing { align-self: start; padding: 8px; text-align: center; background: var(--sunken); border-radius: var(--r-sm); }
+.drawing small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+/* a plate can hold 1000 parts: what is not in view is not drawn */
+.drawing div { width: min(100%, var(--tall, 232px) * var(--shape)); aspect-ratio: var(--shape); margin: 0 auto; content-visibility: auto; }
+.drawing svg { display: block; width: 100%; height: 100%; }
+.drawing path { fill: none; vector-effect: non-scaling-stroke; }
+.drawing .bed { fill: var(--raised); stroke: var(--board); stroke-width: 2px; }
+.drawing .corner { stroke: var(--muted); stroke-width: 1px; }
+.drawing .parts path { fill: var(--accent-soft); fill-rule: evenodd; stroke: var(--model); stroke-width: 1.5px; stroke-linejoin: round; }
+.drawing text { fill: var(--ink); font-size: calc(11px * var(--unit)); font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.on-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; font-size: 13px; }
+#plOut .on-it ul { gap: 6px; }
+.on-it li { display: flex; gap: 8px; }
+.on-it li b { flex: none; min-width: 2.2em; height: max-content; padding: 0 4px; border: 1px solid var(--model); border-radius: 6px; background: var(--accent-soft); font-size: 11px; line-height: 1.65; text-align: center; }
+.on-it li div { min-width: 0; overflow-wrap: anywhere; }
+.on-it small { display: block; color: var(--muted); font-size: 12px; }
+.on-it p { margin: 0; color: var(--muted); font-size: 12px; }
 .litem { display: grid; grid-template-columns: 72px 1fr auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
 .litem img, .litem .pic { width: 72px; height: 54px; object-fit: contain; background: var(--sunken); border-radius: var(--r-sm); }
 .litem .pic { display: grid; place-items: center; }
@@ -527,6 +571,7 @@ dialog.side .list-foot { padding-bottom: max(14px, env(safe-area-inset-bottom));
 .litem .acts button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .list-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); }
 .list-foot #listClear { margin-right: auto; }
+.list-foot p { flex: 1 0 100%; margin: 0; }
 
 /* a question, a message or a few fields */
 dialog.ask { width: min(480px, calc(100vw - 32px)); }
@@ -619,15 +664,18 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 }
 @media (max-width: 480px) {
   #listDownload { flex: 1 1 auto; }
+  .plate { grid-template-columns: minmax(0, 1fr); }
+  .drawing { justify-self: center; width: 100%; max-width: 280px; --tall: 264px; }
 }
 /* a phone on its side: a row of the list and the download are in view together */
 @media (max-height: 480px) {
   dialog.side > header { padding: 8px 20px 4px; }
   dialog.side .list-foot { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .drawing { --tall: clamp(110px, calc(100svh - 258px), 232px); } /* a plate and its button too */
 }
 /* the parts of the page that are new with projects and plates; the others keep their sizes */
 @media (any-pointer: coarse) {
-  .plate-set button, #plChoice select, #plChoice .numbox input { min-height: 44px; }
+  .plate-set button, #plSum button, #plOut button, #plChoice select, #plChoice .numbox input { min-height: 44px; }
   #projMain button, #notices button, dialog.ask button, #projBtn, dialog.ask .numbox input { min-height: 44px; }
   dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button, #asmBar button { min-width: 44px; }
   #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }

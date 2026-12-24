@@ -42,6 +42,11 @@ function settle({ result, error, fatal, broken, stopped }) {
 function send(job) {
   try {
     worker ??= startWorker();
+  } catch (e) { // no fault of the part: the next one would fail in the same way
+    job.reject(Object.assign(new Error(e.message), { fatal: true }));
+    return;
+  }
+  try {
     job.id = ++seq;
     worker.postMessage({ id: job.id, params: job.params, ...(job.outline && { outline: true }) });
     running = job;

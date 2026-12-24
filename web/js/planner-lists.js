@@ -9,43 +9,14 @@ import { anyOf, listNames, partName, partPlace, placeOf, problemText, routeName,
 import { hashOf } from './printlist.js';
 import { canOpenWall } from './visit.js';
 import { hasPicture, picture, symbol } from './gallery.js';
-import { h, icon, keepOpen, num, warning } from './controls.js';
+import { h, icon, keepOpen, longList, num, startOver, warning } from './controls.js';
 import { keepFocus } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const STEP = 50;   // entries drawn at first, and with each "show more"
 const QUIET = 300; // ms after the last change before pictures are asked for
 const ACCESSORIES = ['hook', 'holder', 'winder'];
 const hint = (text) => h('small', { class: 'hint' }, text);
-
-// ---------------- long lists ----------------
-const drawn = new Map(); // name of a list -> how many entries it draws
-let added = null;        // while "show more" draws a list again: { name, at, el }, the first entry it brings
-/** The next drawing of a list begins with its first entries again. */
-export const startOver = (name) => drawn.delete(name);
-/** The first entries of a list as elements and, when there are more, how many and a button for the next ones. `redraw()`
- *  draws the list again. `least`: this many entries have to be there. */
-export function longList(name, items, entry, redraw, least = 0) {
-  const count = Math.max(drawn.get(name) ?? STEP, Math.ceil(least / STEP) * STEP), left = items.length - count;
-  drawn.set(name, count);
-  const entries = items.slice(0, count).map(entry);
-  if (added?.name === name) added.el = entries[added.at];
-  if (left <= 0) return entries;
-  function more() {
-    drawn.set(name, count + STEP);
-    added = { name, at: count, el: null };
-    redraw();
-    const { el } = added;
-    added = null;
-    if (!el) return;
-    const first = el.matches('button') ? el : el.querySelector('button, summary') ?? el;
-    if (first === el && !el.matches('button')) el.setAttribute('tabindex', '-1'); // only text: it takes the focus to be read
-    first.focus();
-  }
-  return [...entries, hint(t('pjListed', { n: num(count), m: num(items.length) })),
-    h('button', { type: 'button', class: 'more', 'data-focus': `more:${name}`, onclick: more }, t('pjShowMore', { n: num(Math.min(STEP, left)) }))];
-}
 
 /** `toSelection()` puts the focus on the title of the group Selection, `edit(ids, all)` opens parts in the editor. */
 export function createLists({ plan, toSelection, edit }) {
@@ -205,7 +176,7 @@ export function createLists({ plan, toSelection, edit }) {
     /** Something else is selected. */
     drawSelected() { if (project) drawContents(); },
     /** Another project: short lists and closed rows. */
-    reset() { drawn.clear(); opened.clear(); marking = null; openNotes = []; },
+    reset() { startOver(); opened.clear(); marking = null; openNotes = []; },
     toProblems() {
       groups.problems.open = true;
       groups.problems.querySelector('summary').focus();

@@ -246,11 +246,21 @@
         </div>
       </div>
       <div id="listBody"></div>
+      <!-- what the plates hold, or what is being done, and the plates; web/js/plate-view.js fills them -->
+      <div id="plSum">
+        <p><span class="spin" hidden></span><span id="plSumText"></span></p>
+        <p id="plSumMore"></p>
+        <button id="plStop" type="button" data-i18n="stop" data-i18n-aria="plStopName" hidden>Ferma</button>
+        <button id="plRetry" type="button" data-i18n="retry" hidden>Riprova</button>
+      </div>
+      <div id="plOut"></div>
     </div>
+    <p id="plLive" class="sr" role="status"></p>
     <footer class="list-foot">
+      <p id="plWhy" hidden></p>
       <button id="listClear" type="button" data-i18n="listClear">Svuota</button>
       <button id="listStop" type="button" data-i18n="stop" data-i18n-aria="listStop" hidden>Ferma</button>
-      <button id="listDownload" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="listDownload">Scarica tutto (3MF)</span></button>
+      <button id="listDownload" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span>Scarica tutto</span></button>
     </footer>
   </dialog>
 

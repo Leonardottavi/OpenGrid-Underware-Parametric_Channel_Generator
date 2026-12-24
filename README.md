@@ -66,7 +66,8 @@ e con i pezzi Underware, quindi non devono cambiare con i parametri. L'app li of
 - **Annulla / Ripeti** (`Ctrl+Z` / `Ctrl+Y`).
 - Barra in basso sempre visibile: ingombro, misure utili, volume e peso PLA stimato, **3MF**, **STL**,
   aggiunta alla lista e link da condividere.
-- **Lista di stampa**: raccogli più pezzi (con quantità) e scaricali in **un solo 3MF**, già disposti sul piatto.
+- **Lista di stampa**: raccogli più pezzi (con quantità), scegli la stampante o la misura del piatto e scaricali già disposti:
+  **un solo 3MF**, o uno ZIP con un 3MF per ogni piatto.
 - La geometria è calcolata in un Web Worker: l'interfaccia resta fluida anche con i pezzi pesanti.
 - Tema chiaro/scuro, italiano/inglese, impaginazione per smartphone.
 

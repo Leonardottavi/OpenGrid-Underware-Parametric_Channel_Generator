@@ -68,7 +68,8 @@ them as they are.
 - **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`).
 - Bottom bar always visible: size, useful measures, volume and estimated PLA weight, **3MF**, **STL**,
   add to the list and a link to share.
-- **Print list**: collect several parts (with quantities) and download them as **one 3MF**, already laid out on the bed.
+- **Print list**: collect several parts (with quantities), choose the printer or the size of the plate and download them already
+  laid out: **one 3MF**, or a ZIP with one 3MF for each plate.
 - Geometry is computed in a Web Worker: the interface stays smooth even with heavy parts.
 - Light/dark theme, Italian/English, phone layout.
 

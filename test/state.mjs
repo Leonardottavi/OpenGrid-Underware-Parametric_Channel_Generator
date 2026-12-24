@@ -3,7 +3,6 @@
 //           entries that are still good; two open tabs keep each other's items; web/js/builder.js replaces a worker that
 //           broke, and web/js/worker.js refuses an invalid part; a 3MF is valid XML whatever the names hold; the page works
 //           by keyboard, says names, and stops a build that takes too long
-//   old:    the download of the print list as one 3MF of the list at the click, and its Stop
 //   choice: the plate and the gap that the browser keeps, alone and on the page
 //   work:   web/js/plate-work.js alone: which parts are asked for and when, and the plates that come out
 //   list:   the print list with plates on the page: what the screen shows is what the file holds, and each wait ends
@@ -17,7 +16,7 @@ import { CATEGORIES, SHAPES } from '../web/js/parts.js';
 import { openPage } from './dom.mjs';
 
 // ---------------- checks ----------------
-const GROUPS = { base: [], old: [], choice: [], work: [], list: [] };
+const GROUPS = { base: [], choice: [], work: [], list: [] };
 /** Checks that belong together. They run at the end of this file, when their group is asked for. */
 const section = (group, run) => { GROUPS[group].push(run); };
 let running = '', fail = 0, cases = 0;
@@ -500,70 +499,6 @@ section('base', async () => {
   await answerJob('newer');
   const kept = [await newer, await again('built twice')];
   check('a picture stays when an older request for it failed', () => kept, ['newer', 'newer']);
-});
-
-// The download of the list as it was at the click: every picture first, then each part once more
-section('old', async () => {
-  const file = [];
-  const openToSave = async (items) => {
-    const list = await openList(items, { download: (...args) => { file.splice(0, 2, ...args); } });
-    await serve(); // the pictures: the next job is the first part of the download
-    return list;
-  };
-  const model = () => new TextDecoder().decode(file[0]);
-
-  // "+" on both parts while the second is built: the file keeps the parts of the click, so a total taken after is wrong
-  await openToSave([A, B]);
-  $('listDownload').click();
-  answerPart(await takeJob());
-  await tick();
-  for (const row of [0, 1]) rowButton(row, '+').click();
-  await serve();
-  check('the file name of a download has the number of parts in the file', () => +file[1].match(/\d+/)[0], () => model().split('<object ').length - 1);
-
-  // one download at a time, of the list as it was at the click
-  const page = await openToSave([A, B]);
-  const addOnPage = (item) => { state.printList.add({ ...item }); page.render(); };
-  const enabledAfter = [];
-  for (const [what, act] of [
-    ['the click', () => $('listDownload').click()],
-    ['"−"', () => rowButton(0, '−').click()],
-    ['"+"', () => rowButton(1, '+').click()],
-    ['a part added', () => addOnPage(NEW)], // before Remove, which gives the page a new array
-    ['Remove', () => rowButton(1, t('remove')).click()],
-    ['Clear', () => $('listClear').click()],
-    ['a part added after Clear', () => addOnPage(NEW)],
-  ]) {
-    act();
-    if (!$('listDownload').disabled) enabledAfter.push(what);
-  }
-  await serve();
-  check('Download stays disabled while a download is prepared: enabled after', () => enabledAfter, []);
-  check('a download holds the parts and quantities of the click', () => [...model().matchAll(/<object [^>]*name="([^"]*)"/g)].map((m) => m[1]),
-    ['Elbow (1)', 'Elbow (2)', 'Elbow (3)', 'All defaults']);
-  check('Download is enabled after a finished download, list with parts', () => !$('listDownload').disabled, true);
-
-  await openToSave([A]);
-  $('listDownload').click();
-  await serve((job) => job.reply({ error: 'no part' }));
-  check('Download enabled after a failed download, list with parts', () => !$('listDownload').disabled, true);
-
-  await openList([5, 6, 7].map((radius) => ({ ...A, id: `r${radius}`, hash: `radius=${radius}` })));
-  await tick(); // the first picture is being built, the other two wait
-  $('listDownload').click();
-  const order = (await serve()).map((job) => job.params.radius);
-  check('a download is built before the pictures that wait, with none between its parts: radius of the first 4 jobs', () => order.slice(0, 4), [5, 5, 6, 7]);
-
-  await checkLater('list download when a part cannot be built: [toasts, focus back on the button]', async () => {
-    const toasts = [];
-    await openList([A], { toast: (...args) => { toasts.push(args); } });
-    await serve();
-    press('listDownload');
-    document.nextFrame();
-    (await takeJob()).reply({ error: 'no part' });
-    await tick();
-    return [toasts, document.activeElement === $('listDownload')];
-  }, () => [[[`${t('errBuild')}${A.name}: no part`, 6000]], true]);
 });
 
 // 7. newest() of the worker client, in a copy of its own: the result or the error of the newest build. The
@@ -1272,93 +1207,6 @@ section('base', async () => {
   }, [[true, false, false, true], ['', true], [true, true], [partFile(4)]]);
 });
 
-// Stop in the print list. The pictures of the two parts are there before the download starts.
-section('old', async () => {
-  await startPage();
-  await advance(1500); // the pictures of the gallery
-  if (!app) await calm();
-  const PARTS = [{ id: 'p1', name: 'First', hash: 'lengthUnits=11', at: 1 }, { id: 'p2', name: 'Second', hash: 'lengthUnits=12', at: 2 }];
-  const openParts = async () => {
-    state.printList.remove(...state.printList.all().map((x) => x.id));
-    for (const part of PARTS) state.printList.add({ ...part });
-    $('listBtn').click();
-    await serve();
-  };
-  /** The list after a stop: [toast, files, parts unchanged, download possible]. */
-  const listState = () => [$('toast').textContent, files.length, isDeepStrictEqual(state.printList.all(), PARTS), !$('listDownload').disabled];
-
-  await onStop('Stop on the part while a part of the list runs: list, message on the part, old job ended, lengths built next, file of the click, figures', async () => {
-    const { picture } = await ofPage('gallery');
-    await openParts();
-    $('listDownload').click();
-    const { worker } = await nextJob();
-    $('listDlg').close();
-    edit(4);
-    await clickFile('dl3mf');
-    for (const lengthUnits of [31, 32]) picture(`behind${lengthUnits}`, { lengthUnits });
-    await advance(5000);
-    press('stopBtn');
-    await tick();
-    const list = listState(), page = [stopMessage(), worker.terminated], next = [];
-    for (let job; next.length < 9 && (job = await nextJob());) { next.push(job.params.lengthUnits); answerPart(job); }
-    await tick();
-    return [list, page, next, [...fileNames()], figures()];
-  }, [[t('listEnded'), 0, true, true], ['', true], [4, 31, 32], [partFile(4)], [4, false]]);
-
-  await onStop('Stop in the list behind a slow build: [shown after 4999 ms, 5000 ms, Stop], list, slow build goes on, focus, figures of the slow build, jobs left, next download', async () => {
-    await openParts();
-    edit(5);
-    const slow = await nextJob();
-    $('listDownload').click();
-    const offered = [];
-    for (const ms of [4999, 1]) { await advance(ms); offered.push(isShown('listStop')); }
-    press('listStop');
-    await tick();
-    offered.push(isShown('listStop'));
-    const list = listState(), goesOn = !slow.worker.terminated, at = document.activeElement.id;
-    answerPart(slow);
-    await tick();
-    const shown = figures(), left = jobs.length;
-    $('listDownload').click();
-    for (let i = 0; i < PARTS.length; i++) await buildApp();
-    return [offered, list, goesOn, at, shown, left, [...fileNames()]];
-  }, [[false, true, false], [t('listStopped', { part: 'First' }), 0, true, true], true, 'listDownload', [5, false], 0, ['underware-print-list-2parts.3mf']]);
-
-  await onStop('Stop in the list at its second part: [shown 4999 ms after the click, 5000 ms], list, job ended, jobs left', async () => {
-    await openParts();
-    $('listDownload').click();
-    await advance(3000);
-    await buildApp();
-    const second = await nextJob();
-    const offered = [];
-    for (const ms of [1999, 1]) { await advance(ms); offered.push(isShown('listStop')); }
-    press('listStop');
-    await tick();
-    return [offered, listState(), second.worker.terminated, jobs.length];
-  }, [[false, true], [t('listStopped', { part: 'Second' }), 0, true, true], true, 0]);
-
-  const oddName = 'Cable $& $$ 5';
-  await onStop('Stop in the list at a part whose name has replacement patterns: message', async () => {
-    await openParts();
-    state.printList.update('p1', { name: oddName });
-    $('listDownload').click();
-    await advance(5000);
-    press('listStop');
-    await tick();
-    return $('toast').textContent;
-  }, t('listStopped').split('{part}').join(oddName));
-
-  await onStop('Stop in the list after it was emptied: [download possible, focus on the close button]', async () => {
-    await openParts();
-    $('listDownload').click();
-    await advance(5000);
-    $('listClear').click();
-    press('listStop');
-    await tick();
-    return [!$('listDownload').disabled, document.activeElement === $('listDlg').querySelector('[data-close]')];
-  }, [false, true]);
-});
-
 // ---------------- choice ----------------
 const START = { id: 'none', width: 250, depth: 250, height: null, corner: null, gap: 6 }; // nobody has chosen
 /** [id, name, width, depth, height, corner] */
@@ -1394,6 +1242,7 @@ section('choice', async () => {
     ['no printer named', '{"gap":10}', start10],
     ['no printer chosen', '{"plate":"none","gap":10}', start10],
     ['a printer with a size beside it', '{"plate":"mini","width":999,"height":1,"corner":[9,9]}', printer('mini')],
+    ...['none', 'constructor', 'OWN'].map((id) => [`the printer ${id} with an own size beside it`, `{"plate":"${id}","width":300,"depth":200,"gap":10}`, start10]),
     ['a size only inside __proto__', OWN('"__proto__":{"width":300,"depth":200},"gap":10'), start10],
     ...['1e999', '99', '99.99', '100.5', '1001', '-300', '"250"', '[300]', 'null', 'true'].flatMap((bad) => [
       [`the width ${bad}`, OWN(`"width":${bad},"depth":200,"gap":10`), start10],
@@ -1723,6 +1572,35 @@ section('work', async () => {
     return [lengths(await serve()), onPlates(work.state), work.state.failed.map((x) => x.item)];
   }, [[12], ['1 × 1'], [0]]);
 
+  await show('an answer without a mesh is a fault of that part: asked for, plates, failed, said of it, [its Try again, plates]', async () => {
+    const { work } = await openWork(), list = [item(11), item(12)];
+    work.set(list, PLATE);
+    const asked = lengths(await serve((job) => (job.params.lengthUnits === 11 ? job.reply({ result: { ...partOf(job.params), mesh: null } }) : answerPart(job))));
+    const { failed = [] } = work.state, got = [asked, onPlates(work.state), failed.map((x) => x.item), (await Promise.all(failed.map((x) => said(x.error)))).every((words) => words.startsWith(text('errBuild')))];
+    work.retry(list[0].hash);
+    return [...got, [lengths(await serve()), onPlates(work.state)]];
+  }, [[11, 12], ['1 × 1'], [0], true, [[11], ['0 × 1, 1 × 1']]]);
+  await show('no worker can be started: states heard, says so, sent, then with a worker: [asked for, plates]', async () => {
+    let it;
+    refusals = 20;
+    try {
+      it = await openWork();
+      it.work.set([item(11), item(12), item(13)], PLATE);
+      await serve();
+    } finally { refusals = 0; }
+    const { work, heard } = it, got = [heard.map((s) => s.kind), !!work.state.error && (await said(work.state.error)).startsWith(text('errWasm')), jobs.length];
+    work.retry();
+    return [...got, [lengths(await serve()), onPlates(work.state)]];
+  }, [['engine'], true, 0, [[11, 12, 13], ['0 × 1, 1 × 1, 2 × 1']]]);
+  await show('a job that cannot be sent is a fault of that part, not of the engine: asked for, plates, failed', async () => {
+    const { work } = await openWork(), { postMessage } = Worker.prototype;
+    try {
+      Worker.prototype.postMessage = function (job) { if (job.params.lengthUnits === 11) fault('not sent'); postMessage.call(this, job); };
+      work.set([item(11), item(12)], PLATE);
+      return [lengths(await serve()), onPlates(work.state), work.state.failed?.map((x) => x.item)];
+    } finally { Worker.prototype.postMessage = postMessage; }
+  }, [[12], ['1 × 1'], [0]]);
+
   await show('grams: a plate is rounded once and is at least 1, the total is the sum of the plates', async () => {
     const got = [];
     for (const [parts, list] of [
@@ -1768,9 +1646,9 @@ section('list', async () => {
   const { itemsOf } = await import('../web/js/printlist.js');
   /** The page with this list, its dialog open. Before that the part in the editor is there, and the pictures of the gallery.
    *  `parts` as in `made`, `plate` the kept text. Gives the parts of the list that were asked for while it was closed. */
-  const openPlates = async (items, { parts = {}, plate, closed = false } = {}) => {
+  const openPlates = async (items, { parts = {}, plate, lang, closed = false } = {}) => {
     made = parts;
-    await startPage({ 'uw-printlist': JSON.stringify(items), ...(plate && { 'uw-plate': plate }) });
+    await startPage({ 'uw-printlist': JSON.stringify(items), ...(plate && { 'uw-plate': plate }), ...(lang && { 'uw-lang': lang }) });
     if (app) throw app;
     await advance(1500);
     const early = lengths(await serve()).filter((length) => length > 10);
@@ -1945,6 +1823,34 @@ section('list', async () => {
     }, () => [words(), [false, false], [0, true], 1]);
   }
 
+  await checkLater('Clear keeps the focus: with [a download that waits, plates that are there]', async () => {
+    const at = [];
+    for (const before of [pressDownload, serve]) {
+      await openPlates([item(11), item(12)]);
+      await before();
+      press('listClear');
+      document.nextFrame();
+      await serve();
+      at.push(document.activeElement?.id);
+    }
+    return at;
+  }, ['listClear', 'listClear']);
+
+  await checkLater('a wait ends by itself while its Stop has the focus, [with a file, without one]: [Stop shown, focus in the list on what can be used]', async () => {
+    const got = [];
+    for (const parts of [{}, { 11: 'no part' }]) {
+      await openPlates([item(11)], { parts });
+      await pressDownload();
+      await advance(5000);
+      need('listStop').focus();
+      await serve();
+      document.nextFrame();
+      const at = document.activeElement;
+      got.push([isShown('listStop'), !!at?.closest('#listDlg') && at.id !== 'listDlg' && at.shown && !at.disabled]);
+    }
+    return got;
+  }, [[false, true], [false, true]]);
+
   await checkLater('a part fails while a download waits: toasts, file; how it stands there; its Try again: [asked for, not made any more, button]', async () => {
     await openPlates([item(11, { qty: 2 }), item(12)], { parts: { 11: 'no part', 12: { size: LARGE }, 13: { size: LARGE } } });
     const words = await toasts(async () => { await pressDownload(); await serve(); });
@@ -2056,6 +1962,124 @@ section('list', async () => {
     await pressEntry('plate:1');
     return [...now, [files.length, cards().length]];
   }, [[[`${LIST}3parts-plate-2-of-3.3mf`, [['Part 11 × 1']]]], 3, [0, 0]]);
+
+  for (const [what, change, key] of [
+    ['a part that is not built', (list) => list.add(item(13)), 'plate:1'],
+    ['fewer plates than that', (list) => list.remove('i12'), 'plate:2'],
+  ]) {
+    await checkLater(`a plate is pressed when the list has ${what}: it says that the plates changed, files`, async () => {
+      await openPlates([item(11), item(12)], { parts: { 11: { size: LARGE }, 12: { size: LARGE } } });
+      await serve();
+      await otherTab(change);
+      return [(await toasts(() => pressEntry(key))).map(([words]) => words), files.length];
+    }, () => [[text('plChanged')], 0]);
+  }
+
+  await checkLater('the focus while a download waits, and when the file is there: [left alone, moved by the person meanwhile]', async () => {
+    const seen = [];
+    for (const move of [() => {}, () => entry('more:i11').focus()]) {
+      await openPlates([item(11)]);
+      await pressDownload();
+      const during = document.activeElement.id;
+      move();
+      await serve();
+      document.nextFrame();
+      seen.push([during, document.activeElement.id || document.activeElement.dataset.focus, files.length]);
+    }
+    return seen;
+  }, [['plSum', 'listDownload', 1], ['plSum', 'more:i11', 1]]);
+
+  await checkLater('the plates change under a press on one: the focus after the press, [then nothing: when they are ready], [then a download that waits: meanwhile, when the file is there]', async () => {
+    const at = () => { document.nextFrame(); return document.activeElement.id || document.activeElement.dataset.focus; }, seen = [];
+    for (const act of [null, pressDownload]) {
+      await openPlates([item(11)]);
+      await serve();
+      await otherTab((list) => list.add(item(12)));
+      await pressEntry('plate:1');
+      const places = [at()];
+      if (act) { await act(); places.push(at()); }
+      await serve();
+      seen.push([...places, at(), files.length]);
+    }
+    return seen;
+  }, [['plSum', 'plate:1', 0], ['plSum', 'plSum', 'listDownload', 1]]);
+
+  // in English: Italian writes 2000 without a sign between the digits
+  await checkLater('2000 parts: written alike in the head and in the summary', async () => {
+    await openPlates(Array.from({ length: 40 }, (_, i) => item(11, { id: `i${i}`, qty: 50 })), { parts: { 11: { size: [2, 2, 2] } }, lang: 'en' });
+    await serve();
+    const words = text('listParts', { n: '2,000' });
+    return [$('listSummary').textContent === words, need('plSum').textContent.includes(words)];
+  }, [true, true]);
+
+  // ---- the drawing of a plate: one unit is one millimetre, the front edge at the bottom ----
+  /** The parts drawn on a card: { corners, lines: [[from, to]], box: [left, front, right, back] }, in mm from the front left corner of the plate. */
+  const drawnOn = (card) => card.querySelectorAll('.parts path').map((path) => {
+    const [dx, dy] = path.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+    const rings = path.getAttribute('d').split('Z').filter(Boolean).map((ring) => {
+      const numbers = ring.match(/-?[\d.]+/g).map(Number);
+      return Array.from({ length: numbers.length / 2 }, (_, i) => [numbers[2 * i] + dx, numbers[2 * i + 1] + dy]);
+    });
+    const corners = rings.flat();
+    return { corners, lines: rings.flatMap((ring) => ring.map((to, i) => [ring.at(i - 1), to])), box: [Math.min, Math.max].flatMap((pick) => [0, 1].map((k) => pick(...corners.map((c) => c[k])))) };
+  });
+  const sizeOf = ([left, front, right, back]) => [right - left, back - front];
+  /** The numbers in the drawing whose middle lies in a box: { text, middle }, the text without the sign of a turn. */
+  const numbersIn = (card, [left, front, right, back], depth) => card.querySelectorAll('.drawing text')
+    .map((el) => ({ text: el.textContent.replace('↻', '').trim(), middle: [+el.getAttribute('x'), depth - el.getAttribute('y')] }))
+    .filter(({ middle: [x, y] }) => x > left && x < right && y > front && y < back);
+  /** Whether a line enters the square that reaches `half` to each side of a point. */
+  const enters = ([from, to], middle, half) => {
+    let [start, end] = [0, 1]; // the piece of the line between the sides of the square
+    for (const k of [0, 1]) {
+      const way = to[k] - from[k], [a, b] = [middle[k] - half, middle[k] + half].map((side) => side - from[k]);
+      if (way === 0) { if (a >= 0 || b <= 0) return false; continue; }
+      start = Math.max(start, Math.min(a / way, b / way));
+      end = Math.min(end, Math.max(a / way, b / way));
+    }
+    return start < end;
+  };
+
+  // on 280 mm the mouth of a hook has a free square of 12 px: too little for two digits, enough for one
+  for (const [side, plate] of [[250], [280, '{"plate":"own","width":280,"depth":280,"height":null,"gap":6}']]) {
+    await checkLater(`narrow parts, with the outlines of the engine, a plate of ${side} mm in a drawing of 232 px: [parts drawn, numbers drawn], parts without the number that stands beside their name, or with a line in the 11 px of its letters`, async () => {
+      globalThis.self ??= {};
+      await import('../web/js/worker.js');
+      // [name, link, copies, the two sides of its box in mm, the short one first]
+      const kinds = [['Holder', 'shape=holder', 1, [51.2, 97.6]], ['Hook', 'shape=hook', 2, [27.4, 28]], ['Winder', 'shape=winder', 3, [52.3, 83.9]], ['Straight', 'lengthUnits=2', 4, [26.4, 56]]];
+      const built = {};
+      self.postMessage = ({ result }) => { built[result.params.shape] = result; };
+      for (const [, hash] of kinds) await self.onmessage({ data: { id: 1, params: clampParams(fromHash(hash)), outline: true } });
+      // the room for a number depends on the size of the drawing: here the one it has on a wide screen, not that of test/dom.mjs
+      const El = Object.getPrototypeOf(document.body), { getBoundingClientRect } = El;
+      El.getBoundingClientRect = function () { return { ...getBoundingClientRect.call(this), ...(this.closest('.drawing') && { width: 232, height: 232 }) }; };
+      try {
+        await openPlates(kinds.map(([name, hash, qty], i) => ({ id: `k${i}`, name, hash, at: i, qty })), { plate });
+        await serve((job) => job.reply({ result: built[clampParams(job.params).shape] }));
+      } finally { El.getBoundingClientRect = getBoundingClientRect; }
+      const [card] = cards(), beside = {}, faults = [], drawn = drawnOn(card);
+      for (const li of card.querySelectorAll('.on-it li')) beside[li.querySelector('div').textContent.split(' ×')[0]] = li.querySelector('b').textContent;
+      for (const { box, lines } of drawn) {
+        const sides = sizeOf(box).sort((a, b) => a - b), kind = kinds.find(([, , , want]) => want.every((mm, i) => Math.abs(mm - sides[i]) < 0.5))?.[0];
+        const inside = numbersIn(card, box, side), texts = inside.map((number) => number.text);
+        if (!kind || texts.length !== 1 || texts[0] !== beside[kind]) faults.push(`${kind ?? sides}: ${texts.join(' and ') || 'none'}, beside it ${beside[kind]}`);
+        else if (lines.some((line) => enters(line, inside[0].middle, 5.5 * side / 232))) faults.push(`${kind}: a line in its number`);
+      }
+      return [[drawn.length, card.querySelectorAll('.drawing text').length], faults];
+    }, [[10, 10], []]);
+  }
+
+  await checkLater('a part without an outline is drawn as its box, with its number: [as it is, turned]', async () => {
+    const seen = [];
+    for (const [plate, depth] of [[undefined, 250], ['{"plate":"own","width":100,"depth":200,"height":null,"gap":6}', 200]]) {
+      await openPlates([item(11)], { plate });
+      await serve((job) => job.reply({ result: { ...partOf(job.params, { size: [150, 40, 10] }), outline: null } }));
+      const [card] = cards(), [{ corners, box }] = drawnOn(card), [left, front, right, back] = box;
+      const isBox = isDeepStrictEqual(corners.map(String).sort(), [[left, front], [right, front], [right, back], [left, back]].map(String).sort());
+      seen.push([sizeOf(box), isBox, numbersIn(card, box, depth).map((number) => number.text)]);
+    }
+    return seen;
+  }, [[[150, 40], true, ['1']], [[40, 150], true, ['1']]]);
 
   await checkLater('a file that cannot be written, all plates and one: toasts, files, [list and plates as they were, button works], the next download', async () => {
     const items = [item(11), item(12)], { encode } = TextEncoder.prototype;

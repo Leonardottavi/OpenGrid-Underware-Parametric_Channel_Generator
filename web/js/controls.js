@@ -47,6 +47,37 @@ export function keepOpen(details, key, open) {
   details.addEventListener('toggle', () => { groupState[key] = details.open; saveGroups(); });
 }
 
+// ---------------- long lists ----------------
+const drawn = new Map(); // name of a list -> how many entries it draws
+let added = null;        // while "show more" draws a list again: { name, at, el }, the first entry it brings
+/** The next drawing of these lists, or without names of all, begins with their first entries again. */
+export function startOver(...names) {
+  if (!names.length) drawn.clear();
+  for (const name of names) drawn.delete(name);
+}
+/** The first entries of a list as elements and, when there are more, how many and a button for the next ones. `redraw()`
+ *  draws the list again. `least`: this many entries have to be there. `step`: entries drawn at first, and added each time. */
+export function longList(name, items, entry, redraw, least = 0, step = 50) {
+  const count = Math.max(drawn.get(name) ?? step, Math.ceil(least / step) * step), left = items.length - count;
+  drawn.set(name, count);
+  const entries = items.slice(0, count).map(entry);
+  if (added?.name === name) added.el = entries[added.at];
+  if (left <= 0) return entries;
+  function more() {
+    drawn.set(name, count + step);
+    added = { name, at: count, el: null };
+    redraw();
+    const { el } = added;
+    added = null;
+    if (!el) return;
+    const first = el.matches('button') ? el : el.querySelector('button, summary') ?? el;
+    if (first === el && !el.matches('button')) el.setAttribute('tabindex', '-1'); // only text: it takes the focus to be read
+    first.focus();
+  }
+  return [...entries, h('small', { class: 'hint' }, t('pjListed', { n: num(count), m: num(items.length) })),
+    h('button', { type: 'button', class: 'more', 'data-focus': `more:${name}`, onclick: more }, t('pjShowMore', { n: num(Math.min(step, left)) }))];
+}
+
 /** `shapes` describes the groups as SHAPES in parts.js does, `defaults` has the values that ↺ gives back. A group without a
  *  title is a plain block. A control with `own(q)` follows a value from elsewhere until it has one of its own: it says which
  *  of the two counts, and in place of ↺ a button takes its own value away. `keepField`: Enter gives the value of a number

@@ -1,4 +1,5 @@
 // STL (binary) and 3MF export for a manifold-3d Mesh ({vertProperties, triVerts, numProp}).
+import { fileName } from './naming.js';
 import { VERSION } from './version.js';
 
 export function meshToSTL(mesh) {
@@ -79,23 +80,18 @@ function itemLines(mesh, places, id) {
 }
 export const meshTo3MF = (mesh, name = 'Underware') => meshesTo3MF([{ mesh, name }], name);
 
+/** One part alone, its mesh in printing position, as '3mf' or 'stl': { name, mime, bytes }. The editor and the print list
+ *  both take it from here, so that they give the same file. */
+export function fileOfPart(mesh, params, ext) {
+  const name = fileName(params, ext);
+  return { name, mime: `model/${ext}`, bytes: ext === 'stl' ? meshToSTL(mesh) : meshTo3MF(mesh, name.slice(0, -ext.length - 1)) };
+}
+
 /** Bounding box of a mesh: { min: [x,y,z], max: [x,y,z] } */
 export function meshBounds({ vertProperties: vp, numProp: np }) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < vp.length; i += np) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], vp[i + k]); max[k] = Math.max(max[k], vp[i + k]); }
   return { min, max };
-}
-
-/** Lay parts out in rows on the print bed (gap in mm). Returns one place per part, as meshesTo3MF takes them. */
-export function arrange(bounds, bed = 250, gap = 6) {
-  let x = 0, y = 0, row = 0;
-  return bounds.map(({ min, max }) => {
-    const w = max[0] - min[0], d = max[1] - min[1];
-    if (x > 0 && x + w > bed) { x = 0; y += row + gap; row = 0; }
-    const place = { x, y, turned: false };
-    x += w + gap; row = Math.max(row, d);
-    return place;
-  });
 }
 
 // ---- files of the plates that layOut gives (web/js/plates.js) ----

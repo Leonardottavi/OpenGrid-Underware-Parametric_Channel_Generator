@@ -55,11 +55,15 @@ export function createPlateWork(onState) {
       onState(state);
     };
     asked = job;
-    // in one step with the answer: the client sends its next job right after it
-    job.promise.then((result) => { made.set(key, printed(result)); over(); }, (error) => {
+    const fail = (error) => {
       if (!error.stopped && !error.fatal) failed.set(key, error);
       over(error);
-    });
+    };
+    // in one step with the answer: the client sends its next job right after it
+    job.promise.then((result) => {
+      try { made.set(key, printed(result)); } catch (error) { fail(error); return; } // no mesh to print: a fault of the part
+      over();
+    }, fail);
   }
 
   /** The state that comes now. When a part is missing it is asked for, unless a build is out. */

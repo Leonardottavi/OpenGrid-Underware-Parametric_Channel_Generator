@@ -12,7 +12,7 @@ import { createGallery, clearPictures, withoutPictures } from './gallery.js';
 import { createPrintList, hashOf } from './printlist.js';
 import { createPlanner } from './planner.js';
 import { fileName } from './naming.js';
-import { meshToSTL, meshTo3MF } from './export.js';
+import { fileOfPart } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 import { arrows, choose, guardHeldKeys, holdFocus, passFocus, say, watchPresses } from './focus.js';
 import { PLA_DENSITY } from './plates.js';
@@ -418,9 +418,12 @@ function fileBtn(id, save) {
     }
   });
 }
-const downloadPart = (r, ext, toBytes) => download(toBytes(transformMesh(r.mesh, r.printTransform)), fileName(r.params, ext), `model/${ext}`);
-fileBtn('dlstl', (r) => downloadPart(r, 'stl', meshToSTL));
-fileBtn('dl3mf', (r) => downloadPart(r, '3mf', (mesh) => meshTo3MF(mesh, fileName(r.params, '').slice(0, -1))));
+for (const ext of ['stl', '3mf']) {
+  fileBtn(`dl${ext}`, (r) => {
+    const { name, mime, bytes } = fileOfPart(transformMesh(r.mesh, r.printTransform), r.params, ext);
+    download(bytes, name, mime);
+  });
+}
 fileBtn('shotBtn', (r) => saveLink(viewer.screenshot(), fileName(r.params, 'png')));
 /** The hash of the part shown: a holder of a project can have rails that the plain one would lose. */
 const partHash = () => hashOf(state.getParams());

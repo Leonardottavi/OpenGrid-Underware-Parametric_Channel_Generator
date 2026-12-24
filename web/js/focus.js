@@ -86,13 +86,13 @@ export function passFocus(a, b) {
   }
 }
 
-/** Call before button is disabled for a while. The result, called when it is enabled again, gives the focus back
- *  unless the user has moved on. */
-export function holdFocus(button) {
+/** Call before button is disabled for a while. The result, called when it is enabled again, gives the focus back, or to
+ *  `to` when it stays disabled, unless the user has moved on. `rest`: where the caller lets the focus rest meanwhile. */
+export function holdFocus(button, rest = null) {
   const had = document.activeElement === button;
-  return () => {
+  return (to = button) => {
     const at = document.activeElement;
-    if (had && (!at || at === document.body || at === button)) button.focus();
+    if (had && (!at || at === document.body || at === button || at === rest)) to.focus();
   };
 }
 

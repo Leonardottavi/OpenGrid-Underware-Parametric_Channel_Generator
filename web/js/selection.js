@@ -4,8 +4,7 @@ import { clampParams } from '../geometry.js';
 import { setCrossing, setRoute } from './project.js';
 import { glyphOf } from './plan-drawing.js';
 import { junctionName, listNames, partName, partPlace, placeOf, routeName, whyText } from './plan-texts.js';
-import { longList } from './planner-lists.js';
-import { createPanel, h, icon, keepOpen, num, warning } from './controls.js';
+import { createPanel, h, icon, keepOpen, longList, num, warning } from './controls.js';
 import { afterLeaving, arrows, choose, keepFocus } from './focus.js';
 import { t } from './i18n.js';
 

@@ -241,6 +241,34 @@ reading('plates: the limit', () => {
   const many = under(() => all(Array.from({ length: 65536 }, () => [{ piece: 0, x: 0, y: 0, turned: false }]), [tiny]));
   check(many === 'an error', `plates: 65536 plates in one ZIP: ${many}`);
 });
+// a file over the limit must be given up early: all of a large plate as text takes many times the memory of the file
+reading('plates: the limit while writing', () => {
+  const all = need('fileOfPlates'), single = need('fileOfPlate'), GOES_ON = 'the next object is read';
+  let read; // the parts whose points were asked for
+  const spied = (mesh, onRead = () => {}) => Array.from({ length: 10 }, (_, i) => ({ name: `${i}`, mesh: { ...mesh, get vertProperties() { read.add(i); onRead(i); return mesh.vertProperties; } } }));
+  const run = (fn) => { read = new Set(); try { fn(); return 'a file'; } catch (e) { return e.tooLarge ? 'too large' : e.message; } };
+  const large = spied({ numProp: 3, vertProperties: new Float32Array(3000), triVerts: new Uint32Array(3000) });
+  const at = (piece) => ({ piece, x: 0, y: 0, turned: false }), ten = large.map((_, i) => at(i));
+  read = new Set();
+  const one = single([[at(0)]], 0, large).bytes.length;
+  let got = run(() => single([ten], 0, large, one));
+  check(got === 'too large' && read.size <= 2, `plates: ten objects with room for one: ${got}, ${read.size} of them read`);
+  got = run(() => all(ten.map((place) => [place]), large, 2.5 * one));
+  check(got === 'too large' && read.size <= 3, `plates: ten plates with room for 2.5: ${got}, ${read.size} of them read`);
+
+  // the limit of the page: the first object says that it has so many bytes, and the few hundred before it count too
+  const { encode } = TextEncoder.prototype, two = [at(0), at(1)];
+  const parts = spied({ numProp: 3, vertProperties: new Float32Array(9), triVerts: new Uint32Array([0, 1, 2]) }, (i) => { if (i === 1) throw new Error(GOES_ON); });
+  try {
+    for (const [bytes, want] of [[499_999_000, GOES_ON], [500_000_000, 'too large']]) {
+      TextEncoder.prototype.encode = function (s) { return s.includes('<object ') ? { length: bytes } : encode.call(this, s); };
+      for (const [what, fn] of [['one plate', () => single([two], 0, parts)], ['the only plate', () => all([two], parts)], ['several plates', () => all([two, two], parts)]]) {
+        got = run(fn);
+        check(got === want, `plates: no limit given, ${what} with an object of ${bytes} bytes: ${got}, expected: ${want}`);
+      }
+    }
+  } finally { TextEncoder.prototype.encode = encode; }
+});
 
 // ---------------- file names ----------------
 const CODE = '-[0-9a-z]{6}';
@@ -287,6 +315,8 @@ const PAIRS = [
   ['shift of the left arm', { shape: 'X', widthB: 3, widthD: 2, shiftD: 1 }, { shape: 'X', widthB: 3, widthD: 2, shiftD: -1 }],
   ['snap of a hook', { shape: 'hook', hookDepth: 2 }, { shape: 'hook', hookDepth: 2, slotPos: 'bottom' }],
   ['snap of a hook in mm', { shape: 'hook', hookDepth: 2, slotPos: 'mm', slotPosMm: 20 }, { shape: 'hook', hookDepth: 2, slotPos: 'mm', slotPosMm: 30 }],
+  ['snap of a hook one cell deep, open to the other end', { shape: 'hook' }, { shape: 'hook', slotPos: 'bottom' }],
+  ['snap in the middle of a deeper hook', { shape: 'hook', hookDepth: 2 }, { shape: 'hook', hookDepth: 2, slotPos: 'center' }],
   ['holder, width of the floor opening', { shape: 'holder' }, { shape: 'holder', holderWindowW: 30 }],
   ['holder, length of the floor opening', { shape: 'holder' }, { shape: 'holder', holderWindowL: 12 }],
   ['holder, thickness of the stop', { shape: 'holder', holderDepth: 2, holderStop: 'end' }, { shape: 'holder', holderDepth: 2, holderStop: 'end', holderStopThick: 5 }],
@@ -308,6 +338,9 @@ for (const [what, p, name] of [
   ['the wall at exits that are not there', { openHeight: 4 }, 'underware-channel-2x'],
   ['a height as a multiple', { heightMode: 'mult', heightMult: 1.25 }, 'underware-channel-2x-1.25xh'],
   ['a place of the snap that is not used', { shape: 'hook', hookDepth: 2, slotPosMm: 20 }, 'underware-hook-single-1W-1g-gap10-d2'],
+  ['the snap in the middle of a hook one cell deep', { shape: 'hook', slotPos: 'center' }, 'underware-hook-single-1W-1g-gap10'],
+  ['the snap of a hook one cell deep in mm', { shape: 'hook', slotPos: 'mm', slotPosMm: 14 }, 'underware-hook-single-1W-1g-gap10'],
+  ['the usual place of the snap in mm', { shape: 'hook', hookDepth: 2, slotPos: 'mm', slotPosMm: 42 }, 'underware-hook-single-1W-1g-gap10-d2'],
   ['the thickness of a stop that is not there', { shape: 'holder', holderStopThick: 5 }, 'underware-holder-90x40-1d'],
   ['the cable of a winder', { shape: 'winder', winderCable: 5 }, 'underware-winder-3W-arm45-p18-1d'],
 ]) check(fileName(p, 'stl') === `${name}.stl`, `name: ${what} gives ${fileName(p, 'stl')}`);
