@@ -190,6 +190,11 @@ export const STRINGS = {
     pjSend: 'Manda alla lista di stampa', pjSendDo: 'Manda', pjSendProblems: 'Problemi nel progetto: {n}.', pjSendMissing: 'Punti senza pezzo, da risolvere: {n}.',
     pjSendHas: 'La lista contiene già pezzi: {n}.', pjSendAdd: 'Aggiungi a quelli', pjSendReplace: 'Sostituiscili', pjSent: 'Pezzi mandati alla lista: {n} ✓',
     pjNotSent: 'Niente è stato mandato: il browser non riesce a conservare una lista così lunga. La lista di stampa è rimasta com’era.',
+    // all parts in 3D
+    pj3d: '3D', pjViewKind: 'Vista del progetto', pjAsmName: 'Vista 3D del progetto, pezzi: {n}', pjAsmBusy: 'Pezzi pronti: {n} di {m}', pjAsmReady: 'Vista 3D pronta',
+    pjAsmStopped: 'Generazione fermata. Pezzi in vista: {n} di {m}.', pjAsmFail: 'Non generato: {part}, colonna {c}, riga {r}', pjAsmFails: 'Pezzi non generati: {n}',
+    pjCamera: 'Cosa fanno le frecce', pjCamTurn: 'Ruota', pjCamMove: 'Sposta', pjCamLeft: 'A sinistra', pjCamUp: 'In su', pjCamDown: 'In giù', pjCamRight: 'A destra',
+    pjNoGlText: 'Questo browser non può mostrare il 3D. Pianta, pezzi e lista di stampa funzionano. Per riavere il 3D prova un altro browser o attiva l’accelerazione hardware.',
     // read aloud on the plan
     pjCell: 'Colonna {c}, riga {r}: {what}', pjFree: 'libera', pjCellProblem: 'problema: {text}', pjSelected: '{a}, selezionato',
     pjSayStart: 'Percorso iniziato a colonna {c}, riga {r}', pjSayLen: 'Colonna {c}, riga {r}. Celle: {n}', pjSayEnd: '{a} finito. Celle: {n}',
@@ -387,6 +392,11 @@ export const STRINGS = {
     pjSend: 'Send to print list', pjSendDo: 'Send', pjSendProblems: 'Problems in the project: {n}.', pjSendMissing: 'Places with no part, to be solved: {n}.',
     pjSendHas: 'The list already holds parts: {n}.', pjSendAdd: 'Add to them', pjSendReplace: 'Replace them', pjSent: 'Parts sent to the list: {n} ✓',
     pjNotSent: 'Nothing was sent: the browser cannot keep a list this long. The print list is as it was.',
+    // all parts in 3D
+    pj3d: '3D', pjViewKind: 'Project view', pjAsmName: '3D view of the project, parts: {n}', pjAsmBusy: 'Parts ready: {n} of {m}', pjAsmReady: '3D view ready',
+    pjAsmStopped: 'Build stopped. Parts in view: {n} of {m}.', pjAsmFail: 'Not built: {part}, column {c}, row {r}', pjAsmFails: 'Parts not built: {n}',
+    pjCamera: 'What the arrows do', pjCamTurn: 'Turn', pjCamMove: 'Move', pjCamLeft: 'Left', pjCamUp: 'Up', pjCamDown: 'Down', pjCamRight: 'Right',
+    pjNoGlText: 'This browser cannot show 3D. The plan, the parts and the print list work. To get 3D back, try another browser or turn on hardware acceleration.',
     // read aloud on the plan
     pjCell: 'Column {c}, row {r}: {what}', pjFree: 'free', pjCellProblem: 'problem: {text}', pjSelected: '{a}, selected', pjSayStart: 'Route begun at column {c}, row {r}',
     pjSayLen: 'Column {c}, row {r}. Cells: {n}', pjSayEnd: '{a} finished. Cells: {n}', pjSayDropped: 'Route dropped', pjSayEdge: 'Edge of the board',

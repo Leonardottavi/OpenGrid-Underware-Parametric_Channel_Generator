@@ -30,6 +30,9 @@
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v4M12 17h.01"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="i-down2" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></symbol>
     <symbol id="i-front" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
@@ -89,7 +92,7 @@
     <section class="view" data-i18n-aria="viewRegion">
       <div id="canvasWrap"></div>
       <!-- in place of the canvas where 3D cannot be shown; filled after loading, so that it is read aloud -->
-      <div id="noGl" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-cube"/></svg><b id="noGlTitle"></b><span id="noGlText"></span></div>
+      <div id="noGl" class="nogl" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-cube"/></svg><b id="noGlTitle"></b><span id="noGlText"></span></div>
       <div class="vt vt-top">
         <div class="seg" id="viewMode" role="radiogroup" data-i18n-aria="viewMode">
           <button type="button" data-v="print" role="radio" data-i18n-title="viewPrintT"><span data-i18n="viewPrint">Stampa</span></button>
@@ -105,7 +108,7 @@
         <button type="button" class="icon toggle" id="dimsBtn" aria-pressed="false" data-i18n-title="dims"><svg class="ico"><use href="#i-ruler"/></svg></button>
         <button type="button" class="icon" id="shotBtn" data-i18n-title="shot"><svg class="ico"><use href="#i-camera"/></svg></button>
       </div>
-      <div id="busy" class="pill" hidden><span class="spin"></span><span><span id="busyText" data-i18n="busy">Generazione…</span><span id="slowText" data-i18n="slowBuild" hidden></span></span><button id="stopBtn" type="button" data-i18n="stop" hidden>Ferma</button></div>
+      <div id="busy" class="pill" hidden><span class="spin"></span><span><span id="busyText" data-i18n="busy">Generazione…</span><span id="slowText" class="slowtext" data-i18n="slowBuild" hidden></span></span><button id="stopBtn" type="button" data-i18n="stop" hidden>Ferma</button></div>
       <div id="stopped" class="pill" hidden><span id="stoppedText"></span><button id="retryBtn" type="button" data-i18n="retry">Riprova</button></div>
       <div id="err" class="pill err" hidden></div>
     </section>
@@ -125,6 +128,9 @@
       </div>
       <div id="pjPlan" class="plan" hidden>
         <div class="plan-bar">
+          <div class="seg" id="viewKind" role="radiogroup" data-i18n-aria="pjViewKind">
+            <button type="button" data-v="plan" role="radio" data-i18n="pjPlan">Pianta</button><button type="button" data-v="3d" role="radio" data-i18n="pj3d">3D</button>
+          </div>
           <div class="seg" id="planMode" role="radiogroup" data-i18n-aria="pjMode">
             <button type="button" data-v="draw" role="radio" data-i18n="pjDraw">Disegna</button><button type="button" data-v="select" role="radio" data-i18n="pjSelect">Seleziona</button>
           </div>
@@ -145,6 +151,37 @@
             <button type="button" class="icon" id="planFit" data-i18n-title="pjFit" data-i18n-aria="pjFit"><svg class="ico"><use href="#i-fit"/></svg></button>
           </div>
           <div id="planStep" class="vt vt-bottom" hidden><span id="planHint"></span><button id="planDone" class="primary" type="button" data-i18n="pjDone">Fine</button><button id="planCancel" type="button" data-i18n="pjCancel">Annulla</button></div>
+        </div>
+        <div id="asm" class="asm" hidden>
+          <div id="asmWrap"></div>
+          <!-- in place of the canvas where 3D cannot be shown; web/js/assembly.js fills it, so that it is read aloud -->
+          <div id="asmNoGl" class="nogl" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-cube"/></svg><b id="asmNoGlTitle"></b><span id="asmNoGlText"></span></div>
+          <div class="plan-top"><div id="asmEmpty" class="vt" data-i18n="pjPartsNone" hidden></div></div>
+          <div class="pills">
+            <div id="asmBusy" class="pill" hidden><span class="spin"></span><span><span id="asmText"></span><span id="asmSlow" class="slowtext" data-i18n="slowBuild" hidden></span></span><button id="asmStop" type="button" data-i18n="stop" hidden>Ferma</button></div>
+            <div id="asmStopped" class="pill" hidden><span id="asmStoppedText"></span><button id="asmRetry" type="button" data-i18n="retry">Riprova</button></div>
+            <div id="asmErr" class="pill err" hidden></div>
+          </div>
+          <div id="asmBar" class="vt vt-bottom">
+            <div>
+              <button type="button" class="icon" data-view="iso" data-i18n-title="vIso" data-i18n-aria="vIso"><svg class="ico"><use href="#i-cube"/></svg></button>
+              <button type="button" class="icon" data-view="front" data-i18n-title="vFront" data-i18n-aria="vFront"><svg class="ico"><use href="#i-front"/></svg></button>
+              <button type="button" class="icon" data-view="top" data-i18n-title="vTop" data-i18n-aria="vTop"><svg class="ico"><use href="#i-top"/></svg></button>
+            </div>
+            <div>
+              <button type="button" class="icon" id="asmOut" data-i18n-title="pjZoomOut" data-i18n-aria="pjZoomOut"><svg class="ico"><use href="#i-minus"/></svg></button>
+              <button type="button" class="icon" id="asmIn" data-i18n-title="pjZoomIn" data-i18n-aria="pjZoomIn"><svg class="ico"><use href="#i-plus"/></svg></button>
+            </div>
+            <div>
+              <div class="seg" id="asmDoes" role="radiogroup" data-i18n-aria="pjCamera">
+                <button type="button" data-v="turn" role="radio" data-i18n="pjCamTurn">Ruota</button><button type="button" data-v="move" role="radio" data-i18n="pjCamMove">Sposta</button>
+              </div>
+              <button type="button" class="icon" data-way="left" data-i18n-title="pjCamLeft" data-i18n-aria="pjCamLeft"><svg class="ico"><use href="#i-left"/></svg></button>
+              <button type="button" class="icon" data-way="up" data-i18n-title="pjCamUp" data-i18n-aria="pjCamUp"><svg class="ico"><use href="#i-up"/></svg></button>
+              <button type="button" class="icon" data-way="down" data-i18n-title="pjCamDown" data-i18n-aria="pjCamDown"><svg class="ico"><use href="#i-down2"/></svg></button>
+              <button type="button" class="icon" data-way="right" data-i18n-title="pjCamRight" data-i18n-aria="pjCamRight"><svg class="ico"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
         </div>
         <span id="planKeys" class="sr"></span>
         <div id="planSay" class="sr" role="status"></div>

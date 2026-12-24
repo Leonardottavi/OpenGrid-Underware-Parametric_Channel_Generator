@@ -1,4 +1,5 @@
-// 3D preview: the part, the openGrid cell grid, dimension lines and two orientations:
+// What every 3D view of the page is made of, and the preview of one part with the openGrid cell grid, dimension lines and
+// two orientations. All parts of a project together are in assembly.js.
 //  - "print": as in the exported file (ramps tilted with the floor on the bed);
 //  - "mount": as it hangs under the openGrid board (accessories turned so their plate faces up).
 import * as THREE from 'three';
@@ -6,6 +7,9 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 
 const MOUNT_TURNED = new Set(['hook', 'holder', 'winder']);
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/** Is the page in the dark theme? */
+export const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes('dark');
 
 /** manifold mesh -> flat-shaded three.js geometry (+ the indexed one for the edges) */
 export function toGeometry(mesh) {
@@ -25,11 +29,11 @@ export const noViewer = () => ({
   show() {}, setMode() {}, getMode: () => 'print', setGrid() {}, setDims() {}, frame() {}, marker() {}, applyTheme() {}, screenshot: () => '',
 });
 
-export function createViewer(wrap, { onPick, onHover } = {}) {
+/** What each 3D view of the page has: a canvas in `wrap`, a camera with Z up and its controls, light, and frames on demand.
+ *  onSize(): the canvas has a size, the first or another one. onFrame(): a frame was drawn. It can throw without WebGL. */
+export function createStage(wrap, { onSize, onFrame } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   wrap.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 6000);
@@ -40,12 +44,92 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x404a44, 1.5);
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.55);
+  scene.add(hemi, sun, sun.target, fill);
+
+  function resize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return; // hidden: a camera set for no size has no place, and keeps none
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    onSize?.();
+    requestFrame();
+  }
+
+  // Drawing on demand: whatever changes the picture calls requestFrame(), and the loop sleeps in between.
+  const SETTLE = 60; // updates that spend the damping: 0.88^60 leaves less than a thousandth of it
+  let pending = 0, stale = false, settling = 0;
+  const wake = () => { pending ||= requestAnimationFrame(loop); };
+  function requestFrame() { stale = true; wake(); }
+  function settle() { settling = SETTLE; wake(); }
+  function loop() {
+    pending = 0;
+    controls.update(); // emits 'change' if the camera moved
+    if (stale && wrap.clientWidth) { // a hidden view is drawn when it is shown again and gets its size
+      stale = false;
+      renderer.render(scene, camera);
+      onFrame?.();
+    }
+    if (settling > 0) { settling--; wake(); }
+  }
+  controls.addEventListener('change', () => { requestFrame(); settle(); });
+  // a drag against a pole emits no 'change' but stores damping, which would hold back the way out
+  renderer.domElement.addEventListener('pointermove', (e) => { if (e.buttons) settle(); });
+
+  /** The colour behind everything, from the theme. */
+  function background() {
+    renderer.setClearColor(new THREE.Color(cssVar('--view')));
+    requestFrame();
+  }
+  // three has rebuilt its own state by now, all but the clear colour
+  renderer.domElement.addEventListener('webglcontextrestored', background);
+
+  /** Look at a box along `direction`, which goes from it to the camera, with all of it in view: at its middle and from as far
+   *  as it can also be turned there or, with `room`, from as near as it fits. `room`: how far from the middle of the picture
+   *  it may reach [to the sides, up, down], where 1 is the edge. */
+  function look(box, direction, room = null) {
+    const c = box.getCenter(new THREE.Vector3()), out = new THREE.Vector3(...direction).normalize();
+    const angle = (deg) => THREE.MathUtils.degToRad(deg / 2);
+    let d;
+    if (room) {
+      const right = new THREE.Vector3().crossVectors(camera.up, out).normalize(), up = new THREE.Vector3().crossVectors(out, right);
+      const high = Math.tan(angle(camera.fov)), [beside, above, below] = [room[0] * high * camera.aspect, room[1] * high, room[2] * high];
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(
+        i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c));
+      /** Along one axis of the picture: the least distance, and where the camera then stands on it. */
+      const fit = (axis, more, less) => {
+        const hi = Math.max(...corners.map((p) => p.dot(axis) + p.dot(out) * more)), lo = Math.min(...corners.map((p) => p.dot(axis) - p.dot(out) * less));
+        return { least: (hi - lo) / (more + less), at: (far) => (hi + lo - far * (more - less)) / 2 };
+      };
+      const x = fit(right, beside, beside), y = fit(up, above, below);
+      d = Math.max(x.least, y.least);
+      c.addScaledVector(right, x.at(d)).addScaledVector(up, y.at(d));
+    } else {
+      d = box.getBoundingSphere(new THREE.Sphere()).radius / Math.sin(angle(Math.min(camera.fov, camera.fov * camera.aspect))) * 1.08 + 10;
+    }
+    camera.position.copy(c).addScaledVector(out, d);
+    controls.target.copy(c);
+    controls.update();
+  }
+
+  background();
+  new ResizeObserver(resize).observe(wrap);
+  return { renderer, scene, camera, controls, sun, fill, requestFrame, background, look };
+}
+
+export function createViewer(wrap, { onPick, onHover } = {}) {
+  let sized = false;
+  const { renderer, scene, camera, sun, fill, requestFrame, background, look } = createStage(wrap, {
+    onSize() { if (!sized) { sized = true; frame('iso', true); } }, // a part that came before there was a size
+    onFrame: placeLabels,
+  });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
-  const fill = new THREE.DirectionalLight(0xffffff, 0.55);
   fill.position.set(220, 160, 60);
-  scene.add(hemi, sun, sun.target, fill);
 
   const material = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2 });
@@ -73,29 +157,16 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   let current = null; // { result, gridOx }
 
   function applyTheme() {
-    renderer.setClearColor(new THREE.Color(cssVar('--view')));
+    background();
     material.color.set(cssVar('--model'));
     markerMat.color.set(cssVar('--exit'));
     gridMat.color.set(cssVar('--grid'));
     boardMat.color.set(cssVar('--board'));
     dimMat.color.set(cssVar('--dim'));
-    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+    const dark = isDark();
     edgeMat.opacity = dark ? 0.4 : 0.18;
     shadowMat.opacity = dark ? 0.35 : 0.16;
-    requestFrame();
   }
-
-  let sized = false;
-  function resize() {
-    const w = wrap.clientWidth, h = wrap.clientHeight;
-    if (!w || !h) return; // hidden: a camera set for no size has no place, and keeps none
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    if (!sized) { sized = true; frame('iso', true); } // a part that came before there was a size
-    requestFrame();
-  }
-  new ResizeObserver(resize).observe(wrap);
 
   const box = () => new THREE.Box3().setFromObject(meshObj ?? modelGroup);
 
@@ -204,38 +275,15 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   let framedKey = '';
   function frame(kind = 'iso', force = false) {
     if (!meshObj) return;
-    const b = box(), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+    const b = box(), sz = b.getSize(new THREE.Vector3());
     const size = Math.max(sz.x, sz.y, sz.z);
     const key = `${mode}:${Math.round(size / 20)}`;
     if (!force && key === framedKey) return;
     framedKey = key;
-    const rad = b.getBoundingSphere(new THREE.Sphere()).radius;
-    const fit = Math.min(camera.fov, camera.fov * camera.aspect) / 2;
-    const d = rad / Math.sin(THREE.MathUtils.degToRad(fit)) * 1.08 + 10;
     const below = mode === 'mount' ? -1 : 1; // mounted parts are seen from under the desk
     const dirs = { iso: [0.9, -1.1, 0.85 * below], front: [0, -1, 0.0001 * below], top: [0.0001, -0.0001, below] };
-    camera.position.copy(c).add(new THREE.Vector3(...dirs[kind]).normalize().multiplyScalar(d));
-    controls.target.copy(c);
-    controls.update();
+    look(b, dirs[kind]);
   }
-
-  // Drawing on demand: whatever changes the picture calls requestFrame(), and the loop sleeps in between.
-  const SETTLE = 60; // updates that spend the damping: 0.88^60 leaves less than a thousandth of it
-  let pending = 0, stale = false, settling = 0;
-  const wake = () => { pending ||= requestAnimationFrame(loop); };
-  function requestFrame() { stale = true; wake(); }
-  function settle() { settling = SETTLE; wake(); }
-  function loop() {
-    pending = 0;
-    controls.update(); // emits 'change' if the camera moved
-    if (stale) {
-      stale = false;
-      renderer.render(scene, camera);
-      placeLabels();
-    }
-    if (settling > 0) { settling--; wake(); }
-  }
-  controls.addEventListener('change', () => { requestFrame(); settle(); });
 
   // picking (side exits): reports the hit point in the part's own frame
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -249,13 +297,9 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   }
   let downAt = null;
   const el = renderer.domElement;
-  // three has rebuilt its own state by now, all but the clear colour
-  el.addEventListener('webglcontextrestored', applyTheme);
   el.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
   el.addEventListener('pointermove', (e) => {
-    // a drag against a pole emits no 'change' but stores damping, which would hold back the way out
-    if (e.buttons) settle();
-    else if (onHover) el.style.cursor = onHover(hit(e)) ? 'pointer' : '';
+    if (!e.buttons && onHover) el.style.cursor = onHover(hit(e)) ? 'pointer' : '';
   });
   el.addEventListener('pointerleave', () => onHover?.(null));
   el.addEventListener('pointerup', (e) => {
@@ -265,7 +309,6 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
   });
 
   applyTheme();
-  resize();
 
   return {
     show(result, gridOx = 0) {

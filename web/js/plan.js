@@ -33,8 +33,9 @@ const middleOf = ({ from, to }) => from.map((n, i) => n + Math.sign(to[i] - n) *
 const cellCount = (points) => points.reduce((n, p, i) => (i ? n + Math.abs(p[0] - points[i - 1][0]) + Math.abs(p[1] - points[i - 1][1]) : 1), 0);
 
 /** `change(fn, key)` asks for a change: true when it was made, else it has said why. `locked()`: the project can only be
- *  looked at. `onSelect()`: the selection, the mode or the step is another one. */
-export function createPlan({ change, locked, onSelect }) {
+ *  looked at. `toPlan()`: the plan has to be seen now, because a step begins or it gets the focus. `onSelect()`: the selection,
+ *  the mode or the step is another one. */
+export function createPlan({ change, locked, toPlan, onSelect }) {
   const svg = $('plan'), scroll = $('planScroll'), view = $('planView'), sheet = $('planSheet');
   const drawing = createDrawing(svg, sheet, { cols: $('planCols'), rows: $('planRows') });
   const modes = $('planMode').querySelectorAll('button'), coarse = matchMedia('(any-pointer: coarse)');
@@ -295,6 +296,7 @@ export function createPlan({ change, locked, onSelect }) {
     cancel();
     const base = project, cell = cursor, make = (at) => addPart(base, { cell: at.cell, turn: at.turn, params });
     if (!canAdd(() => make({ cell, turn: 0 }))) return false;
+    toPlan();
     open({
       kind: 'place', key: 'place', cell, turn: 0, follow: () => null, apply: make, partId: (p) => p.parts.at(-1).id,
       thing: (p) => ({ kind: 'part', id: p.parts.at(-1).id }), said: (thing) => t('pjSayPlaced', { a: nameOf(thing), ...placeOf(cursor) }),
@@ -441,6 +443,7 @@ export function createPlan({ change, locked, onSelect }) {
   let isPressed = false;      // the focus comes from a press, which needs no outline
 
   function focus() {
+    toPlan();
     $('planArea').scrollIntoView({ block: 'nearest' });
     svg.focus({ preventScroll: true });
   }
@@ -653,6 +656,12 @@ export function createPlan({ change, locked, onSelect }) {
       setName();
       paint();
     },
+    /** The plan can be seen again: what is selected, or the cursor, is in view. A hidden plan has no size to scroll in. */
+    back() {
+      paint();
+      if (fit) setSize(fit());
+      reveal(focusCell());
+    },
     /** Something is being drawn, moved or placed. */
     isBusy: () => !!(step || gesture),
     selection: () => chosen,
@@ -667,10 +676,10 @@ export function createPlan({ change, locked, onSelect }) {
     },
     stretch: () => stretchNo,
     setStretch(n) { cancel(); stretchNo = n; paint(); onSelect(); },
-    begin(what) { if (begin(what)) { reveal(onBoard(step.cell)); say('step', t('pjMoveHint')); } focus(); },
+    begin(what) { toPlan(); if (begin(what)) { reveal(onBoard(step.cell)); say('step', t('pjMoveHint')); } focus(); },
     place: placePart,
-    turn() { if (step && step.turn === undefined) cancel(); turnChosen(); focus(); },
-    remove() { remove(); focus(); },
+    turn() { toPlan(); if (step && step.turn === undefined) cancel(); turnChosen(); focus(); },
+    remove() { toPlan(); remove(); focus(); },
     cancel, focus, say,
   };
 }

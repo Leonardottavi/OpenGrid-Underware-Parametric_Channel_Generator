@@ -159,8 +159,9 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
     if (chosen.kind === 'junction') return crossing(now().layout.junctions.find((j) => String(j.cell) === String(chosen.cell)));
     return { route, part, place }[chosen.kind](chosen.id);
   }
-  /** The group for what is selected now. */
+  /** The group for what is selected now. While the plan is not shown it cannot take the focus. */
   function draw() {
+    const home = $('planView').hidden ? title : $('plan');
     const chosen = plan.selection(), chosenRoute = chosen?.kind === 'route' ? now().project.routes.find((r) => r.id === chosen.id) : null;
     const isMore = document.activeElement?.dataset?.focus?.startsWith('more:');
     keepFocus(body, () => {
@@ -168,8 +169,8 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
       for (const drawValue of drawValues) drawValue(chosenRoute);
       between.replaceChildren(...(chosenRoute ? sideButton(chosenRoute) : []));
       foot.replaceChildren(...(chosenRoute ? [...crossingsOf(chosen.id), h('div', { class: 'acts' }, removeButton())] : []));
-    }, () => (isMore ? title : $('plan')));
-    if ([width, wallHeight].some((root) => root.hidden && root.contains(document.activeElement))) $('plan').focus({ preventScroll: true });
+    }, () => (isMore ? title : home));
+    if ([width, wallHeight].some((root) => root.hidden && root.contains(document.activeElement))) home.focus({ preventScroll: true });
   }
   return {
     draw,

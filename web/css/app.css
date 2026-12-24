@@ -333,10 +333,24 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .plan-top .vt { position: static; max-width: 60ch; padding: 8px 12px; }
 #planStep { flex-wrap: wrap; justify-content: center; gap: 4px 8px; width: max-content; max-width: calc(100% - 24px); padding: 6px 12px; }
 
+/* the project in 3D, in the place of the plan */
+.asm { position: relative; flex: 1; min-height: 0; }
+#asmWrap { position: absolute; inset: 0; }
+#asmWrap canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+/* its signs stand below each other: none may cover the button of another */
+.pills { position: absolute; top: 12px; left: 12px; right: 12px; display: grid; justify-items: end; gap: 8px; pointer-events: none; }
+.pills .pill { position: static; max-width: min(420px, 100%); pointer-events: auto; }
+.pills .err { white-space: pre-line; }
+#asmBar { flex-wrap: wrap; justify-content: center; gap: 4px 12px; width: max-content; max-width: calc(100% - 24px); }
+#asmBar > div { display: flex; align-items: center; gap: 2px; }
+#asmBar .seg { margin-right: 4px; }
+.asm .seg button { min-width: 64px; min-height: 36px; }
+#asmBar button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
 /* the group Selection */
 #pjSel .gbody { gap: 10px; }
 #pjSel .gbody .gbody { padding: 0; }
-.flat { display: contents; } /* its content stands in the group itself */
+#pjSelBody > .flat { display: contents; } /* its content stands in the group itself */
 .ctl-head .follow { margin-left: auto; min-height: 28px; padding: 2px 8px; font-size: 12px; }
 #pjSel button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .crossings { display: grid; gap: 6px; }
@@ -412,16 +426,16 @@ input[type=range][aria-disabled="true"] { opacity: .4; }
   padding: 7px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px;
 }
 /* a pill with a sentence and a button */
-.pill.slow, #stopped { border-radius: var(--radius); max-width: min(420px, calc(100% - 24px)); }
+.pill.slow, #stopped, #asmStopped { border-radius: var(--radius); max-width: min(420px, calc(100% - 24px)); }
 .pill button { flex: none; }
-#slowText { display: block; color: var(--muted); }
+.slowtext { display: block; color: var(--muted); }
 .pill.err { color: var(--danger); max-width: 60%; border-radius: var(--radius); }
 .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* in place of the canvas, without 3D */
-#noGl { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; max-width: 46ch; margin: 0 auto; padding: 20px; text-align: center; }
-#noGl .ico { width: 32px; height: 32px; color: var(--muted); }
-#noGl b { font-size: 16px; }
+.nogl { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; max-width: 46ch; margin: 0 auto; padding: 20px; text-align: center; }
+.nogl .ico { width: 32px; height: 32px; color: var(--muted); }
+.nogl b { font-size: 16px; }
 .dimlabels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .dimlabels span {
   position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600;
@@ -545,6 +559,14 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .panel { border-right: 0; }
   .pview { flex: none; height: clamp(320px, 56svh, 560px); }
   .plan-bar { padding: 6px 10px; }
+  .plan-bar .seg button { min-width: 44px; padding: 4px 12px; }
+  /* in 3D the camera buttons stand below the picture, which keeps its height */
+  .pview.solid { height: auto; }
+  .solid .asm { flex: none; }
+  .solid #asmWrap { position: relative; height: clamp(260px, 48svh, 560px); }
+  #asmBar { position: static; transform: none; width: auto; max-width: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--panel); backdrop-filter: none; padding: 6px 10px; }
+  .asm.flat #asmWrap { display: none; }
+  .asm.flat .pills { position: static; }
   .plan-bar #pjAdd { margin-left: auto; min-width: 44px; padding: 0 12px; }
   .plan-bar #pjAdd span { display: none; }
   .bare .pview { height: auto; min-height: calc(100svh - 105px); }
@@ -574,7 +596,7 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 /* the parts of the page that are new with projects; the others keep their sizes */
 @media (any-pointer: coarse) {
   #projMain button, #notices button, dialog.ask button, #projBtn, dialog.ask .numbox input { min-height: 44px; }
-  dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button { min-width: 44px; }
+  dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button, #asmBar button { min-width: 44px; }
   #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }
   #pjSel .stepper .st { height: 44px; }
   #pjSel .switch, #projMain .group > summary { min-height: 44px; }

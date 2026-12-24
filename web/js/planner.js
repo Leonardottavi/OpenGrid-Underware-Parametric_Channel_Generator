@@ -1,6 +1,6 @@
 // The Project side of the page: start box, settings, dialogs, files, notices, the sending to the print list and the visits
-// of its parts to the editor. The plan is in plan.js, the group Selection in selection.js, the lists in planner-lists.js,
-// and what a change in the editor means in visit.js.
+// of its parts to the editor. The plan is in plan.js, the 3D view in assembly.js, the group Selection in selection.js, the
+// lists in planner-lists.js, and what a change in the editor means in visit.js.
 // The project, its steps and its kept copy belong to project-store.js: this file asks it for a change and draws what it
 // holds. Names come from files and from other tabs, so they go into the page as text only.
 import { DEFAULTS } from '../geometry.js';
@@ -11,13 +11,14 @@ import { createPlan, partName } from './plan.js';
 import { placeOf } from './plan-texts.js';
 import { createSelection } from './selection.js';
 import { createLists, longList, startOver } from './planner-lists.js';
+import { createAssembly } from './assembly.js';
 import { itemsOf } from './printlist.js';
 import { leavePart, printList, refresh, showPart, visitPart } from './state.js';
 import { openVisit, visitChange, visitView } from './visit.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
 import { createPanel, h, icon, num, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
-import { afterLeaving, keepFocus, passFocus, say, watchPresses } from './focus.js';
+import { afterLeaving, arrows, choose, keepFocus, passFocus, say, watchPresses } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -103,9 +104,10 @@ function projectFields(prefix, get, change) {
   return { inputs: [name, sides.cols, sides.rows], draw, takeAll() { for (const one of Object.values(take)) one(); } };
 }
 
-/** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page; `onState()`
- *  is called when steps or the lock can have changed, `onSent()` when the print list has. */
-export function createPlanner({ toast, download, showSide, focusView, onState, onSent }) {
+/** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page; `view3d`:
+ *  can this browser show 3D, as far as the page knows? `onState()` is called when steps or the lock can have changed,
+ *  `onSent()` when the print list has. */
+export function createPlanner({ toast, download, showSide, focusView, view3d, onState, onSent }) {
   const store = createStore({ derive, prune });
   watchPresses();
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
@@ -131,9 +133,31 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
     if (go()) plan.say('step', t(said));
     else if (locked()) refuse();
   }
-  const plan = createPlan({ change, locked, onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
+  const plan = createPlan({ change, locked, toPlan: () => showView('plan'), onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
   const selection = createSelection({ plan, change, locked, edit, now: () => store, controls: ROUTE_CONTROLS });
   const lists = createLists({ plan, toSelection: () => selection.focus(), edit });
+
+  // ---------------- plan or 3D ----------------
+  const assembly = createAssembly({ view3d }), kinds = $('viewKind').querySelectorAll('button');
+  let kind = 'plan';
+  choose(kinds, (b) => b.dataset.v === kind);
+  /** Show the plan or the parts in 3D. The plan is where changes are made, so whatever needs it comes here first. */
+  function showView(next) {
+    if (next === kind) return;
+    plan.cancel();
+    kind = next;
+    const is3d = kind === '3d';
+    choose(kinds, (b) => b.dataset.v === kind);
+    for (const id of ['planMode', 'pjAdd', 'planView']) $(id).hidden = is3d;
+    $('planArea').classList.toggle('solid', is3d);
+    if (is3d) assembly.show(store.project, store.layout);
+    else {
+      assembly.hide();
+      if (store.project && !isOther) plan.back();
+    }
+  }
+  for (const b of kinds) b.addEventListener('click', () => showView(b.dataset.v));
+  arrows($('viewKind'), () => kinds);
 
   /** Put another project in the place of this one. What is not in a file yet can be saved first. */
   async function replace(next, clean) {
@@ -366,7 +390,7 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
         onPress(button, () => answer(v));
         return button;
       })));
-    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $(visit ? 'pjBack' : 'plan'));
+    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $(visit ? 'pjBack' : kind === '3d' ? 'projBtn' : 'plan'));
   }
   function answer(v) {
     if (v === 'save') save();
@@ -454,8 +478,10 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
     $('projMain').classList.toggle('bare', !project);
     for (const id of ['projBtn', 'pjPanel', 'pjPlan']) $(id).hidden = !project;
     drawStart();
+    if (!project || isOther) showView('plan');
     if (project && isOther) { lists.reset(); plan.open(project, store.layout); } else if (project) plan.draw(project, store.layout);
     isOther = !project;
+    if (kind === '3d') assembly.show(project, store.layout);
     afterLeaving(drawAround);
   }
   store.onChange(() => { if (visit) followVisit(); else { render(); onState(); } });
@@ -477,6 +503,7 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
       const from = store.visit; // null when the version of another tab has ended the visit
       endVisit();
       shown = true;
+      if (from) showView('plan');
       render();
       if (!from) return;
       const { parts: [id] } = from, part = store.layout.parts.find((p) => p.id === id);
@@ -485,6 +512,7 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
     },
     hide() {
       plan.cancel();
+      assembly.hide();
       stopReading();
       closeDialogs();
       if (visit) drawNotices(); else clearNotices();
@@ -505,6 +533,9 @@ export function createPlanner({ toast, download, showSide, focusView, onState, o
       endVisit();
       clearNotices();
     },
-    key(e) { if ((e.key === 'g' || e.key === 'G') && store.project) $('pjAdd').click(); },
+    key(e) {
+      if ((e.key === 'g' || e.key === 'G') && store.project) $('pjAdd').click();
+      else if (kind === '3d') assembly.key(e.key);
+    },
   };
 }
