@@ -621,6 +621,27 @@ check('side: a part that was built while Project was shown is in view afterwards
   return seen;
 }, [true, true]);
 
+check('side: the pictures of the gallery are made while Part is shown: jobs in Part, in Project, in Add part, in Project again, back in Part', async () => {
+  await start({ hash: '#shape=L', stored: keep(TURN) });
+  await answerAll();
+  await advance(2000);
+  const waiting = [jobs.length];
+  await pick('side', 'project');
+  await answer(jobs.shift()); // the one that had begun
+  await advance(2000);
+  waiting.push(jobs.length);
+  await use('pjAdd');
+  waiting.push(jobs.length);
+  await answerAll();
+  await escape();
+  await advance(2000);
+  waiting.push(jobs.length);
+  await pick('side', 'part');
+  await advance(2000);
+  waiting.push(jobs.length);
+  return waiting;
+}, [1, 0, 1, 0, 1]);
+
 // ---------------- plan ----------------
 const routes = () => kept().routes.map((r) => r.points);
 const route = (n) => text('pjRouteN', { n });
@@ -709,6 +730,54 @@ check('plan: an open route is dropped by Escape: [said, writes]; by undo, which 
   await undoKey();
   return [dropped, first, kept().routes.length];
 }, [[true, 0], 1, 0]);
+
+check('plan: another stretch chosen while one is being moved ends that move: [still open, writes, chosen], then the other one moves', async () => {
+  await selectedTurn();
+  await useEntry('act:stretch');
+  await right(2);
+  await useEntry('stretch:1');
+  const ended = [isShown('planStep'), writesOf('uw-project'), need('pjSel').querySelector('output').textContent];
+  await useEntry('act:stretch');
+  await up(1);
+  await plan('Enter');
+  return [ended, routes()];
+}, [[false, 0, '2 / 2'], [[[1, 1], [1, 4], [6, 4]]]]);
+check('plan: Delete in the panel while a new route is open drops that and nothing else: [said, still open, writes], routes', async () => {
+  await selectedTurn();
+  await pick('planMode', 'draw');
+  await toCell(8, 1, [1, 1]);
+  await plan('Enter');
+  await right(2);
+  const said = await hear(() => useEntry('act:delete'));
+  return [[said.includes(text('pjSayDropped')), isShown('planStep'), writesOf('uw-project')], routes()];
+}, [[true, false, 0], [BEND]]);
+
+/** Send a pointer event to the middle of a cell. Every element has the same size here, so the plan fills its box. */
+async function pointer(type, [column, row]) {
+  const [x, y, width, height] = need('plan').getAttribute('viewBox').split(' ').map(Number), box = $('plan').getBoundingClientRect();
+  $('plan').fire(`pointer${type}`, {
+    pointerId: 1, pointerType: 'mouse', button: 0,
+    clientX: (((column + 0.5) * 28 - x) / width) * box.width, clientY: (((row + 0.5) * 28 - y) / height) * box.height,
+  });
+  await tick();
+}
+for (const [what, cell, make] of [
+  ['a handle', [6, 5], async () => { reach(need('plan')); await drawBend(); }],
+  ['a placed part', [0, 0], async () => { await use('pjAdd'); await useEntry('add:s'); }],
+]) {
+  check(`plan: undo while ${what} is held ends the drag: [selected before, after], [routes, parts, still open]`, async () => {
+    await open(project());
+    await make();
+    await plan('Enter');
+    await pick('planMode', 'select');
+    const selected = [isShown('pjSel')];
+    await pointer('down', cell);
+    await undoKey();
+    selected.push(isShown('pjSel'));
+    for (const type of ['move', 'up']) await pointer(type, [8, 6]);
+    return [selected, [kept().routes, kept().parts, isShown('planStep')]];
+  }, [[true, false], [[], [], false]]);
+}
 
 check('plan: a part is placed, moved and turned: [dialog closed, focus], [placed, moved, turned are said], stored after each', async () => {
   await open(project());

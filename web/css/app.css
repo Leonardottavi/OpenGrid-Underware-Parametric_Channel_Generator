@@ -85,7 +85,7 @@ button.toggle[aria-pressed="true"] { color: var(--accent); background: var(--acc
   display: flex; align-items: center; gap: 16px; padding: 8px 14px;
   background: var(--panel); border-bottom: 1px solid var(--line); min-height: 58px;
 }
-.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.brand { flex: none; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; } /* a long project name must not push it together */
 .brand svg { width: 32px; height: 32px; flex: none; }
 .brand svg rect { fill: var(--accent); }
 .brand svg path { fill: none; stroke: var(--accent-ink); stroke-width: 3; stroke-linecap: round; }
@@ -249,26 +249,94 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .dock-actions #addList { padding: 0 10px; }
 .dock-actions #share { border-color: var(--line-strong); background: var(--raised); }
 
-/* ---------- project: the board, with the panel in the first column ---------- */
+/* ---------- project: the plan, with the panel in the first column ---------- */
 .pview { position: relative; grid-area: 1 / 2; background: var(--view); min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 #pjPanel { grid-area: 1 / 1; }
 #projMain.bare { grid-template-columns: 1fr; }
 .bare .pview { grid-area: 1 / 1; overflow: auto; padding: 16px; }
-.pview:focus-visible { outline: none; }
-.pview:focus-visible::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; }
-.board { width: 100%; height: 100%; }
-.board svg { display: block; width: 100%; height: 100%; }
-.board rect, .board path { fill: none; vector-effect: non-scaling-stroke; }
-.board rect { fill: var(--raised); stroke: var(--board); stroke-width: 2px; }
-.board .cells { stroke: var(--line-strong); stroke-width: 1px; }
-.board .corners { stroke: var(--board); stroke-width: 1px; }
-#pjLockLine { top: 12px; left: 12px; right: 12px; width: fit-content; max-width: 60ch; margin: 0 auto; padding: 8px 12px; pointer-events: none; }
+/* the bar, and below it the drawing in a box of its own that scrolls */
+.plan { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; }
+.plan-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.plan-bar .seg button { min-height: 36px; min-width: 84px; }
+.plan-view { position: relative; flex: 1; min-height: 0; }
+.plan-scroll { position: absolute; inset: 0; display: flex; padding-bottom: 59px; overflow: auto; overscroll-behavior: contain; touch-action: none; outline: none; }
+/* a cell is --cell wide. --unit is what one px is in the drawing; --left and --top are the cells before the board */
+.plan-sheet { position: relative; flex: none; margin: auto; width: calc(var(--wide) * var(--cell)); height: calc(var(--high) * var(--cell)); }
+#plan { display: block; width: 100%; height: 100%; overflow: visible; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#plan.draw { cursor: crosshair; }
+.plan-view.keys::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; }
+/* the numbers stand beside the board and stay in view while it scrolls */
+.ruler { position: absolute; inset: 0; pointer-events: none; color: var(--muted); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ruler-cols, .ruler-rows { position: sticky; }
+.ruler-cols { top: 2px; height: 20px; margin-top: calc(var(--top) * var(--cell) - 23px); }
+.ruler-rows { left: 2px; width: 22px; height: 100%; margin-left: calc(var(--left) * var(--cell) - 25px); }
+.ruler span { position: absolute; padding: 0 3px; border-radius: 4px; background: var(--view); }
+.ruler-cols span { left: calc((var(--left) + var(--at) + .5) * var(--cell)); transform: translateX(-50%); }
+.ruler-rows span { top: calc((var(--top) + var(--at) + .5) * var(--cell) - 10px); right: 0; }
+.few .ruler .between { display: none; }
+
+/* the layers of the plan; what is given in px does not scale with it */
+#plan path, #plan rect, #plan circle { vector-effect: non-scaling-stroke; }
+#plan path { fill: none; }
+#plan .px { transform: scale(var(--unit)); }
+.pl-board rect { fill: var(--raised); stroke: var(--board); stroke-width: 2px; }
+.pl-board .cells { stroke: var(--line-strong); stroke-width: 1px; }
+.pl-board .crosses { stroke: var(--board); stroke-width: 1px; }
+#plan .wall { fill: var(--model); }
+#plan .edge { stroke: var(--model); stroke-width: calc(2 * max(0px, 2px - var(--cell) / 14)); } /* zoomed out, a wall is still 2px */
+#plan .floor { fill: var(--sunken); }
+#plan .on .floor { fill: var(--accent-soft); }
+#plan .rail { fill: var(--raised); stroke: var(--model); stroke-width: 1px; }
+#plan .border { stroke: var(--ink); stroke-width: 1.5px; }
+#plan .covered { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 5 4; }
+#plan .dotted { stroke: var(--muted); stroke-width: 1.5px; stroke-dasharray: 0 4; stroke-linecap: round; }
+#plan .drawn { stroke: var(--ink); stroke-width: 1.5px; stroke-dasharray: 6 4; }
+#plan .glyph { stroke: var(--ink); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }
+#plan .badge { position: static; }
+#plan .badge circle, #plan .icon circle { fill: var(--raised); stroke: var(--ink); stroke-width: 1.5px; }
+#plan .icon circle { stroke: var(--muted); }
+.small .badge, .small .icon { display: none; }
+#plan .sharp { fill: var(--ink); }
+#plan .pattern { stroke: var(--danger); stroke-width: 1.5px; }
+#plan .rim { stroke: var(--danger); stroke-width: 2px; }
+#plan .rim.bridge, #plan .rim.turn { stroke-dasharray: 6 4; } /* the part that is missing */
+#plan .bar { stroke: var(--danger); stroke-width: 4px; }
+#plan .warn circle { fill: var(--danger); stroke: var(--raised); stroke-width: 2px; }
+#plan .warn .glyph { stroke: var(--raised); stroke-width: 1.8px; }
+#plan .warn text { fill: var(--raised); font-size: 12px; font-weight: 700; text-anchor: middle; }
+#plan .chosen { stroke: var(--ink); stroke-width: 3px; stroke-linejoin: round; }
+#plan .grip rect, #plan .grip circle { fill: var(--ink); stroke: var(--raised); stroke-width: 2px; paint-order: stroke; }
+#plan .ghost { stroke: var(--accent); stroke-width: 2px; stroke-dasharray: 6 4; }
+#plan .way { stroke: var(--accent); stroke-width: 3px; stroke-linejoin: round; stroke-linecap: round; }
+#plan .dot { fill: var(--accent); }
+#plan .corner { stroke: var(--ink); stroke-width: 3px; }
+#plan .under { stroke: var(--raised); stroke-width: 5px; } /* no longer than the corner: it would cut the outline of a selected cell */
+
+.plan-top { position: absolute; top: 28px; left: 12px; right: 12px; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.plan-top .vt { position: static; max-width: 60ch; padding: 8px 12px; }
+#planStep { flex-wrap: wrap; justify-content: center; gap: 4px 8px; width: max-content; max-width: calc(100% - 24px); padding: 6px 12px; }
+
+/* the group Selection */
+#pjSel .gbody { gap: 10px; }
+#pjSel .hint { margin-top: 0; }
+#pjSel .switch + .hint { margin-top: 4px; }
+#pjSel .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#pjSel .stepper { grid-template-columns: 28px minmax(56px, auto) 28px; }
+button.delete { color: var(--danger); }
+.switch input[aria-disabled="true"] + .track { opacity: .4; }
+.choices { display: grid; gap: 6px; }
+.choices button { justify-content: flex-start; gap: 10px; min-height: 44px; text-align: left; }
+.choices button > span { flex: 1; }
+.choices button[aria-checked="true"] { background: var(--accent-soft); border: 2px solid var(--accent); padding: 7px 11px; }
+.choices .ico path { vector-effect: non-scaling-stroke; }
 #pjStart { width: 100%; max-width: 440px; margin: auto; background: var(--panel); color: var(--ink); }
 #pjStart h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
 #pjStart p { margin: 0; color: var(--muted); }
 #pjStart .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
-#pjPanel .dock { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-#pjPanel .stats { grid-template-columns: 1fr; margin: 0; }
+#pjPanel .dock { display: grid; gap: 8px; }
+#pjPanel .stats { grid-template-columns: 1fr 1fr; margin: 0; }
+#pjProblems span { display: inline; margin-right: 4px; color: var(--danger); }
+#pjProblems .ico { width: 16px; height: 16px; vertical-align: -3px; }
 /* off for now, but still in the Tab order: a press says why. The text keeps its contrast */
 button[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
 input[aria-disabled="true"] { cursor: not-allowed; }
@@ -401,7 +469,6 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .pill.slow, #stopped { top: 64px; } /* below the choice of the orientation, which they would cover */
 }
 @media (max-width: 980px) {
-  .brand { flex: none; } /* a long project name must not push the logo together */
   .brand span { display: none; }
   main { grid-template-columns: 340px 1fr; }
 }
@@ -425,6 +492,9 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .view { flex: none; height: 44vh; min-height: 260px; order: -1; }
   .panel { border-right: 0; }
   .pview { flex: none; height: clamp(320px, 56svh, 560px); }
+  .plan-bar { padding: 6px 10px; }
+  .plan-bar #pjAdd { margin-left: auto; min-width: 44px; padding: 0 12px; }
+  .plan-bar #pjAdd span { display: none; }
   .bare .pview { height: auto; min-height: calc(100svh - 105px); }
   .panel-scroll { overflow: visible; }
   .vt-top .seg button { min-width: 0; }
@@ -448,7 +518,10 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 /* the parts of the page that are new with projects; the others keep their sizes */
 @media (any-pointer: coarse) {
   #projMain button, #notices button, dialog.ask button, #projBtn, dialog.ask .numbox input { min-height: 44px; }
-  dialog.ask button.icon, #projMain .ctl-head .reset { min-width: 44px; }
+  dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button { min-width: 44px; }
+  #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }
+  #pjSel .stepper .st { height: 44px; }
+  #pjSel .switch { min-height: 44px; }
   #side button { min-height: 40px; }
   #side { height: 44px; }
 }

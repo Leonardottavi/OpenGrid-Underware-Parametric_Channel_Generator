@@ -221,7 +221,7 @@ function showSide(side) {
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;
-  if (project) planner.show(); else planner.hide();
+  if (project) planner.show(); else { planner.hide(); warmLater(); }
   if (!project && !$('stopBtn').hidden) say($('live'), slowText()); // it was not said while Part was hidden
   syncBar();
 }
@@ -420,6 +420,13 @@ function editPart(hash) {
   showSide('part');
 }
 const gallery = createGallery($('gallery'), { onPick: (p) => state.load(p), currentPreset });
+let warmTimer = 0;
+/** Pictures of the gallery, made after the part on screen. Not in Project: drawing one takes the page long enough to
+ *  make a drag on the plan stutter. */
+function warmLater() {
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => gallery.warm(() => state.getSide() === 'part'), 1500);
+}
 const list = createPrintList($('listDlg'), { onEdit: editPart, download, toast });
 $('partBtn').addEventListener('click', () => gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat));
 $('listBtn').addEventListener('click', () => list.open());
@@ -489,5 +496,4 @@ window.addEventListener('hashchange', () => {
 const { hash } = location;
 state.load(state.fromHash(hash), 'start');
 if (state.readHash(hash).project) showSide('project');
-// pictures of the gallery, built after the first part
-setTimeout(() => gallery.warm(), 1500);
+warmLater();

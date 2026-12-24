@@ -1,19 +1,21 @@
-// The Project side of the page: start box, board, settings, dialogs, files and notices.
+// The Project side of the page: start box, settings, dialogs, files and notices. The plan is in plan.js, the group
+// Selection in selection.js.
 // The project, its steps and its kept copy belong to project-store.js: this file asks it for a change and draws what it
 // holds. Names come from files and from other tabs, so they go into the page as text only.
 import { DEFAULTS } from '../geometry.js';
-import { MAX, newProject, readProjectFile, setBoard, setName, setSettings } from './project.js';
+import { MAX, newProject, placedParams, readProjectFile, setBoard, setName, setSettings } from './project.js';
 import { createStore } from './project-store.js';
 import { derive, prune } from './layout.js';
-import { ALL_CONTROLS, SHAPES } from './parts.js';
+import { createPlan, partName } from './plan.js';
+import { createSelection } from './selection.js';
+import { ALL_CONTROLS, PRESETS } from './parts.js';
 import { createPanel, h, num } from './controls.js';
+import { picture, symbol } from './gallery.js';
 import { keepFocus, say } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const CELL = 28, CROSS = 3;  // the drawing of the board, in its own units
-const LARGEST_CELL = 96;     // px on the screen
-const LONG = 6000;           // ms for a toast that explains something
+const LONG = 6000; // ms for a toast that explains something
 
 // ---------------- texts that depend on the case ----------------
 const LIMITS = {
@@ -33,8 +35,6 @@ const START = {
   none: ['pjStart', 'pjStartText'], damaged: ['pjKeptBad', 'pjKeptPart'], unusable: ['pjKeptBad', 'pjKeptUnreadable'], newer: ['pjKeptNewer', null],
 };
 const counts = ({ routes, parts, values }) => ({ r: routes, p: parts, v: values });
-/** What a part made by a route is called: its id begins with its shape. */
-const partName = (id) => t(SHAPES[id.slice(0, id.indexOf('@'))].label);
 
 // ---------------- the settings, described as a shape is in parts.js ----------------
 const { widthUnits, wallHeight, wallThickness, floorThickness } = ALL_CONTROLS;
@@ -49,6 +49,18 @@ const settingsOf = (narrow) => ({ project: { groups: [
   ] },
   { id: 'more', title: 'pjMore', intro: 'thickHint', closed: true, controls: [setting('wallThickness', wallThickness), setting('floorThickness', floorThickness)] },
 ] } });
+
+// ---------------- parts to place ----------------
+const CHANNELS = ['S', 'Y', 'ramp', 'hub'], ACCESSORIES = ['hook', 'holder', 'winder'];
+const presetsOf = (shapes) => shapes.flatMap((shape) => PRESETS.filter((p) => p.params.shape === shape));
+/** What a card places. A channel part begins with the measures of the project, and keeps its own after that. */
+function startParams({ shape, ...own }, { width, wallHeight: height, wallThickness: walls, floorThickness: floor }) {
+  if (ACCESSORIES.includes(shape)) return placedParams({ shape, ...own });
+  const measures = { widthUnits: width, wallHeight: height, wallThickness: walls, floorThickness: floor };
+  if (shape !== 'ramp') return placedParams({ shape, ...own, ...measures });
+  // up to twice the height, as its card shows it
+  return placedParams({ shape, lengthUnits: own.lengthUnits, ...measures, heightMode: 'mm', wallHeightEnd: 2 * height });
+}
 
 // ---------------- helpers ----------------
 function warning() {
@@ -92,8 +104,8 @@ function projectFields(prefix, get, change) {
  *  lock can have changed. */
 export function createPlanner({ toast, download, onState }) {
   const store = createStore({ derive, prune });
-  const area = $('planArea'), dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk'].map($);
-  let shown = false;
+  const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
+  let shown = false, isOther = true; // isOther: the next project to be drawn is not a change of the one on the plan
 
   // ---------------- changes: one way in for each kind, so that no button goes round a rule ----------------
   /** Another tab has changed the project and the person has not answered yet: it can be looked at, not changed. */
@@ -105,13 +117,18 @@ export function createPlanner({ toast, download, onState }) {
     if (done.waiting) refuse();
     else if (!done.ok) toast(limitText(done.limit), LONG);
     else if (done.dropped.length > 3) toast(t('pjEditsLostN', { n: num(done.dropped.length) }), LONG);
-    else if (done.dropped.length) toast(t('pjEditsLost', { part: [...new Set(done.dropped.map(partName))].join(', ') }), LONG);
+    else if (done.dropped.length) toast(t('pjEditsLost', { part: [...new Set(done.dropped.map((id) => partName(store.project, id)))].join(', ') }), LONG);
     if (!done.ok) render(); // a field shows its old value again
     return done.ok;
   }
-  function step(go) {
-    if (!go() && locked()) refuse();
+  /** With a step open on the plan, undo and redo drop that and nothing else. */
+  function step(go, said) {
+    if (plan.cancel()) return;
+    if (go()) plan.say('step', t(said));
+    else if (locked()) refuse();
   }
+  const plan = createPlan({ change, locked, onSelect: () => { if (shown && store.project) selection.draw(); } });
+  const selection = createSelection({ plan, change, locked, now: () => store });
 
   /** Put another project in the place of this one. What is not in a file yet can be saved first. */
   async function replace(next, clean) {
@@ -122,9 +139,10 @@ export function createPlanner({ toast, download, onState }) {
       if (reply === 'cancel') return;
       if (reply === 'save') save();
     }
-    if (!store.open(next, { clean }).ok) { refuse(); return; } // another tab stored something just now
+    isOther = true;
+    if (!store.open(next, { clean }).ok) { isOther = false; refuse(); return; } // another tab stored something just now
     closeDialogs();
-    focusPlan();
+    plan.focus();
   }
 
   // ---------------- dialogs ----------------
@@ -183,6 +201,25 @@ export function createPlanner({ toast, download, onState }) {
     $('pjDlg').showModal();
   }
 
+  // ---------------- add a part ----------------
+  function card({ id, label, params }, isFirst) {
+    const sign = symbol(params), box = h('div', { class: 'pic' }, sign ?? h('span', { class: 'spin' }));
+    const place = () => {
+      if (!plan.place(startParams(params, store.project.settings))) return; // it has said why, and the dialog stays
+      $('pjAddDlg').close();
+      plan.focus();
+    };
+    if (!sign) picture(id, params).then((url) => box.replaceChildren(...(url ? [h('img', { src: url, alt: '' })] : [])));
+    return h('button', { type: 'button', class: 'card', 'data-focus': `add:${id}`, autofocus: isFirst, onclick: place }, box, h('span', { class: 'name' }, t(label)));
+  }
+  function openAdd() {
+    plan.cancel();
+    if (locked()) { refuse(); return; }
+    $('pjAddBody').replaceChildren(...[['catChannels', CHANNELS], ['catAccessories', ACCESSORIES]].map(([title, shapes], i) => h('section', { class: 'gsec' },
+      h('h3', {}, t(title)), h('div', { class: 'cards' }, presetsOf(shapes).map((preset, k) => card(preset, !i && !k))))));
+    $('pjAddDlg').showModal();
+  }
+
   // ---------------- files ----------------
   function save() {
     const file = store.saveFile();
@@ -219,15 +256,6 @@ export function createPlanner({ toast, download, onState }) {
     await replace(project, clean);
   }
 
-  // ---------------- focus ----------------
-  /** The plan area can have the focus only when it is given to it: a press on the board must not take it. */
-  function planTarget() {
-    area.tabIndex = -1;
-    return area;
-  }
-  const focusPlan = () => planTarget().focus();
-  area.addEventListener('blur', () => area.removeAttribute('tabindex'));
-
   // ---------------- notices ----------------
   // A row is read aloud each time it is written, so each has a place of its own and is written only when it says
   // something else.
@@ -244,14 +272,17 @@ export function createPlanner({ toast, download, onState }) {
         onPress(button, () => answer(v));
         return button;
       })));
-    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? planTarget());
+    keepFocus(places[id], () => places[id].replaceChildren(...(text ? [row()] : [])), () => places[id].querySelector('button') ?? $('plan'));
   }
   function answer(v) {
     if (v === 'save') save();
     else if (v === 'copy') saveCopy(store.other.text);
     else {
       said.other = undefined; // changed again meanwhile: the same words have to be read again
-      if (store.answer(v).ok) focusPlan(); else drawNotices();
+      isOther = v === 'other';
+      const { ok } = store.answer(v);
+      isOther = false;
+      if (ok) plan.focus(); else drawNotices();
     }
   }
   function drawNotices() {
@@ -283,29 +314,15 @@ export function createPlanner({ toast, download, onState }) {
   }
   /** While the question of another tab is open. They stay in the Tab order, and a press says why nothing happens. */
   function drawLock() {
-    const off = [...$('pjSettings').querySelectorAll('input, button'), ...fields.inputs, $('pjDlgOpen'), $('pjDlgNew')];
+    const off = [$('planMode').querySelector('[data-v=draw]'), $('pjAdd'), ...$('pjSettings').querySelectorAll('input, button'), ...fields.inputs, $('pjDlgOpen'), $('pjDlgNew')];
     for (const el of off) if (locked()) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
     $('pjLockLine').hidden = !locked();
-  }
-  function drawBoard({ cols, rows }) {
-    const board = $('pjBoard'), width = cols * CELL, height = rows * CELL;
-    const upright = Array.from({ length: cols + 1 }, (_, i) => i * CELL), level = Array.from({ length: rows + 1 }, (_, i) => i * CELL);
-    board.querySelector('svg').setAttribute('viewBox', `${-CELL} ${-CELL} ${width + 2 * CELL} ${height + 2 * CELL}`);
-    board.style.maxWidth = `${(cols + 2) * LARGEST_CELL}px`;
-    board.setAttribute('aria-label', t('pjPlanName', { c: cols, r: rows }));
-    const edge = board.querySelector('rect');
-    edge.setAttribute('width', width);
-    edge.setAttribute('height', height);
-    board.querySelector('.cells').setAttribute('d', [ // the outline has the lines at the edge
-      ...upright.slice(1, -1).map((x) => `M${x} 0v${height}`), ...level.slice(1, -1).map((y) => `M0 ${y}h${width}`)].join(''));
-    board.querySelector('.corners').setAttribute('d', upright.flatMap((x) => level.map(
-      (y) => `M${x - CROSS} ${y}h${2 * CROSS}M${x} ${y - CROSS}v${2 * CROSS}`)).join(''));
   }
   function drawStart() {
     const { project, blocked } = store, box = $('pjStart');
     const [title, text] = START[blocked?.why ?? 'none'], hadFocus = box.contains(document.activeElement);
     box.hidden = !!project;
-    if (project) { if (hadFocus) focusPlan(); return; } // another tab made one
+    if (project) { if (hadFocus) plan.focus(); return; } // another tab made one
     $('pjStartTitle').textContent = t(title);
     $('pjStartText').textContent = text ? t(text, blocked?.damage ? counts(blocked.damage) : undefined) : '';
     $('pjRestBtn').hidden = !blocked?.project;
@@ -315,7 +332,11 @@ export function createPlanner({ toast, download, onState }) {
   function drawProject(project) {
     $('projName').textContent = project.name;
     $('pjParts').textContent = num(store.layout.total);
-    drawBoard(project.board);
+    const { length } = store.layout.problems;
+    $('pjProblems').replaceChildren(...(length ? [warning(), num(length)] : [t('pjNone')]));
+    if (isOther) plan.open(project, store.layout); else plan.draw(project, store.layout);
+    isOther = false;
+    selection.draw();
     drawSettings();
     fields.draw();
     say($('pjFileState'), t(store.savedToFile ? 'pjFileOk' : 'pjFileOld'));
@@ -325,9 +346,9 @@ export function createPlanner({ toast, download, onState }) {
     if (!shown) return;
     const { project } = store;
     $('projMain').classList.toggle('bare', !project);
-    for (const id of ['projBtn', 'pjPanel', 'pjBoard']) $(id).hidden = !project;
+    for (const id of ['projBtn', 'pjPanel', 'pjPlan']) $(id).hidden = !project;
     drawStart();
-    if (project) drawProject(project);
+    if (project) drawProject(project); else isOther = true;
     drawLock();
     drawNotices();
   }
@@ -335,7 +356,7 @@ export function createPlanner({ toast, download, onState }) {
 
   // ---------------- buttons ----------------
   for (const [id, act] of Object.entries({
-    projBtn: openDetails, pjNewBtn: startNew, pjDlgNew: startNew, pjNewGo: create, pjOpenBtn: chooseFile, pjDlgOpen: chooseFile,
+    projBtn: openDetails, pjNewBtn: startNew, pjDlgNew: startNew, pjNewGo: create, pjAdd: openAdd, pjOpenBtn: chooseFile, pjDlgOpen: chooseFile,
     pjSave: save, pjDlgSave: save, pjCopyBtn: () => saveCopy(store.blocked.text), pjRestBtn: () => replace(store.blocked.project, false),
   })) onPress($(id), act);
   $('pjFile').addEventListener('change', () => {
@@ -347,6 +368,7 @@ export function createPlanner({ toast, download, onState }) {
   return {
     show() { shown = true; render(); },
     hide() {
+      plan.cancel();
       stopReading();
       closeDialogs();
       clearNotices();
@@ -354,11 +376,11 @@ export function createPlanner({ toast, download, onState }) {
       $('projBtn').hidden = true;
     },
     render,
-    undo: () => step(store.undo),
-    redo: () => step(store.redo),
+    undo: () => step(store.undo, 'pjSayUndo'),
+    redo: () => step(store.redo, 'pjSayRedo'),
     canUndo: () => store.canUndo,
     canRedo: () => store.canRedo,
     locked,
-    key() {}, // the board has nothing to press yet
+    key(e) { if ((e.key === 'g' || e.key === 'G') && store.project) $('pjAdd').click(); },
   };
 }

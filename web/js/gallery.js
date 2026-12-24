@@ -47,7 +47,7 @@ const SNAP_FILES = [
 export function createGallery(dialog, { onPick, currentPreset }) {
   const tabs = dialog.querySelector('#galleryTabs');
   const body = dialog.querySelector('#galleryBody');
-  let tab = 'channels';
+  let tab = 'channels', warming = false;
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   arrows(tabs, () => tabs.children, true);
 
@@ -99,7 +99,16 @@ export function createGallery(dialog, { onPick, currentPreset }) {
       render();
       dialog.showModal();
     },
-    warm() { for (const p of PRESETS) picture(p.id, p.params); },
+    /** Make the pictures before they are asked for, one at a time and only while `isWanted()`. Called again, it goes on. */
+    async warm(isWanted) {
+      if (warming) return;
+      warming = true;
+      for (const p of PRESETS) {
+        if (!isWanted()) break;
+        await picture(p.id, p.params);
+      }
+      warming = false;
+    },
     render,
   };
 }

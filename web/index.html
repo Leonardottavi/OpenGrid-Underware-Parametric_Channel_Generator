@@ -25,6 +25,8 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v4M12 17h.01"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
@@ -121,14 +123,41 @@
           <button id="pjOpenBtn" type="button"><svg class="ico"><use href="#i-open"/></svg><span data-i18n="pjOpen">Apri file</span></button>
         </div>
       </div>
-      <div id="pjBoard" class="board" role="img" hidden><svg><rect/><path class="cells"/><path class="corners"/></svg></div>
-      <div id="pjLockLine" class="vt" data-i18n="pjLocked" hidden></div>
+      <div id="pjPlan" class="plan" hidden>
+        <div class="plan-bar">
+          <div class="seg" id="planMode" role="radiogroup" data-i18n-aria="pjMode">
+            <button type="button" data-v="draw" role="radio" data-i18n="pjDraw">Disegna</button><button type="button" data-v="select" role="radio" data-i18n="pjSelect">Seleziona</button>
+          </div>
+          <button id="pjAdd" type="button" data-i18n-title="pjAdd" data-i18n-aria="pjAdd"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="pjAdd">Aggiungi pezzo</span></button>
+        </div>
+        <div id="planView" class="plan-view">
+          <div id="planScroll" class="plan-scroll" tabindex="-1">
+            <div id="planSheet" class="plan-sheet">
+              <svg id="plan" role="application" tabindex="0" aria-describedby="planKeys"></svg>
+              <div class="ruler" aria-hidden="true"><div id="planCols" class="ruler-cols"></div></div>
+              <div class="ruler" aria-hidden="true"><div id="planRows" class="ruler-rows"></div></div>
+            </div>
+          </div>
+          <div class="plan-top"><div id="pjLockLine" class="vt" data-i18n="pjLocked" hidden></div><div id="planEmpty" class="vt" data-i18n="pjEmptyBoard" hidden></div></div>
+          <div id="planZoom" class="vt vt-bottom">
+            <button type="button" class="icon" id="planOut" data-i18n-title="pjZoomOut" data-i18n-aria="pjZoomOut"><svg class="ico"><use href="#i-minus"/></svg></button>
+            <button type="button" class="icon" id="planIn" data-i18n-title="pjZoomIn" data-i18n-aria="pjZoomIn"><svg class="ico"><use href="#i-plus"/></svg></button>
+            <button type="button" class="icon" id="planFit" data-i18n-title="pjFit" data-i18n-aria="pjFit"><svg class="ico"><use href="#i-fit"/></svg></button>
+          </div>
+          <div id="planStep" class="vt vt-bottom" hidden><span id="planHint"></span><button id="planDone" class="primary" type="button" data-i18n="pjDone">Fine</button><button id="planCancel" type="button" data-i18n="pjCancel">Annulla</button></div>
+        </div>
+        <span id="planKeys" class="sr"></span>
+        <div id="planSay" class="sr" role="status"></div>
+      </div>
       <div id="pjBusy" class="pill" hidden><span class="spin"></span><span data-i18n="pjReading">Lettura del file…</span></div>
     </section>
     <aside class="panel" id="pjPanel" hidden>
-      <div class="panel-scroll"><div id="pjSettings"></div></div>
+      <div class="panel-scroll">
+        <details id="pjSel" class="group" hidden><summary><span class="gtitle" data-i18n="pjSelection">Selezione</span><span class="chev" aria-hidden="true"></span></summary><div id="pjSelBody" class="gbody"></div></details>
+        <div id="pjSettings"></div>
+      </div>
       <footer class="dock">
-        <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div></div>
+        <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div><div class="stat"><span data-i18n="pjProblems">Problemi</span><b id="pjProblems"></b></div></div>
         <button id="pjSave" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSave">Salva su file</span></button>
       </footer>
     </aside>
@@ -191,6 +220,14 @@
       <button id="pjDlgOpen" type="button"><svg class="ico"><use href="#i-open"/></svg><span data-i18n="pjOpen">Apri file</span></button>
       <button id="pjDlgNew" type="button"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="pjNew">Nuovo progetto</span></button>
     </footer>
+  </dialog>
+
+  <dialog id="pjAddDlg" class="sheet" aria-labelledby="pjAddTitle">
+    <header>
+      <h2 id="pjAddTitle" data-i18n="pjAdd">Aggiungi pezzo</h2>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="gallery-body" id="pjAddBody"></div>
   </dialog>
 
   <!-- every question and message about a project; web/js/planner.js fills it -->
