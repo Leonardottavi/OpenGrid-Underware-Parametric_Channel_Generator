@@ -1,15 +1,104 @@
 # Parametric Underware for openGrid
 
-🇮🇹 [Versione italiana](README.md) · [What is new in 2.0](CHANGELOG.md#english)
+🇮🇹 [Versione italiana](README.md) · [What is new in 3.0](CHANGELOG.md#english)
 
-Parametric generator for every **Underware for openGrid** part — straight channels, ramps,
-width reducers, curves/corners (L), T and X junctions, S/Z offsets, Y junctions, open pieces (open T/X/Y/L),
-the extreme X hub, bridges, cable hooks, power supply holders and cable winders: pick the sizes, check the 3D preview and export
-**3MF** (ready for Bambu Studio) or **STL**.
+Draw on an openGrid board where the cables run, and the app makes the channels to print, already laid out on plates.
+Or choose a single part, set its sizes and download it as **3MF** or **STL**.
 
-The geometry was rebuilt from the original models in this folder and verified (`npm test`):
-with the preset parameters the generated parts have the same dimensions as the originals and a
-very close volume:
+![A project: the plan of the board with the routes, the parts and the problems](docs/project-en.png)
+
+## From nothing to a plate
+
+**A whole board**
+
+1. Press **Project** at the top, then **New project**. Enter how many columns and rows your board has and press **Create**.
+2. With **Draw** chosen, drag across the cells, from where a cable starts to where it ends. Do this for each route. If **Problems** shows a number, press it: it says what is wrong.
+3. Press **Send to print list**, then **Open print list**.
+4. Choose your printer with **Change**. If a part does not fit, the list says why, and for a straight channel
+   that is too long also what to change. Press **Download all** and open the file in your slicer, the program that
+   prepares the print. With several plates it is a ZIP: unpack it, it holds one file for each plate.
+
+**One part**
+
+1. Press **Part** at the top, then the button with the name of the part, and choose a model.
+2. Set the sizes: the part in 3D changes at once.
+3. Press **Download 3MF** and open the file in the slicer.
+
+Do your cables fit? For one part, list them under **Cables**; in a project, select the route and press
+**Choose by cables**. The app says whether there is room and which sizes are enough.
+
+You also need an openGrid board, which the app does not make, and openGrid snaps, which are printed from their own files:
+they are in the gallery of the app. In a project, the list **Parts** says how many places there are. How many snaps are
+enough has not been tested: try one channel first.
+
+In the app, the button **First steps** (**?**) repeats these steps and lists keys and gestures.
+
+## Start it on your computer
+
+It needs [Node.js](https://nodejs.org) and nothing else.
+
+- **Windows:** double-click **`Avvia Underware.bat`**. The browser opens at `http://localhost:5178`.
+- **From a terminal**, in the folder of the project: `node server.js`
+
+Leave the window of the server open while you use the app. Do not open `web/index.html` with a double click: it does not start that way.
+
+Tried with Windows 10, Node 26.14 and Edge 159. Not tried yet with other browsers, older versions of Node, a real phone
+or a screen reader.
+
+Nothing of 3.0 has been opened in a slicer or printed yet, and the page has not been tried at a real `https` address.
+The OpenSCAD file was checked only with the test program (`npm run test:scad`), not in OpenSCAD desktop or on MakerWorld.
+
+## Without a network
+
+- **On your computer** the app does not use the internet: it opens as long as its server runs.
+- **From a hosted page** it is made to open without a network too, after one complete visit. "First steps" says when it is ready.
+  When there is a new version, the app says so and changes to it only when you press **Reload**, or after you closed all its tabs.
+
+## Where your work is kept
+
+The project, the favourites and the print list stay in your browser, on that device. The app sends them nowhere.
+They belong to the address of the page: at another address, or if the server says that port 5178 is taken and starts on
+another one, you do not see them.
+The browser can delete them, for example when you clear its data: the safe copy of a project is a file, with **Save to file**.
+When it cannot keep the project, or something you add to the list or the favourites, the app says so.
+Share a part with **Copy link**: its sizes are in the address.
+
+On a computer used by several people, the hosted page also leaves a copy of the app in the browser.
+Deleting the data of the site removes the copy, the project, the favourites and the list.
+
+## What it does not do
+
+- A project is one flat board with routes at right angles. S curves, Y junctions and ramps are placed by hand.
+- The snaps are not in the print list: the app counts the places and offers the files.
+- The advice on the width for your cables is a rule of thumb about space, not about electrical load or heat.
+- Preview and grams are an estimate: trust the slicer.
+
+## Put it online
+
+The **`web/`** folder is a complete site, with nothing to build. Whoever publishes it has to know this:
+
+| Needed | Otherwise |
+|---|---|
+| an `https` address | the app works, but does not open without a network |
+| every file of `web/`, taken from an export of the commit (`git archive`) and not from the working folder, sent as it is: the host must not shorten, convert or add anything | no copy for use without a network, or no new version |
+| the files of one version, together; if they are uploaded one by one, `sw.js` last | the new version arrives later |
+| the page at the address of the folder, without a redirect; `sw.js` served as JavaScript and not kept by the host longer than the other files | no copy, or new versions come late |
+| an address that stays, and `sw.js` always there: never delete or move it | whoever has opened the page keeps the old version for good |
+| **an address of its own**, or one where every other page is yours | other pages can read and change favourites, list and project, and even take the place of the app |
+| before you give up the address: the file that `npm run offline -- --withdraw` writes, online for months | whoever gets the address next reaches the old browsers |
+
+After each change in `web/` run `npm run offline`, which renews the list of files; `npm test` tells when it is missing.
+The language is that of the browser; the buttons **IT** and **EN** at the top change it, and so does `?lang=it` or `?lang=en`
+in the address.
+
+## The parts
+
+Straight channels, ramps, width reducers, curves and corners (L), T, X, S/Z offsets, Y junctions, open pieces,
+the extreme X hub, bridges, cable hooks, power supply holders and cable winders.
+
+The geometry was rebuilt from original models of "Underware for openGrid". Those models are not in this repository; their
+author, address and licence are not recorded here yet. The values measured then are in the checks (`npm test`): with the
+preset parameters the parts have the same dimensions as the originals and a very close volume:
 
 | Parts | Volume difference |
 |---|---|
@@ -23,7 +112,7 @@ very close volume:
 The original 1x and "half open" bridges are not aligned to the grid (85.2 and 42.6 mm):
 the generated ones are exactly a whole number of cells long (84 and 42 mm).
 
-## Parameters
+### Parameters
 
 | Parameter | Default | Notes |
 |---|---|---|
@@ -49,112 +138,14 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Wall height | 18.6 mm | in mm or as a multiple of the 18.6 mm base height (0.5× … 4×). Latches add 3.4 mm on top |
 | Wall thickness | 2 mm | the outer width stays fixed (it must match the snap) |
 | Floor thickness | 2 mm | |
-| Closed start/end | no | straight only: closed end (= "end channel"), 0.8 mm shorter |
+| Closed start/end | no | straight and ramp: closed end (= "end channel"), 0.8 mm shorter; with a length in mm only the closed start makes it shorter |
 | Latches | yes | one per cell on straight runs, as in the originals (none on curves or diagonal runs) |
 
 The **snaps** (base, grip and compatibility) stay as fixed downloads: they are the interface with
 openGrid and with the Underware parts, so they must not change with the parameters. The app offers
 them as they are.
 
-## The app
-
-- **Gallery** (button in the middle of the top bar, or key `G`): every part by category —
-  Channels, Curves and junctions, Open pieces, Bridges, Accessories — with real 3D pictures, plus your
-  **favourites** (☆ saves the current configuration in the browser) and the openGrid snap files.
-- **Panel** with collapsible groups, generated from the part description: sliders with a number field
-  and unit, a ↺ button to go back to the default value, notes where useful.
-- **3D preview** with two views: *Print* (oriented as in the exported file, on the bed grid)
-  and *Mounted* (as it hangs under the openGrid board, shown see-through). Size dimensions,
-  grid, 3D/front/top views (keys `1` `2` `3`), PNG picture.
-- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`).
-- Bottom bar always visible: size, useful measures, volume and estimated PLA weight, **3MF**, **STL**,
-  add to the list and a link to share.
-- **Print list**: collect several parts (with quantities), choose the printer or the size of the plate and download them already
-  laid out: **one 3MF**, or a ZIP with one 3MF for each plate.
-- **Cables**: list the cables you want to lay, and the app says whether they fit and which width and height would be enough, for one part or a whole route of a project (a rule of thumb about space, not about electrical load or heat).
-- Geometry is computed in a Web Worker: the interface stays smooth even with heavy parts.
-- Light/dark theme, Italian/English, phone layout.
-
-## 1. Desktop app (Windows)
-
-Requires [Node.js](https://nodejs.org) (nothing else to install, works offline).
-
-Double-click **`Avvia Underware.bat`**: the browser opens at `http://localhost:5178`.
-Or from a terminal:
-
-```powershell
-node server.js
-```
-
-> Do not open `web/index.html` by double-clicking it: the geometry engine (WebAssembly) needs a server.
-
-## 2. Publish it online
-
-The **`web/`** folder is a complete static site (libraries included in `web/vendor`).
-Upload it to any static host: GitHub Pages, Netlify, Cloudflare Pages, a NAS…
-"Copy link" stores the parameters in the URL, so a configuration can be shared.
-
-**Language:** the app is in Italian and English (IT / EN buttons at the top). On first launch it
-follows the browser language; force it with `?lang=en` or `?lang=it` in the address.
-
-## 3. MakerWorld (Bambu Lab) – Parametric Model Maker
-
-MakerWorld parametric models use OpenSCAD. The file
-**`openscad/underware_opengrid_channel.scad`** contains the same geometry as the web app,
-with its parameters in the Customizer (the file is in English only):
-
-1. MakerWorld → *Upload* → *Parametric Model Maker* (or "Customizable model").
-2. Upload `underware_opengrid_channel.scad`.
-3. The parameters appear as sliders/boxes; Bambu Studio receives the generated model.
-
-The same file works in **OpenSCAD desktop** (Window → Customizer) and contains every shape of the
-app. With recent OpenSCAD versions use the **Manifold** backend
-(Edit → Preferences → Advanced → Backend): rendering is many times faster.
-With the old CGAL backend the warning "may not be a valid 2-manifold" can appear: the exported part is still valid.
-
-## Structure
-
-```
-web/
-  index.html, css/app.css      interface
-  js/main.js                   start-up and wiring
-  js/parts.js                  part registry: categories, controls, statistics, presets
-  js/controls.js, exits.js     panel generated from the registry, side exit editor
-  js/viewer.js, thumbs.js      3D preview and gallery pictures
-  js/gallery.js, printlist.js  gallery/favourites and print list
-  js/state.js                  parameters, undo/redo, link, favourites and list (localStorage)
-  js/worker.js, builder.js     geometry computed in a Web Worker
-  js/export.js, naming.js      3MF (also multi-object) and STL, file names
-  js/i18n.js                   IT/EN texts
-  geometry/                    geometry (manifold-3d): params, kit, channels, accessories
-  vendor/, assets/             libraries and snap files
-openscad/                      OpenSCAD version for MakerWorld / OpenSCAD desktop
-server.js                      local server for the desktop version
-test/                          checks (npm test, npm run test:scad)
-```
-
-To add a parameter: geometry (`web/geometry/`), control in `web/js/parts.js`, texts in
-`web/js/i18n.js` and the same parameter in the OpenSCAD file. `npm test` checks that texts and limits are consistent.
-
-## Verification
-
-```powershell
-npm test
-```
-
-- compares volume and size of the generated parts with the original 3MF files and checks the part rules;
-- compares the reference configurations with the values stored in `test/baseline.json` (unwanted geometry changes);
-  after an intended change, update it with `node test/baseline.mjs --write`;
-- checks the part registry: every text exists in Italian and English, limits and presets are consistent.
-
-```powershell
-npm run test:scad
-```
-
-Renders the same configurations with OpenSCAD (WebAssembly) and compares the volumes with the web app.
-It is slow (a few minutes): narrow it with a filter, e.g. `npm run test:scad -- hook`.
-
-## Notes
+### To the left and to the right
 
 Every part can be made to the left and to the right in the app itself:
 
@@ -168,5 +159,57 @@ Every part can be made to the left and to the right in the app itself:
 | Wide corner with a straight arm on one side only | set the other arm to 0. If the corner then has no way out, use a straight channel "Closed at end" and open its last cells, as many as it is wide |
 | Hook one cell deep, open to the other side | "Snap slot position" at the bottom, then turn the printed hook half round |
 
-Per-joint side exits are available on every channel part, at each grid joint where the wall is there; for a wider
-opening use whole-cell openings or the junction pieces.
+Per-joint side exits are available on every channel part but the reducer, the hub and the bridge, at each grid joint
+where the wall is there; for a wider opening use whole-cell openings or the junction pieces.
+
+## MakerWorld and OpenSCAD
+
+MakerWorld parametric models use OpenSCAD. The file
+**`openscad/underware_opengrid_channel.scad`** is made for this and contains the same geometry as the web app,
+with its parameters in the Customizer (the file is in English only):
+
+1. MakerWorld → *Upload* → *Parametric Model Maker* (or "Customizable model").
+2. Upload `underware_opengrid_channel.scad`.
+3. The parameters should appear as sliders/boxes.
+
+The same file is also made for **OpenSCAD desktop** (Window → Customizer) and contains every shape of the
+app. With recent OpenSCAD versions use the **Manifold** backend
+(Edit → Preferences → Advanced → Backend): rendering should be much faster.
+With the old CGAL backend the warning "may not be a valid 2-manifold" can appear.
+
+## For those who change the code
+
+`npm test` checks the shape and volume of the parts, exported files, projects, plates, the list of cables, the page and the
+copy for use without a network. Nothing has to be installed. After an intended change of the geometry:
+`node test/baseline.mjs --write`.
+
+After `npm ci`, `npm run test:scad` compares the parts with those of OpenSCAD (`npm run test:scad -- hook` only some), and
+`npm run vendor` copies the libraries into `web/vendor` again.
+
+```
+web/
+  index.html, css/app.css     the page
+  js/main.js, about.js        start-up; First steps and new version
+  js/parts.js, controls.js    the part registry and the panel made from it
+  js/planner.js, plan.js      the Project side and its plan
+  js/project.js, layout.js    the format of a project; from routes to parts
+  js/printlist.js, plates.js  the print list and the plates
+  js/cables.js                the rule for cables
+  js/export.js, naming.js     3MF, STL, ZIP and file names
+  js/i18n.js                  Italian and English texts
+  geometry/                   the geometry (manifold-3d)
+  sw.js, js/offline.js        the copy for use without a network
+  vendor/, assets/            libraries and snap files
+openscad/                     the same parts for MakerWorld and OpenSCAD
+server.js                     the server for your computer
+test/                         the checks
+```
+
+A new parameter goes into `web/geometry/`, `web/js/parts.js`, `web/js/i18n.js` and the OpenSCAD file.
+
+## Licences
+
+The app is under the [MIT licence](LICENSE). It uses [three.js](https://threejs.org) (MIT) and
+[manifold](https://github.com/elalish/manifold) (Apache 2.0). [`web/THIRD-PARTY.txt`](web/THIRD-PARTY.txt) says what is the
+work of others and holds the licence texts or says where they are. The origin of the three snap files and of the original models
+is not recorded yet: the MIT licence does not speak for them.

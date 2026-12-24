@@ -1,14 +1,105 @@
 # Underware Parametrico per openGrid
 
-🇬🇧 [English version](README.en.md) · [Novità della versione 2.0](CHANGELOG.md)
+🇬🇧 [English version](README.en.md) · [Novità della versione 3.0](CHANGELOG.md)
 
-Generatore parametrico di tutti i pezzi **Underware for openGrid** — canali dritti, rampe, riduzioni di larghezza, curve/angoli (L),
-raccordi a T e X, spostamenti S/Z, raccordi a Y, pezzi aperti (T/X/Y/L aperti), incrocio X estremo (hub),
-ponti, ganci per cavi, supporti per alimentatori e avvolgicavo: scegli le misure, vedi l'anteprima 3D ed esporta **3MF** (pronto per Bambu Studio) o **STL**.
+Disegni su una board openGrid dove passano i cavi, e l'app prepara i canali da stampare, già disposti sui piatti.
+Oppure scegli un pezzo solo, ne regoli le misure e lo scarichi in **3MF** o **STL**.
 
-La geometria è ricostruita dai modelli originali in questa cartella e verificata (`npm test`):
-con i parametri dei preset i pezzi generati hanno le stesse dimensioni degli originali e un volume
-molto vicino:
+![Un progetto: la pianta della board con i percorsi, i pezzi e i problemi](docs/project-it.png)
+
+## Dal niente al piatto
+
+**Una board intera**
+
+1. Premi **Progetto** in alto, poi **Nuovo progetto**. Scrivi quante colonne e righe ha la tua board e premi **Crea**.
+2. Con **Disegna** scelto, trascina sulle celle, da dove parte un cavo a dove arriva. Fai così per ogni percorso. Se **Problemi** mostra un numero, premilo: dice che cosa non va.
+3. Premi **Manda alla lista di stampa**, poi **Apri la lista di stampa**.
+4. Con **Cambia** scegli la tua stampante. Se un pezzo non ci sta, la lista dice perché, e per un canale
+   dritto troppo lungo anche che cosa cambiare. Premi **Scarica tutto** e apri il file nel tuo slicer, il programma che
+   prepara la stampa. Con più piatti è uno ZIP: estrailo, contiene un file per ogni piatto.
+
+**Un pezzo solo**
+
+1. Premi **Pezzo** in alto, poi il pulsante con il nome del pezzo, e scegli un modello.
+2. Regola le misure: il pezzo in 3D cambia subito.
+3. Premi **Scarica 3MF** e apri il file nello slicer.
+
+Vuoi sapere se i cavi ci stanno? In un pezzo elencali sotto **Cavi**; in un progetto scegli il percorso e premi
+**Scegli in base ai cavi**. L'app dice se c'è spazio e quali misure bastano.
+
+Servono anche una board openGrid, che l'app non prepara, e gli snap openGrid, che si stampano dai loro file: sono nella
+galleria dell'app. In un progetto, l'elenco **Pezzi** dice quanti posti ci sono. Quanti snap bastano non è stato provato:
+prova prima con un canale.
+
+Nell'app, il pulsante **Primi passi** (**?**) ripete questi passi ed elenca tasti e gesti.
+
+## Avviarla sul computer
+
+Serve [Node.js](https://nodejs.org), nient'altro.
+
+- **Windows:** doppio clic su **`Avvia Underware.bat`**. Si apre il browser su `http://localhost:5178`.
+- **Da terminale**, nella cartella del progetto: `node server.js`
+
+Lascia aperta la finestra del server mentre usi l'app. Non aprire `web/index.html` con un doppio clic: così non parte.
+
+Provata con Windows 10, Node 26.14 ed Edge 159. Non ancora provata con altri browser, versioni di Node più vecchie,
+un telefono vero o un lettore di schermo.
+
+Della 3.0 niente è ancora stato aperto in uno slicer o stampato, e la pagina non è stata provata a un vero indirizzo
+`https`. Il file OpenSCAD è stato controllato solo con il programma dei test (`npm run test:scad`), non in OpenSCAD
+desktop né su MakerWorld.
+
+## Senza rete
+
+- **Sul computer** l'app non usa internet: si apre finché il suo server è avviato.
+- **Da una pagina pubblicata** è fatta per aprirsi anche senza rete, dopo una visita completa. "Primi passi" dice quando è pronta.
+  Quando c'è una versione nuova, l'app lo dice e passa a quella solo se premi **Ricarica**, o dopo che hai chiuso tutte
+  le sue schede.
+
+## Dove resta il lavoro
+
+Progetto, preferiti e lista di stampa restano nel tuo browser, su quel dispositivo. L'app non li manda da nessuna parte.
+Valgono per l'indirizzo della pagina: a un altro indirizzo, o se il server dice che la porta 5178 è occupata e parte su
+un'altra, non li vedi.
+Il browser può cancellarli, per esempio quando svuoti i suoi dati: la copia sicura di un progetto è un file, con **Salva su file**.
+Se non riesce a conservare il progetto, o un'aggiunta alla lista o ai preferiti, l'app lo dice.
+Un pezzo si condivide con **Copia link**: le misure sono nell'indirizzo.
+
+Su un computer usato da più persone, la pagina pubblicata lascia nel browser anche una copia dell'app.
+Se cancelli i dati del sito vanno via la copia, il progetto, i preferiti e la lista.
+
+## Che cosa non fa
+
+- Un progetto è una sola board piana, con percorsi ad angolo retto. Curve S, raccordi Y e rampe si mettono a mano.
+- Gli snap non sono nella lista di stampa: l'app conta i posti e dà i file.
+- Il consiglio sulla larghezza per i cavi è una regola pratica sullo spazio, non su carico elettrico o calore.
+- L'anteprima e i grammi sono una stima: fa fede lo slicer.
+
+## Metterla online
+
+La cartella **`web/`** è un sito completo, senza niente da compilare. Chi la pubblica deve sapere questo:
+
+| Serve | Altrimenti |
+|---|---|
+| un indirizzo `https` | l'app funziona, ma non si apre senza rete |
+| tutti i file di `web/`, presi da un'esportazione del commit (`git archive`) e non dalla cartella di lavoro, consegnati come sono: l'host non deve accorciarli, convertirli o aggiungere niente | nessuna copia senza rete, o nessuna versione nuova |
+| i file di una sola versione, insieme; se si caricano uno alla volta, `sw.js` per ultimo | la versione nuova arriva più tardi |
+| la pagina all'indirizzo della cartella, senza reindirizzamenti; `sw.js` servito come JavaScript e non tenuto in memoria dall'host più a lungo degli altri file | nessuna copia, o versioni nuove in ritardo |
+| un indirizzo che resta, e `sw.js` sempre lì: non va mai cancellato o spostato | chi ha già aperto la pagina tiene per sempre la versione vecchia |
+| **un indirizzo tutto suo**, o dove ogni altra pagina è tua | le altre pagine possono leggere e cambiare preferiti, lista e progetto, e perfino prendere il posto dell'app |
+| prima di lasciare l'indirizzo: il file che scrive `npm run offline -- --withdraw`, online per mesi | chi avrà poi l'indirizzo raggiunge i vecchi browser |
+
+Dopo ogni modifica in `web/` va eseguito `npm run offline`, che rinnova l'elenco dei file; `npm test` avvisa se manca.
+La lingua è quella del browser; la cambiano i pulsanti **IT** e **EN** in alto, o `?lang=it` e `?lang=en` nell'indirizzo.
+
+## I pezzi
+
+Canali dritti, rampe, riduzioni di larghezza, curve e angoli (L), T, X, spostamenti S/Z, raccordi a Y, pezzi aperti,
+incrocio X estremo (hub), ponti, ganci per cavi, supporti per alimentatori e avvolgicavo.
+
+La geometria è stata ricostruita da modelli originali di "Underware for openGrid". Quei modelli non sono in questa raccolta;
+autore, indirizzo e licenza non sono ancora annotati qui. I valori misurati allora sono nei controlli (`npm test`): con i
+parametri dei preset i pezzi hanno le stesse dimensioni degli originali e un volume molto vicino:
 
 | Pezzi | Differenza di volume |
 |---|---|
@@ -22,7 +113,7 @@ molto vicino:
 I ponti 1x e "mezzo aperto" originali non sono allineati alla griglia (85,2 e 42,6 mm):
 quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 
-## Parametri
+### Parametri
 
 | Parametro | Default | Note |
 |---|---|---|
@@ -48,111 +139,13 @@ quelli generati sono lunghi esattamente un numero di celle (84 e 42 mm).
 | Altezza pareti | 18,6 mm | in mm oppure come multiplo dell'altezza base 18,6 mm (0,5× … 4×). Ganci +3,4 mm sopra |
 | Spessore pareti | 2 mm | la larghezza esterna resta fissa (deve combaciare con lo snap) |
 | Spessore fondo | 2 mm | |
-| Chiuso inizio/fine | no | solo dritti: estremità chiusa (= "end channel"), accorcia di 0,8 mm |
+| Chiuso inizio/fine | no | dritti e rampe: estremità chiusa (= "end channel"), accorcia di 0,8 mm; con la lunghezza in mm accorcia solo l'inizio chiuso |
 | Ganci di aggancio | sì | uno per cella sui tratti dritti, come gli originali (niente ganci sulle curve né sui tratti obliqui) |
 
 Gli **snap** (base, grip e compatibilità) restano file fissi da scaricare: sono l'interfaccia con openGrid
 e con i pezzi Underware, quindi non devono cambiare con i parametri. L'app li offre così come sono.
 
-## L'app
-
-- **Galleria** (pulsante al centro della barra, oppure tasto `G`): tutti i pezzi per categoria —
-  Canali, Curve e raccordi, Pezzi aperti, Ponti, Accessori — con anteprime 3D reali, più i tuoi
-  **preferiti** (☆ salva la configurazione attuale nel browser) e i file degli snap openGrid.
-- **Pannello** a gruppi richiudibili, generato dalla descrizione dei pezzi: cursori con campo numerico
-  e unità, pulsante ↺ per tornare al valore predefinito, note dove servono.
-- **Anteprima 3D** con due viste: *Stampa* (orientato come nel file esportato, sulla griglia del piatto)
-  e *Montato* (com'è appeso sotto il piano openGrid, mostrato in trasparenza). Quote dell'ingombro,
-  griglia, viste 3D/fronte/alto (tasti `1` `2` `3`), immagine PNG.
-- **Annulla / Ripeti** (`Ctrl+Z` / `Ctrl+Y`).
-- Barra in basso sempre visibile: ingombro, misure utili, volume e peso PLA stimato, **3MF**, **STL**,
-  aggiunta alla lista e link da condividere.
-- **Lista di stampa**: raccogli più pezzi (con quantità), scegli la stampante o la misura del piatto e scaricali già disposti:
-  **un solo 3MF**, o uno ZIP con un 3MF per ogni piatto.
-- **Cavi**: elenca i cavi da posare e l'app dice se ci stanno e quali larghezza e altezza bastano, per un pezzo o per un intero percorso di un progetto (una regola pratica sullo spazio, non su carico elettrico o calore).
-- La geometria è calcolata in un Web Worker: l'interfaccia resta fluida anche con i pezzi pesanti.
-- Tema chiaro/scuro, italiano/inglese, impaginazione per smartphone.
-
-## 1. App desktop (Windows)
-
-Serve [Node.js](https://nodejs.org) (nessuna altra installazione, funziona offline).
-
-Doppio clic su **`Avvia Underware.bat`**: si apre il browser su `http://localhost:5178`.
-Oppure da terminale:
-
-```powershell
-node server.js
-```
-
-> Non aprire `web/index.html` con doppio clic: il motore geometrico (WebAssembly) richiede un server.
-
-## 2. Pubblicarla online
-
-La cartella **`web/`** è un sito statico completo (librerie incluse in `web/vendor`).
-Caricala su qualsiasi hosting statico: GitHub Pages, Netlify, Cloudflare Pages, un NAS…
-Il link "Copia link" salva i parametri nell'URL, quindi una configurazione si può condividere.
-
-**Lingua:** l'app è in italiano e inglese (pulsanti IT / EN in alto). Al primo avvio usa la lingua
-del browser; si può forzare con `?lang=en` o `?lang=it` nell'indirizzo.
-
-## 3. MakerWorld (Bambu Lab) – Parametric Model Maker
-
-Su MakerWorld i modelli parametrici usano OpenSCAD. Il file
-**`openscad/underware_opengrid_channel.scad`** contiene la stessa geometria dell'app web
-con i parametri nel Customizer (file interamente in inglese):
-
-1. MakerWorld → *Upload* → *Parametric Model Maker* (o "Customizable model").
-2. Carica `underware_opengrid_channel.scad`.
-3. I parametri compaiono come cursori/caselle; Bambu Studio riceve il modello generato.
-
-Lo stesso file funziona in **OpenSCAD desktop** (Finestra → Customizer) e contiene tutte le forme
-dell'app. Con le versioni recenti di OpenSCAD conviene il motore **Manifold**
-(Modifica → Preferenze → Avanzate → Backend): il rendering è molte volte più rapido.
-Con il vecchio motore CGAL può comparire l'avviso "may not be a valid 2-manifold": il pezzo esportato è comunque valido.
-
-## Struttura
-
-```
-web/
-  index.html, css/app.css      interfaccia
-  js/main.js                   avvio e collegamenti tra le parti
-  js/parts.js                  registro dei pezzi: categorie, controlli, statistiche, preset
-  js/controls.js, exits.js     pannello generato dal registro, editor delle uscite
-  js/viewer.js, thumbs.js      anteprima 3D e miniature della galleria
-  js/gallery.js, printlist.js  galleria/preferiti e lista di stampa
-  js/state.js                  parametri, annulla/ripeti, link, preferiti e lista (localStorage)
-  js/worker.js, builder.js     calcolo della geometria in un Web Worker
-  js/export.js, naming.js      3MF (anche a più oggetti) e STL, nomi dei file
-  js/i18n.js                   testi IT/EN
-  geometry/                    geometria (manifold-3d): params, kit, channels, accessories
-  vendor/, assets/             librerie e file degli snap
-openscad/                      versione OpenSCAD per MakerWorld / OpenSCAD desktop
-server.js                      server locale per la versione desktop
-test/                          verifiche (npm test, npm run test:scad)
-```
-
-Per aggiungere un parametro: geometria (`web/geometry/`), controllo in `web/js/parts.js`, testi in
-`web/js/i18n.js` e lo stesso parametro nel file OpenSCAD. `npm test` controlla che testi e limiti siano coerenti.
-
-## Verifica
-
-```powershell
-npm test
-```
-
-- confronta volume e ingombro dei pezzi generati con i 3MF originali e controlla le regole dei pezzi;
-- confronta le configurazioni di riferimento con i valori salvati in `test/baseline.json` (eventuali cambi di geometria
-  non voluti); dopo una modifica voluta si aggiorna con `node test/baseline.mjs --write`;
-- controlla il registro dei pezzi: ogni testo esiste in italiano e inglese, limiti e preset sono coerenti.
-
-```powershell
-npm run test:scad
-```
-
-Genera con OpenSCAD (WebAssembly) le stesse configurazioni e confronta i volumi con l'app web.
-È lento (qualche minuto): si può limitare con un filtro, es. `npm run test:scad -- hook`.
-
-## Note
+### A sinistra e a destra
 
 Ogni pezzo si può fare verso sinistra e verso destra direttamente nell'app:
 
@@ -166,5 +159,56 @@ Ogni pezzo si può fare verso sinistra e verso destra direttamente nell'app:
 | Angolo largo con un braccio dritto da un lato solo | metti a 0 l'altro braccio. Se così l'angolo resta senza uscita, usa un canale dritto "Chiuso alla fine" e aprine le ultime celle, tante quante è largo |
 | Gancio profondo una cella, aperto dall'altro lato | "Posizione agganci snap" in basso, poi gira di mezzo giro il gancio stampato |
 
-Le uscite per singola giunzione si scelgono su tutti i canali, a ogni giunzione della griglia dove la parete c'è;
-per un passaggio più largo si usano le aperture a cella intera o i raccordi.
+Le uscite per singola giunzione si scelgono su tutti i canali tranne la riduzione, l'hub e il ponte, a ogni
+giunzione della griglia dove la parete c'è; per un passaggio più largo si usano le aperture a cella intera o i raccordi.
+
+## MakerWorld e OpenSCAD
+
+Su MakerWorld i modelli parametrici usano OpenSCAD. Il file
+**`openscad/underware_opengrid_channel.scad`** è fatto per questo e contiene la stessa geometria dell'app web
+con i parametri nel Customizer (file interamente in inglese):
+
+1. MakerWorld → *Upload* → *Parametric Model Maker* (o "Customizable model").
+2. Carica `underware_opengrid_channel.scad`.
+3. I parametri dovrebbero comparire come cursori/caselle.
+
+Lo stesso file è fatto anche per **OpenSCAD desktop** (Finestra → Customizer) e contiene tutte le forme
+dell'app. Con le versioni recenti di OpenSCAD conviene il motore **Manifold**
+(Modifica → Preferenze → Avanzate → Backend): il rendering dovrebbe essere molto più rapido.
+Con il vecchio motore CGAL può comparire l'avviso "may not be a valid 2-manifold".
+
+## Per chi modifica il codice
+
+`npm test` controlla forma e volume dei pezzi, file esportati, progetti, piatti, lista dei cavi, pagina e copia senza rete.
+Non serve installare niente. Dopo un cambio voluto della geometria: `node test/baseline.mjs --write`.
+
+Dopo `npm ci`, `npm run test:scad` confronta i pezzi con quelli di OpenSCAD (`npm run test:scad -- hook` solo alcuni) e
+`npm run vendor` copia di nuovo le librerie in `web/vendor`.
+
+```
+web/
+  index.html, css/app.css     la pagina
+  js/main.js, about.js        avvio; Primi passi e nuova versione
+  js/parts.js, controls.js    il registro dei pezzi e il pannello che ne nasce
+  js/planner.js, plan.js      il lato Progetto e la sua pianta
+  js/project.js, layout.js    il formato di un progetto; dai percorsi ai pezzi
+  js/printlist.js, plates.js  la lista di stampa e i piatti
+  js/cables.js                la regola per i cavi
+  js/export.js, naming.js     3MF, STL, ZIP e nomi dei file
+  js/i18n.js                  testi in italiano e inglese
+  geometry/                   la geometria (manifold-3d)
+  sw.js, js/offline.js        la copia per aprirla senza rete
+  vendor/, assets/            librerie e file degli snap
+openscad/                     gli stessi pezzi per MakerWorld e OpenSCAD
+server.js                     il server per il computer
+test/                         i controlli
+```
+
+Un parametro nuovo va in `web/geometry/`, in `web/js/parts.js`, in `web/js/i18n.js` e nel file OpenSCAD.
+
+## Licenze
+
+L'app è sotto licenza [MIT](LICENSE). Usa [three.js](https://threejs.org) (MIT) e
+[manifold](https://github.com/elalish/manifold) (Apache 2.0). [`web/THIRD-PARTY.txt`](web/THIRD-PARTY.txt) dice che cosa è
+di altri e porta i testi delle licenze o dice dove sono. L'origine dei tre file degli snap e dei modelli originali non è
+ancora annotata: la licenza MIT non parla di loro.

@@ -79,7 +79,8 @@ export function guardHeldKeys() {
 }
 
 /** The second click of a double click does nothing in a dialog that the first one opened, nor under one that it closed:
- *  neither beside it, which would close it, nor on a button that happens to lie there. Once per page. */
+ *  neither beside it, which would close it, nor on a button that happens to lie there. It holds only for what listens for
+ *  clicks: the plan works on pointer events and still gets the second press. Once per page. */
 export function guardDoubleClicks() {
   let where = null; // the dialog of the first click, or null
   document.addEventListener('click', (e) => {

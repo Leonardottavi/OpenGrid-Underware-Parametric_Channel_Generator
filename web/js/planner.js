@@ -449,10 +449,10 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
       } else if (shown) plan.focus(); else focusView();
     }
   }
-  /** What may stand there now. In Project and during a visit that is all there is to say, but not that
-   *  the browser cannot keep the project beside the row of a new version, which says itself when something would be lost.
-   *  A project with nothing on it is told of like any other. In Part without a visit it is only the question of another tab, and only while a
-   *  new version is there, which has to wait for the answer. */
+  /** What may stand there now. In Project and during a visit that is all there is to say, but not that the browser
+   *  cannot keep the project beside the row of a new version, which says itself when something would be lost. A project
+   *  with nothing on it is told of like any other. In Part without a visit it is only the question of another tab, and
+   *  only while a new version is there, which has to wait for the answer. */
   function drawNotices() {
     const { other } = store, name = store.project?.name, isHere = shown || !!visit;
     const isAsked = !!other && (isHere || isVersionDue());

@@ -2,7 +2,7 @@
 // Once published this file is never moved or deleted: browsers look here for the next version, and without it they keep
 // the old one for good. To end the copies, publish what `npm run offline -- --withdraw` writes, and leave it there for months.
 // This half is written by `npm run offline`: all files with their SHA-256.
-const COPY = { id: '2.0.0-fd902c87', files: {
+const COPY = { id: '3.0.0-7c439d92', files: {
   'LICENSE.txt': 'Ba/HF0cmaOZ7F/Xxmwg1ouMzyTQjUrfGaTO5Q0Or7XQ=',
   'THIRD-PARTY.txt': 'HiJtZOEr2dapn4pO2HMys51blKueXA/fXW8DWWmVi0w=',
   'assets/openGrid-Underware-Base-Compatibility-Snap.3mf': '5dD+sGvijY+Ca2GoUsc7Ny+Ea/GzcbrjOaOH8TeFGIs=',
@@ -25,7 +25,7 @@ const COPY = { id: '2.0.0-fd902c87', files: {
   'js/controls.js': 'VkUoOBoZbqllhNdplB8MZnBNDh5yzl+WQGzVn25sbiY=',
   'js/exits.js': 'uza0KdoKEv5v3KcSDQGeQ6UVOO/UYvewS5EmPxXq2k0=',
   'js/export.js': 'uM225vPqUnbIiL+5c0jHFzVLbis7iQ6QkPFmjBBJuw4=',
-  'js/focus.js': 'Q6a6bfZBaLRVpmKMTMmUM8v6iE/Wdg1H0SG4Nbuinxw=',
+  'js/focus.js': 'Xy/p/AelMTKsyjCygKI7ckcXe9OxlOFqvengvGQWpCs=',
   'js/gallery.js': 'aibRKW9eP7DZI61s0LMAf40mO3Rc6QvfOfPIKqtPZqU=',
   'js/i18n.js': 'ocrKf4LGuWoOu4+AjUFEMuQbNnvLSkLOrLjdnTCVrr0=',
   'js/joints.js': 'iv3DkUquBxmGsz+0Ns6FoBh7dGnGIez7cnSmFI19QO4=',
@@ -46,7 +46,7 @@ const COPY = { id: '2.0.0-fd902c87', files: {
   'js/plan-texts.js': '6IfTdi+ay/7XhVnYuKBgYYbPwX4/4i/Bd7uu656yabo=',
   'js/plan.js': 'M5rlzb0XO35e8pby9Rhge7UhS8Eatr3dN9z8uVl4beU=',
   'js/planner-lists.js': 'LIjWyAOwu5hsqz6BO3LsSGgyyQ8CCdGsa60DxoBvujU=',
-  'js/planner.js': '9htoGF5z18biGjcQR8dIuuc2KNnkvgFoNUUmF4TClr4=',
+  'js/planner.js': 'yumk7FZsP6ZuB2WeEHPYoOM0pm8OWwG6kev0/AdHj0E=',
   'js/plate-choice.js': 'pydf+VuST5a5qjqxT94rmamiuV2jI90i2QzRLtS85t4=',
   'js/plate-view.js': 'lYf082/ac6Qvo69Ev7CcISi3qhyUJpxcFreNKaNN5/U=',
   'js/plate-work.js': 'H59AvQdM+/InYzTRHAyZSMVbw7JIvAYWzmqvGF1XK4E=',
@@ -59,7 +59,7 @@ const COPY = { id: '2.0.0-fd902c87', files: {
   'js/snaps.js': '2ABHlJsedE/Ep9EGW5UdSi+V2hzbiZCzZIGWeAfH6B4=',
   'js/state.js': 'H91M/JsrgoRTUAprgI5TyEOUqg5Cy3uU+mdptz8Gd5A=',
   'js/thumbs.js': 'vdeCic+ArKsgmgTTbST4YIY6reyiTKAn0QK5BFeLQPU=',
-  'js/version.js': 'u63XUQHOGahYOW+B/COFmvMtQTOxI0rnqZ4pCsVyMwY=',
+  'js/version.js': 'IkB8T66Lj7yzHBCyxVpbxcXbzXrNc59t5gDGgaHhkmg=',
   'js/viewer.js': 'mxPyAnSOfVHkqWKMOWDnx9tlbYxJo3drRZDux0L5S3s=',
   'js/visit.js': 'em+OvTIZgtG1k3VoAZtR7xkhy9o5VZLws9t2s4fkuVg=',
   'js/worker.js': '47B2hMPCKmp3ayOFqjWwVa+vUKgIrsaRLTOwotQj7Hw=',

@@ -1,6 +1,6 @@
 {
   "name": "underware-opengrid-parametric",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Generatore parametrico di canali e accessori Underware per openGrid",
   "scripts": {

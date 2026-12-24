@@ -2,6 +2,60 @@
 
 🇮🇹 Italiano · 🇬🇧 [English below](#english)
 
+## 3.0.0
+
+### Pianifica una board intera
+- Il nuovo lato **Progetto**: disegni i percorsi dei cavi sulla pianta della board, con il dito, il mouse o la tastiera, e
+  l'app li divide in canali, curve, T, X e ponti. Ganci, supporti e altri pezzi si mettono a mano.
+- Dice che cosa non va, e dove: pezzi sovrapposti, curve senza spazio, aperture che non combaciano.
+- Mostra tutto l'insieme **in 3D**, montato sulla board. Ogni pezzo si può aprire e cambiare: uscite, celle aperte, spessori.
+- Il progetto resta nel browser e si salva in un file, da riaprire quando vuoi.
+
+### Stampa
+- La lista di stampa mostra **i piatti**: scegli la stampante o scrivi le misure del piatto, e vedi dove va ogni pezzo,
+  con copie e grammi. Quello che non ci sta è detto per nome.
+- Scarichi tutto, un piatto o un pezzo solo. Più piatti arrivano in uno ZIP, con un 3MF per ogni piatto.
+- Un progetto conta i **posti per gli snap** e ne apre i file.
+
+### Pezzi e cavi
+- **Riduzione**: un canale più largo da una parte e più stretto dall'altra. In un progetto unisce da sola percorsi di larghezza diversa.
+- **Cavi**: elenchi i cavi da posare, in un pezzo o in un percorso intero, e l'app dice se ci stanno e quali misure bastano.
+  È una regola pratica sullo spazio.
+- Il gancio profondo una cella può aprirsi anche dall'altro lato.
+
+### Usarla
+- **Senza rete**: una pagina pubblicata è fatta per aprirsi anche senza rete, dopo una visita. Una versione nuova si annuncia e aspetta che tu prema Ricarica.
+- **Primi passi**: come arrivare al primo piatto, i tasti, i gesti e dove resta il lavoro.
+- Si usa tutta **da tastiera**, e la pagina è stata rivista per lo schermo di un telefono.
+- La vista dall'alto mostra i pezzi dritti, non più in diagonale.
+- Insieme all'app ci sono i testi delle licenze delle librerie che usa.
+
+### Corretto rispetto alla 2.0
+- I file scaricati contengono sempre il pezzo che si vede.
+- Due schede aperte non si cancellano più a vicenda lista e preferiti.
+- Se il browser non riesce a conservare quello che aggiungi alla lista o ai preferiti, l'app lo dice.
+- Un link o una lista danneggiati non bloccano più la pagina.
+- Un calcolo lento si può fermare, e le curve larghe si calcolano molto più in fretta.
+- Senza grafica 3D la pagina funziona lo stesso: misure e file ci sono.
+- L'indirizzo di un supporto conserva tutti i binari scelti.
+
+### Se vieni dalla 2.x
+- Link, preferiti e lista di stampa si aprono come prima.
+- Alcuni file hanno un nome nuovo, con un breve codice in fondo: T, X e Y aperte, e i pezzi con impostazioni che il
+  vecchio nome non diceva. Due pezzi diversi non hanno più lo stesso nome di file.
+- Nel 3MF della lista le copie uguali sono un oggetto solo: un'impostazione data a quell'oggetto nello slicer dovrebbe valere per tutte.
+
+### Limiti noti
+- Su un angolo vivo (L) con uscite scelte, cambiare lo spessore delle pareti può spostare un'uscita su un'altra parete:
+  controllala dopo il cambio. In un progetto non succede.
+- Se la porta 5178 è occupata, l'app parte su un'altra, e lì non si vedono preferiti, lista e progetto. Libera la porta e riavviala.
+- Un consiglio per un problema a volte non basta da solo, soprattutto con percorsi larghi che sfiorano una parete.
+- Da tastiera la vista 3D di un pezzo ha tre posizioni fisse. Su un canale lungo le uscite nella pianta sono più strette di
+  un dito: premi la parete in 3D. I tasti singoli (G, 1, 2, 3, R) non si possono spegnere.
+- **Non ancora provato:** i file in uno slicer, qualunque stampa della 3.0, anche con cavi veri, una pagina a un vero
+  indirizzo `https`, il file OpenSCAD in OpenSCAD desktop e su MakerWorld, un telefono vero, un lettore di schermo,
+  browser diversi da Edge.
+
 ## 2.0.0
 
 ### Nuovi pezzi
@@ -65,6 +119,59 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 ---
 
 <a id="english"></a>
+
+## 3.0.0 (English)
+
+### Plan a whole board
+- The new **Project** side: draw the routes of the cables on the plan of the board, by finger, mouse or keyboard, and the app
+  divides them into channels, curves, T, X and bridges. Hooks, holders and other parts are placed by hand.
+- It says what is wrong, and where: parts that overlap, turns without room, openings that do not match.
+- It shows the whole **in 3D**, mounted on the board. Each part can be opened and changed: exits, open cells, thickness.
+- The project stays in the browser and can be saved to a file, to open again whenever you like.
+
+### Printing
+- The print list shows **the plates**: choose the printer or type the size of the plate, and see where each part goes, with
+  copies and grams. What does not fit is named.
+- Download everything, one plate or one part. Several plates come in a ZIP, with one 3MF for each plate.
+- A project counts the **places for snaps** and opens their files.
+
+### Parts and cables
+- **Reducer**: a channel that is wider at one end than at the other. In a project it joins routes of different width by itself.
+- **Cables**: list the cables you want to lay, in one part or along a whole route, and the app says whether they fit and
+  which sizes are enough. It is a rule of thumb about space.
+- The hook one cell deep can also open to the other side.
+
+### Using it
+- **Without a network**: a hosted page is made to open without a network too, after one visit. A new version is announced and waits until you press Reload.
+- **First steps**: how to get to the first plate, the keys, the gestures and where your work is kept.
+- All of it can be used **by keyboard**, and the page was gone over for the screen of a phone.
+- The view from the top shows the parts upright, no longer across a corner.
+- The licence texts of the libraries it uses come with the app.
+
+### Put right since 2.0
+- Downloaded files always hold the part you see.
+- Two open tabs no longer erase each other's list and favourites.
+- When the browser cannot keep what you add to the list or the favourites, the app says so.
+- A damaged link or list no longer stops the page.
+- A slow build can be stopped, and wide curves are built much faster.
+- Without 3D graphics the page still works: sizes and files are there.
+- The address of a holder keeps all the rails you chose.
+
+### Coming from 2.x
+- Links, favourites and the print list open as before.
+- Some files have a new name, with a short code at the end: the open T, X and Y, and parts with settings that the old
+  name left out. Two different parts no longer have the same file name.
+- In the 3MF of the list equal copies are one object: a setting given to that object in the slicer should count for all of them.
+
+### Known limits
+- On a sharp corner (L) with chosen exits, another wall thickness can move an exit to another wall: check it after the change.
+  It does not happen in a project.
+- If port 5178 is taken, the app starts on another one, and there favourites, list and project are not seen. Free the port and start it again.
+- The advice for a problem is sometimes not enough by itself, mostly with wide routes that graze a wall.
+- By keyboard the 3D view of a part has three fixed positions. On a long channel the exits in the plan are narrower than a
+  finger: press the wall in 3D. The single keys (G, 1, 2, 3, R) cannot be turned off.
+- **Not tried yet:** the files in a slicer, any print of 3.0, with real cables too, a page at a real `https` address,
+  the OpenSCAD file in OpenSCAD desktop and on MakerWorld, a real phone, a screen reader, browsers other than Edge.
 
 ## 2.0.0 (English)
 

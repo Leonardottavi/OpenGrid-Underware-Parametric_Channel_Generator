@@ -129,8 +129,14 @@ const scad = read('openscad/underware_opengrid_channel.scad');
 // 5. one version everywhere
 {
   const { VERSION } = await import('../web/js/version.js');
-  const pkg = JSON.parse(read('package.json')).version, sv = scad.match(/version (\d+\.\d+\.\d+)/)?.[1];
-  check(VERSION === pkg && sv === pkg, `version: package ${pkg}, web ${VERSION}, OpenSCAD ${sv}`);
+  const { version } = JSON.parse(read('package.json')), lock = JSON.parse(read('package-lock.json'));
+  const [italian, english, ...more] = read('CHANGELOG.md').split('<a id="english"></a>'), newest = (half) => half?.match(/^## (\d+\.\d+\.\d+)(?=\s|$)/m)?.[1];
+  check(english !== undefined && !more.length, 'version: CHANGELOG.md does not have the line <a id="english"></a> once');
+  for (const [place, found] of Object.entries({
+    'package-lock.json, at the top': lock.version, 'package-lock.json, packages[""]': lock.packages?.['']?.version, 'web/js/version.js': VERSION,
+    'the first line of the OpenSCAD file': scad.match(/version (\d+\.\d+\.\d+)/)?.[1],
+    'the first heading of CHANGELOG.md in Italian': newest(italian), 'the first heading of CHANGELOG.md in English': newest(english),
+  })) check(found === version, `version: ${place}: ${found ?? 'none'}, and package.json says ${version}`);
 }
 
 // 6. constants of the two geometries
