@@ -6,6 +6,7 @@
 //   - facts written by hand in more than one file agree: version, constants, defaults, choices and ranges of
 //     the OpenSCAD file, presets of test/cases.mjs, libraries in web/vendor. A known difference is listed with
 //     both values and its reason, so a change on either side still fails;
+//   - `licence`: the app has one licence, by the same name in every file that says it;
 //   - web/css/app.css, by its cascade on small pieces of page: contrast in both themes, focus marks, reduced motion;
 //   - `copy list`: the list of the offline copy in web/sw.js has every file of web/ with its sum, and test/offline-list.mjs
 //     makes such a list by its rules, tried in a small folder of its own;
@@ -137,6 +138,32 @@ const scad = read('openscad/underware_opengrid_channel.scad');
     'the first line of the OpenSCAD file': scad.match(/version (\d+\.\d+\.\d+)/)?.[1],
     'the first heading of CHANGELOG.md in Italian': newest(italian), 'the first heading of CHANGELOG.md in English': newest(english),
   })) check(found === version, `version: ${place}: ${found ?? 'none'}, and package.json says ${version}`);
+}
+
+// 5b. one licence everywhere, and the MIT licence of a library is not said of the app
+{
+  const { license } = JSON.parse(read('package.json')), root = JSON.parse(read('package-lock.json')).packages[''].license;
+  const text = read('LICENSE'), name = license.replace('-', ' ').replace(/-(?=\d)/, ' '); // CC-BY-NC-SA-4.0 -> CC BY-NC-SA 4.0
+  const part = (file, from, to) => read(file).split(from)[1]?.split(to)[0] ?? '';
+  const readmes = { 'README.md': part('README.md', '\n## Licenze\n', '\n## '), 'README.en.md': part('README.en.md', '\n## Licences\n', '\n## ') };
+  const claims = {
+    LICENSE: text.match(/^This app is licensed under (.+?),/m)?.[1],
+    'web/THIRD-PARTY.txt, section 4': part('web/THIRD-PARTY.txt', '\n4. SNAP FILES', '\n5. ').match(/Licence: +(.+)/)?.[1],
+    'README.md': readmes['README.md'].match(/L'app è sotto licenza \[([^\]]+)\]/)?.[1],
+    'README.en.md': readmes['README.en.md'].match(/The app is under the licence \[([^\]]+)\]/)?.[1],
+    'the head of the OpenSCAD file': scad.match(/^\/\/ Copyright .*? Licence: ([^,\r\n]+),/m)?.[1], // the lines below it name those of the designs
+  };
+  for (const [lang, texts] of Object.entries(STRINGS)) {
+    for (const key of ['fsCredit', 'snapsCredit']) claims[`${key}, ${lang}`] = texts[key]?.match(/\[([^\]]+)\]\(licence\)/)?.[1];
+  }
+  const link = read('web/js/credits.js').match(/^ *licence: '([^']+)'/m)?.[1], address = text.match(/^https:\S+/m)?.[0];
+  check(address && link === address, `licence: web/js/credits.js links to ${link ?? 'nothing'}, and LICENSE says ${address ?? 'none'}`);
+  check(root === license, `licence: package-lock.json, packages[""]: ${root}, and package.json says ${license}`);
+  for (const [place, found] of Object.entries(claims)) check(found === name, `licence: ${place}: ${found ?? 'none'}, and package.json says ${name}`);
+  check(read('web/LICENSE.txt') === text, 'licence: web/LICENSE.txt is not the same as LICENSE');
+  for (const [file, said] of Object.entries({ 'package.json': license, LICENSE: text, ...readmes })) {
+    check(!/\bMIT\b/.test(said.replace('[three.js](https://threejs.org) (MIT)', '')), `licence: ${file} says MIT of the app`);
+  }
 }
 
 // 6. constants of the two geometries

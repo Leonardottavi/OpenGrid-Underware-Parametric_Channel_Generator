@@ -7,6 +7,7 @@ import { queue } from './builder.js';
 import { thumbnail } from './thumbs.js';
 import { favourites, fromHash } from './state.js';
 import { h, icon } from './controls.js';
+import { credit } from './credits.js';
 import { arrows, choose, keepFocus } from './focus.js';
 
 let view3d = true;
@@ -119,7 +120,7 @@ export function createGallery(dialog, { onPick, currentPreset, download, toast, 
         ? h('div', { class: 'cards' }, favs.map((f) => card(`fav:${f.hash}`, f.name, fromHash(f.hash), { fav: f.id })))
         : h('p', { class: 'empty' }, t('favEmpty')));
     } else if (tab === 'snaps') {
-      body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t('snapsNote')),
+      body.replaceChildren(h('section', { class: 'gsec' }, h('p', {}, t('snapsNote')), credit('snapsCredit'),
         h('div', { class: 'files' }, SNAP_FILES.map(([href, name]) => h('a', {
           href, download: '', 'data-focus': `file:${name}`, onclick: (e) => { e.preventDefault(); saveFile(href); },
         }, h('b', {}, t(name)), h('small', {}, '3MF'))))));

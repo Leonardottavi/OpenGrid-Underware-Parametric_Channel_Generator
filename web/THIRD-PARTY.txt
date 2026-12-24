@@ -4,13 +4,14 @@ State of 2026-12-24
 
 This file names the work of others that is in this folder, and gives the
 licence texts that belong to it. The licence of the app itself is in
-LICENSE.txt. It is not the licence of the parts named here.
+LICENSE.txt. The parts named here keep their own licences. For the snap files
+that is the same licence, see section 4.
 
 Contents
   1. The two libraries
   2. Parts inside manifold.wasm and manifold.js
   3. Parts inside three.module.min.js
-  4. Snap files and original design: origin not recorded
+  4. Snap files and original design
   5. What this file does not prove
   6. Licence texts 1 to 14
 
@@ -127,18 +128,32 @@ Except for earcut, three.js names no version of these. The texts were read on
 2026-12-24.
 
 
-4. SNAP FILES AND ORIGINAL DESIGN: ORIGIN NOT RECORDED
+4. SNAP FILES AND ORIGINAL DESIGN
 
-These three files are offered by the app as downloads:
+"Underware for openGrid" by David D
+  Source:  https://makerworld.com/en/models/1175037-underware-for-opengrid
+  Licence: CC BY-NC-SA 4.0
+           https://creativecommons.org/licenses/by-nc-sa/4.0/
+  Text: LICENSE.txt, below its first lines
+
+These three files of that design are offered by the app as downloads:
   assets/opengrid-underware-channel-base-snap.3mf
   assets/opengrid-underware-channel-grip-snap.3mf
   assets/openGrid-Underware-Base-Compatibility-Snap.3mf
-They were not made by this app. They hold no author, source or licence, and
-none is recorded in this project. LICENSE.txt is not a statement about them.
+They are unchanged, as downloaded from that page.
 
-The shapes that the app makes were rebuilt from original models of "Underware
-for openGrid". The author, address and licence of those models are not recorded
-in this project yet.
+The shapes that the app makes are modelled on the same design. They were
+rebuilt in the code of the app, with sizes that can be changed.
+
+On its page, read on 2026-12-24, the design is called a remix of:
+  "Underware - Ultimate Cable Management System (MB)" by Hands on Katie
+    https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb
+    Licence: CC BY-NC-SA 4.0
+             https://creativecommons.org/licenses/by-nc-sa/4.0/
+  "openGrid - Wall/Desk mounting framework/ecosystem" by David D
+    https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem
+    Licence: CC BY 4.0
+             https://creativecommons.org/licenses/by/4.0/
 
 
 5. WHAT THIS FILE DOES NOT PROVE

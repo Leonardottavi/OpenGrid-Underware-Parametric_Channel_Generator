@@ -508,6 +508,8 @@ dialog.sheet header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .gsec + .gsec { margin-top: 22px; }
 .gsec h3 { margin: 0 0 2px; font-size: 14px; }
 .gsec > p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.credit { color: var(--muted); font-size: 12px; }
+.credit a { color: var(--accent); }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .card {
   display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; text-align: left;

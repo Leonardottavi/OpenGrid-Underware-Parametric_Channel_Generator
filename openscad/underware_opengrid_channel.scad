@@ -7,6 +7,13 @@
 // The latches on top of the walls clip onto the Underware snaps mounted in the
 // openGrid tiles (pitch 28 mm). Channels are exported with the floor on the bed.
 // The snaps themselves are the fixed openGrid interface: they are not generated here.
+// Copyright (c) 2026 Lottavi. Licence: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
+// Rebuilt and changed from "Underware for openGrid" by David D
+// (https://makerworld.com/en/models/1175037-underware-for-opengrid, CC BY-NC-SA 4.0),
+// a remix of "Underware - Ultimate Cable Management System (MB)" by Hands on Katie
+// (https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb, CC BY-NC-SA 4.0)
+// and of "openGrid - Wall/Desk mounting framework/ecosystem" by David D
+// (https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem, CC BY 4.0).
 
 /* [Shape] */
 // Shape of the part

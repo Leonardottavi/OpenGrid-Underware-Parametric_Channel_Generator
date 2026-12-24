@@ -29,6 +29,7 @@
 - Si usa tutta **da tastiera**, e la pagina è stata rivista per lo schermo di un telefono.
 - La vista dall'alto mostra i pezzi dritti, non più in diagonale.
 - Insieme all'app ci sono i testi delle licenze delle librerie che usa.
+- La licenza dell'app ora è **CC BY-NC-SA 4.0** (la 2.x portava la MIT), e gli autori dei modelli di partenza sono citati: David D e Hands on Katie.
 
 ### Corretto rispetto alla 2.0
 - I file scaricati contengono sempre il pezzo che si vede.
@@ -147,6 +148,7 @@ export 3MF/STL, link condivisibili, italiano/inglese, versione OpenSCAD per Make
 - All of it can be used **by keyboard**, and the page was gone over for the screen of a phone.
 - The view from the top shows the parts upright, no longer across a corner.
 - The licence texts of the libraries it uses come with the app.
+- The licence of the app is now **CC BY-NC-SA 4.0** (2.x carried MIT), and the authors of the original designs are named: David D and Hands on Katie.
 
 ### Put right since 2.0
 - Downloaded files always hold the part you see.

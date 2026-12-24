@@ -3,6 +3,7 @@
 // whether a project can be lost is that of the planner; who is greeted, that of state.js. Here is what is offered, when it
 // may appear, that only one of notice, row and strip is seen, and that Reload loses nothing without saying so.
 import { h, icon } from './controls.js';
+import { credit } from './credits.js';
 import { holdFocus, isPressing, keepFocus, onPress, say, SLIP_MS } from './focus.js';
 import { t } from './i18n.js';
 import { VERSION } from './version.js';
@@ -19,7 +20,7 @@ const HELLO = { new: 'hiNew', old: 'hiOld' }; // the text of the strip, by who i
 const LINES = { local: 'netLocal', ready: 'netReady', none: 'netNone', wait: 'netWait' };
 
 // ---------------- the texts of First steps ----------------
-/** Title and content of each part; the line on the network and the news stand below them, in the page. */
+/** Title and content of each part; the line on the network, the news and the credits stand below them, in the page. */
 const GUIDE = [
   ['fsPlan', () => list('ol', 'fsPlan1', 'fsPlan2', 'fsPlan3', 'fsPlan4')],
   ['fsPart', () => list('ol', 'fsPart1', 'fsPart2', 'fsPart3')],
@@ -243,6 +244,7 @@ export function createAbout({ offline, project, areListsKept, save, isBusy, onSh
   function drawGuide() {
     $('helpSteps').replaceChildren(...GUIDE.map(([title, content]) => h('section', {}, h('h3', {}, t(title)), content())));
     $('helpNews').replaceChildren(h('h3', {}, t('fsNews', { v: VERSION })), list('ul', 'fsNews1', 'fsNews2', 'fsNews3', 'fsNews4'));
+    $('helpCredit').replaceChildren(credit('fsCredit'));
     onPress($('helpSteps').querySelector('[data-v=snaps]'), () => { dialog.close(); openSnaps(); });
   }
   let isBeside = false; // a text selected with the pointer may end beside the sheet, but does not begin there

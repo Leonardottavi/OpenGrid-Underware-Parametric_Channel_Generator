@@ -96,9 +96,14 @@ in the address.
 Straight channels, ramps, width reducers, curves and corners (L), T, X, S/Z offsets, Y junctions, open pieces,
 the extreme X hub, bridges, cable hooks, power supply holders and cable winders.
 
-The geometry was rebuilt from original models of "Underware for openGrid". Those models are not in this repository; their
-author, address and licence are not recorded here yet. The values measured then are in the checks (`npm test`): with the
-preset parameters the parts have the same dimensions as the originals and a very close volume:
+The geometry was rebuilt from the models of
+[Underware for openGrid](https://makerworld.com/en/models/1175037-underware-for-opengrid) by David D, a remix of
+[Underware – Ultimate Cable Management System (MB)](https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb)
+by Hands on Katie and of
+[openGrid - Wall/Desk mounting framework/ecosystem](https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem),
+also by David D. Those models are not in this repository, except for the three snap files, unchanged. The values measured
+then are in the checks (`npm test`): with the preset parameters the parts have the same dimensions as the originals and a
+very close volume:
 
 | Parts | Volume difference |
 |---|---|
@@ -171,6 +176,7 @@ with its parameters in the Customizer (the file is in English only):
 1. MakerWorld → *Upload* → *Parametric Model Maker* (or "Customizable model").
 2. Upload `underware_opengrid_channel.scad`.
 3. The parameters should appear as sliders/boxes.
+4. When you publish it, choose CC BY-NC-SA 4.0 and name the authors.
 
 The same file is also made for **OpenSCAD desktop** (Window → Customizer) and contains every shape of the
 app. With recent OpenSCAD versions use the **Manifold** backend
@@ -209,7 +215,20 @@ A new parameter goes into `web/geometry/`, `web/js/parts.js`, `web/js/i18n.js` a
 
 ## Licences
 
-The app is under the [MIT licence](LICENSE). It uses [three.js](https://threejs.org) (MIT) and
+The app is under the licence [CC BY-NC-SA 4.0](LICENSE)
+(Creative Commons Attribution - NonCommercial - ShareAlike; [the page of the licence](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
+In plain words: you can use it, print the parts and change it, not for commercial purposes. If you pass it on, credit the
+authors, say if you changed it and keep the same licence. What counts is the text of the licence, not this summary.
+
+The authors to credit:
+
+- Lottavi for the app;
+- David D for [Underware for openGrid](https://makerworld.com/en/models/1175037-underware-for-opengrid),
+  where the shapes of the parts and, unchanged, the three snap files come from;
+- Hands on Katie for [Underware – Ultimate Cable Management System (MB)](https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb)
+  and David D for [openGrid - Wall/Desk mounting framework/ecosystem](https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem),
+  which that design comes from.
+
+The libraries stay under their own licences: [three.js](https://threejs.org) (MIT) and
 [manifold](https://github.com/elalish/manifold) (Apache 2.0). [`web/THIRD-PARTY.txt`](web/THIRD-PARTY.txt) says what is the
-work of others and holds the licence texts or says where they are. The origin of the three snap files and of the original models
-is not recorded yet: the MIT licence does not speak for them.
+work of others and holds the licence texts or says where they are.

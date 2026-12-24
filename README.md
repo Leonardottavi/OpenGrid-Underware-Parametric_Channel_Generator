@@ -97,9 +97,14 @@ La lingua è quella del browser; la cambiano i pulsanti **IT** e **EN** in alto,
 Canali dritti, rampe, riduzioni di larghezza, curve e angoli (L), T, X, spostamenti S/Z, raccordi a Y, pezzi aperti,
 incrocio X estremo (hub), ponti, ganci per cavi, supporti per alimentatori e avvolgicavo.
 
-La geometria è stata ricostruita da modelli originali di "Underware for openGrid". Quei modelli non sono in questa raccolta;
-autore, indirizzo e licenza non sono ancora annotati qui. I valori misurati allora sono nei controlli (`npm test`): con i
-parametri dei preset i pezzi hanno le stesse dimensioni degli originali e un volume molto vicino:
+La geometria è stata ricostruita dai modelli di
+[Underware for openGrid](https://makerworld.com/en/models/1175037-underware-for-opengrid) di David D, che è un remix di
+[Underware – Ultimate Cable Management System (MB)](https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb)
+di Hands on Katie e di
+[openGrid - Wall/Desk mounting framework/ecosystem](https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem),
+dello stesso David D. Quei modelli non sono in questa raccolta, tranne i tre file degli snap, invariati. I valori misurati
+allora sono nei controlli (`npm test`): con i parametri dei preset i pezzi hanno le stesse dimensioni degli originali e un
+volume molto vicino:
 
 | Pezzi | Differenza di volume |
 |---|---|
@@ -171,6 +176,7 @@ con i parametri nel Customizer (file interamente in inglese):
 1. MakerWorld → *Upload* → *Parametric Model Maker* (o "Customizable model").
 2. Carica `underware_opengrid_channel.scad`.
 3. I parametri dovrebbero comparire come cursori/caselle.
+4. Quando lo pubblichi, scegli CC BY-NC-SA 4.0 e cita gli autori.
 
 Lo stesso file è fatto anche per **OpenSCAD desktop** (Finestra → Customizer) e contiene tutte le forme
 dell'app. Con le versioni recenti di OpenSCAD conviene il motore **Manifold**
@@ -208,7 +214,20 @@ Un parametro nuovo va in `web/geometry/`, in `web/js/parts.js`, in `web/js/i18n.
 
 ## Licenze
 
-L'app è sotto licenza [MIT](LICENSE). Usa [three.js](https://threejs.org) (MIT) e
+L'app è sotto licenza [CC BY-NC-SA 4.0](LICENSE)
+(Creative Commons Attribuzione - Non commerciale - Condividi allo stesso modo; [la pagina della licenza](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
+In parole semplici: puoi usarla, stampare i pezzi e cambiarla, non per scopi commerciali. Se la passi ad altri, cita gli
+autori, di' se l'hai cambiata e tieni la stessa licenza. Vale il testo della licenza, non questo riassunto.
+
+Gli autori da citare:
+
+- Lottavi per l'app;
+- David D per [Underware for openGrid](https://makerworld.com/en/models/1175037-underware-for-opengrid),
+  da cui vengono le forme dei pezzi e, invariati, i tre file degli snap;
+- Hands on Katie per [Underware – Ultimate Cable Management System (MB)](https://makerworld.com/en/models/545105-underware-ultimate-cable-management-system-mb)
+  e David D per [openGrid - Wall/Desk mounting framework/ecosystem](https://makerworld.com/en/models/1179191-opengrid-wall-desk-mounting-framework-ecosystem),
+  da cui viene quel progetto.
+
+Le librerie restano sotto la loro licenza: [three.js](https://threejs.org) (MIT) e
 [manifold](https://github.com/elalish/manifold) (Apache 2.0). [`web/THIRD-PARTY.txt`](web/THIRD-PARTY.txt) dice che cosa è
-di altri e porta i testi delle licenze o dice dove sono. L'origine dei tre file degli snap e dei modelli originali non è
-ancora annotata: la licenza MIT non parla di loro.
+di altri e porta i testi delle licenze o dice dove sono.
