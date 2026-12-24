@@ -147,6 +147,11 @@ for (const [what, params, want] of [
   ['bridge', { shape: 'bridge' }, channels(2)],
   ['half bridge', { shape: 'bridge', bridgeHalf: true }, channels(1)],
   ['hub', { shape: 'hub' }, channels(1)],
+  ['a reducer 2 to 1, 1 long', { shape: 'reducer', widthUnits: 2, lengthUnits: 1 }, channels(1)],
+  ['a reducer 2 to 1, 2 long', { shape: 'reducer', widthUnits: 2 }, channels(3)],
+  ['a reducer 3 to 1 in the middle', { shape: 'reducer', widthUnits: 3, narrowPlace: 1 }, channels(2)],
+  ['a reducer 5 to 1 on the right, 1 long', { shape: 'reducer', widthUnits: 5, narrowPlace: 4, lengthUnits: 1 }, channels(1)],
+  ['a reducer without latches', { shape: 'reducer', widthUnits: 3, latches: false }, channels(0)],
   ['without latches', { lengthUnits: 4, latches: false }, channels(0)],
   ['hook 2 wide with 2 snaps', { shape: 'hook', hookCells: 2, hookMount: 2 }, accessories(2)],
   ['winder 3 wide', { shape: 'winder' }, accessories(3)],
@@ -182,6 +187,19 @@ const wrongCounts = (list) => list.flatMap((params) => {
   return said === there ? [] : [{ said, there, params }];
 }).slice(0, 3);
 check('snaps: every channel preset as built', () => wrongCounts(Object.values(PRESETS).filter((p) => !ACCESSORIES.includes(p.shape))), []);
+// every pair of widths and every place: 1 and 3 cells long, or 2 and 3 when both walls move. The number of the rule must also be the one of the solid
+check('snaps: a reducer of every kind as built', () => {
+  const wrong = [];
+  for (let wide = 2; wide <= 6; wide++) for (let narrow = 1; narrow < wide; narrow++) for (let place = 0; place <= wide - narrow; place++) {
+    const still = place === 0 || place === wide - narrow ? 1 : 0; // walls that do not move
+    for (const length of [2 - still, 3]) {
+      const params = { shape: 'reducer', widthUnits: wide, narrowUnits: narrow, narrowPlace: place, lengthUnits: length }, want = 2 * (length - 1) + still;
+      const { channels: said } = snapsOf(params), there = latchCells(params);
+      if (said !== want || there !== want) wrong.push({ said, there, want, params });
+    }
+  }
+  return wrong.slice(0, 3);
+}, []);
 // The shapes that routes are made of, in whole cells. A Y, an S and a free length are placed by hand, and may differ by a little.
 check('snaps: random parts as built', () => {
   const rnd = random(4711), between = (lo, hi) => lo + rnd(hi - lo + 1), bits = (of) => Array.from({ length: 40 }, () => +!rnd(of)).join('');

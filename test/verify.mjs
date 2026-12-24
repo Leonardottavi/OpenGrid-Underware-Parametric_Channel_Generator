@@ -1,6 +1,6 @@
 // Compares generated parts with the original Underware models (volume + bounding box).
 import Module from '../web/vendor/manifold.js';
-import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams, partDz, slotZ, slotZRange, snapRowZs, snapPlan, toggleSnap } from '../web/geometry.js';
+import { buildChannel, transformMesh, describe, holderLayout, winderLayout, clampParams, SHAPES, partDz, slotZ, slotZRange, snapRowZs, snapPlan, toggleSnap } from '../web/geometry.js';
 
 const wasm = await Module();
 wasm.setup();
@@ -186,8 +186,27 @@ check('winder: chosen slots', describe({ shape: 'winder', winderSlots: '101' }).
     const r = buildChannel(wasm, { ...base, slotPos: 'mm', slotPosMm: 1 });
     check(`slots ${base.shape}: mm clamped`, r.params.slotPosMm === slotZRange(r.params)[0] && r.genus === buildChannel(wasm, base).genus && r.status === 'NoError');
   }
-  check('slots: one-cell parts ignore the position', near(slotVol({ shape: 'hook', slotPos: 'center' }), slotVol({ shape: 'hook' }))
+  check('slots hook, one cell deep: centre and bottom have the volume of top', near(slotVol({ shape: 'hook', slotPos: 'center' }), slotVol({ shape: 'hook' }))
     && near(slotVol({ shape: 'hook', slotPos: 'bottom' }), slotVol({ shape: 'hook' })));
+  // in mm the stop still moves by up to 1.85 mm there, and below the middle the slot opens at the bottom
+  {
+    const { Manifold, Mesh } = wasm;
+    /** The end where the slot is open, by the solid: a layer near that end has less material. And the volume. */
+    const built = (p) => {
+      const { mesh: { numProp, vertProperties, triVerts }, volume } = buildChannel(wasm, { shape: 'hook', ...p });
+      const part = new Manifold(new Mesh({ numProp, vertProperties, triVerts }));
+      const layer = (z) => { const cube = Manifold.cube([400, 400, 0.4], true), at = cube.translate([0, 0, z]), cut = part.intersect(at), v = cut.volume(); for (const x of [cube, at, cut]) x.delete(); return v; };
+      const more = layer(1.5) - layer(26.5);
+      part.delete();
+      return { open: Math.abs(more) < 1 ? 'neither' : more < 0 ? 'bottom' : 'top', volume };
+    };
+    const top = built({}), at = (slotPosMm) => built({ slotPos: 'mm', slotPosMm });
+    const got = [3, 12.15, 13, 14, 15.85, 30].map((mm) => [mm, at(mm)]), of = new Map(got);
+    check('slots hook, one cell deep: the end that is open at 3, 12.15, 13, 14, 15.85 and 30 mm', got.map(([, { open }]) => open).join() === 'bottom,bottom,bottom,top,top,top', got.map(([mm, { open }]) => `${mm} ${open}`).join(', '));
+    check('slots hook, one cell deep: 14 mm = top, the others are held between 12.15 and 15.85 mm', top.open === 'top' && near(of.get(14).volume, top.volume)
+      && near(of.get(3).volume, of.get(12.15).volume) && near(of.get(30).volume, of.get(15.85).volume) && [12.15, 13, 15.85].every((mm) => !near(of.get(mm).volume, top.volume)),
+      `top ${top.volume.toFixed(1)}, ${got.map(([mm, { volume }]) => `${mm} ${volume.toFixed(1)}`).join(', ')}`);
+  }
   const sz = slotZ(clampParams({ shape: 'hook', hookDepth: 3, slotPos: 'mm', slotPosMm: 30 }));
   check('slots: mm opens towards the nearest end', sz.zc === 30 && sz.open === -1);
 }
@@ -228,6 +247,115 @@ for (const key of ['latches', 'capStart', 'capEnd']) {
     .filter(([value, on]) => !!clampParams({ [key]: value })[key] !== on);
   check(`switch ${key}: text, booleans and numbers`, !wrong.length, wrong.map(([value, on]) => `${JSON.stringify(value)} must be ${on ? 'on' : 'off'}`).join(', '));
 }
+// reducer: a channel of the same width continues it at each end, and it has a latch wherever a long wall is straight.
+// The places of the ends and of the latches are worked out here from the parameters, never asked of the geometry.
+{
+  const { Manifold, Mesh } = wasm, CELL = 28, GAP = 0.8, NEAR = 0.0005; // NEAR: mm from a joint to a section
+  let bin = [];
+  const keep = (x) => { bin.push(x); return x; };
+  const sweep = () => { for (const x of bin) x.delete(); bin = []; };
+  const load = (p) => {
+    const r = buildChannel(wasm, p), { numProp, vertProperties, triVerts } = r.mesh;
+    return { ...r, solid: new Manifold(new Mesh({ numProp, vertProperties, triVerts })) };
+  };
+  const box = (from, to) => keep(keep(Manifold.cube(to.map((v, k) => v - from[k]))).translate(from));
+  const shared = (a, b) => keep(a.intersect(b)).volume();
+  const section = (solid, y) => keep(keep(solid.rotate([90, 0, 0])).slice(y)); // the turn makes y the height
+  /** [wide, narrow, place, length] and what else is not as usual -> parameters */
+  const params = ([widthUnits, narrowUnits, narrowPlace, lengthUnits], more) => ({ shape: 'reducer', widthUnits, narrowUnits, narrowPlace, lengthUnits, ...more });
+  const slants = ([wide, narrow, place]) => ({ left: place > 0, right: place < wide - narrow }); // the long walls that move
+  const all = [];
+  for (let wide = 2; wide <= 6; wide++) for (let narrow = 1; narrow < wide; narrow++) for (let place = 0; place <= wide - narrow; place++) {
+    all.push([wide, narrow, place, place > 0 && place < wide - narrow ? 2 : 1]); // as short as it can be
+  }
+  const channels = new Map(); // one cell long, by width and thicknesses
+  const channel = (widthUnits, more) => {
+    const key = JSON.stringify([widthUnits, more]);
+    if (!channels.has(key)) channels.set(key, load({ lengthUnits: 1, widthUnits, ...more }).solid);
+    return channels.get(key);
+  };
+  /** Side and cell of each latch: a slice above the walls holds nothing else. */
+  const latchesOf = ({ solid, params: q }) => {
+    const slice = keep(solid.intersect(box([-500, -500, q.H0 + 0.5], [500, 500, q.H0 + 2]))), out = q.widthUnits * CELL / 2 - GAP;
+    return (slice.isEmpty() ? [] : slice.decompose()).map((latch) => {
+      const { min, max } = keep(latch).boundingBox(), [x, y] = [0, 1].map((k) => (min[k] + max[k]) / 2), cell = y / CELL - 0.5;
+      const good = Math.abs(Math.abs(x) - out) < 4 && Math.abs(cell - Math.round(cell)) < 1e-3;
+      return good ? `${x < 0 ? 'left' : 'right'} ${Math.round(cell)}` : `one at ${x.toFixed(1)}, ${y.toFixed(1)}`;
+    }).sort().join(', ');
+  };
+  const latchesWanted = (sizes) => Array.from({ length: sizes[3] }, (_, i) => ['left', 'right'].filter((side) => i < sizes[3] - 1 || !slants(sizes)[side]).map((side) => `${side} ${i}`)).flat().sort().join(', ');
+
+  const faults = { solid: [], 'wide end': [], 'narrow end': [], 'shared volume': [], latches: [] };
+  // the last one is the steepest slant in the thickest wall, where a straight piece that is too short shows first
+  for (const [sizes, more] of [...all.map((s) => [s, {}]), [[6, 1, 0, 1], { wallThickness: 5, floorThickness: 1.2 }]]) {
+    const [wide, narrow, place, length] = sizes, part = load(params(sizes, more)), { solid, bbox: { min, max } } = part;
+    const bad = (kind, text) => faults[kind].push(`${wide} to ${narrow}, place ${place}${more.wallThickness ? ', thick wall' : ''}: ${text}`);
+    if (part.params.shape !== 'reducer') for (const kind of Object.keys(faults)) bad(kind, `built as ${part.params.shape}`);
+    const pieces = solid.decompose().map(keep).length, side = wide * CELL / 2 - GAP;
+    if (part.status !== 'NoError' || pieces !== 1) bad('solid', `status ${part.status}, ${pieces} pieces`);
+    if (min[0] < -side - 1e-3 || max[0] > side + 1e-3 || min[1] < -1e-3 || max[1] > length * CELL + 1e-3) bad('solid', `reaches from ${min} to ${max}`);
+    for (const [kind, width, at, y, inward, limit] of [
+      ['wide end', wide, [0, -CELL, 0], 0, 1, 0.01],
+      ['narrow end', narrow, [(-wide / 2 + place + narrow / 2) * CELL, length * CELL, 0], length * CELL, -1, 0.25],
+    ]) {
+      const next = keep(channel(width, more).translate(at)), a = section(solid, y + inward * NEAR), b = section(next, y - inward * NEAR);
+      const differ = keep(a.subtract(b)).area() + keep(b.subtract(a)).area(), both = shared(solid, next);
+      if (!(differ <= limit) || !(Math.min(a.area(), b.area()) > 1)) bad(kind, `${differ.toFixed(3)} mm² differ, of ${a.area().toFixed(1)} and ${b.area().toFixed(1)}`);
+      if (!(both <= 1e-3)) bad('shared volume', `${both.toFixed(4)} mm³ with the channel at the ${kind}`);
+    }
+    const got = latchesOf(part), want = latchesWanted(sizes);
+    if (got !== want) bad('latches', `${got || 'none'}, not ${want}`);
+    solid.delete();
+    sweep();
+  }
+  for (const [kind, list] of Object.entries(faults)) check(`reducer: ${kind} of all ${all.length} widths and places`, !list.length, list.length ? `${list.length} wrong: ${list.slice(0, 6).join('; ')}` : '');
+
+  // the opening lies where the place says: a mirrored part has the same volume and the same box
+  for (const place of [0, 1, 2]) {
+    const part = load(params([3, 1, place, 2])), left = (place - 1.5) * CELL, y = 2 * CELL - 0.05;
+    const filled = (x, z) => shared(part.solid, box([x - 0.05, y - 0.01, z - 0.05], [x + 0.05, y + 0.01, z + 0.05])) > 1e-4;
+    const got = [filled(left + CELL / 2, 1), filled(left + CELL / 2, 3), filled(left + GAP + 1, 12), filled(left + CELL - GAP - 1, 12)];
+    check(`reducer: opening of 3 to 1 at place ${place}`, got.join() === 'true,false,true,true', `floor, above it, left and right wall filled: ${got.join(', ')}`);
+    part.solid.delete();
+    sweep();
+  }
+  for (const [sizes, volume, latches, more = {}] of [
+    [[2, 1, 0, 1], 4575.7, 1],
+    [[2, 1, 0, 2], 9403.9, 3],
+    [[2, 1, 1, 2], 9403.9, 3],
+    [[3, 1, 1, 2], 12287.4, 2],
+    [[6, 1, 0, 1], 11607.4, 1],
+    [[6, 2, 1, 3], 57582.3, 4, { wallHeight: 30, wallThickness: 3, floorThickness: 3 }],
+  ]) {
+    const part = load(params(sizes, more)), got = latchesOf(part), count = got ? got.split(', ').length : 0;
+    check(`reducer: ${sizes.join(', ')}${more.wallHeight ? ' thick' : ''}: volume and latches`, Math.abs(part.volume / volume - 1) < 1e-4 && count === latches && got === latchesWanted(sizes),
+      `vol ${part.volume.toFixed(1)} (${volume}) latches ${got} (${latches})`);
+    part.solid.delete();
+    sweep();
+  }
+  {
+    const bare = load(params([3, 1, 0, 2], { latches: false })), got = latchesOf(bare);
+    check('reducer: no latches when they are off', bare.params.shape === 'reducer' && !got, `${bare.params.shape}, latches ${got || 'none'}`);
+    bare.solid.delete();
+    sweep();
+  }
+  for (const solid of channels.values()) solid.delete();
+
+  const KEYS = ['shape', 'widthUnits', 'narrowUnits', 'narrowPlace', 'lengthUnits'], limited = (p) => { const q = clampParams(p); return KEYS.map((k) => q[k]).join(); };
+  for (const [given, want] of [[[1, 1, 0, 2], [2, 1, 0, 2]], [[3, 1, 1, 1], [3, 1, 1, 2]], [[2, 5, 5, 1], [2, 1, 1, 1]], [[9, 2, 9, 20], [6, 2, 4, 8]]]) {
+    const got = limited(params(given));
+    check(`reducer: ${given.join(', ')} is limited to ${want.join(', ')}`, got === `reducer,${want}`, got);
+  }
+  for (const [key, low, high] of [['narrowUnits', 1, 5], ['narrowPlace', 0, 5]]) {
+    const wrong = [NaN, Infinity, '1e999', '0x3'].map((v) => [v, clampParams({ shape: 'reducer', widthUnits: 6, [key]: v })])
+      .filter(([, q]) => q.shape !== 'reducer' || !Number.isInteger(q[key]) || q[key] < low || q[key] > high);
+    check(`reducer: ${key} that is no usual number`, !wrong.length, wrong.map(([v, q]) => `${v} gives ${q.shape} with ${q[key]}`).join('; '));
+  }
+  // of any other shape, and of names that only look like one, nothing of a reducer is left
+  const others = [...SHAPES.filter((s) => s !== 'reducer').map((s) => [s, s]), ...['constructor', '__proto__', 'reducer\n'].map((s) => [s, 'straight'])];
+  const left = others.map(([shape, want]) => [shape, want, clampParams({ shape, narrowUnits: 3, narrowPlace: 2 })]).filter(([, want, q]) => q.shape !== want || q.narrowUnits !== 1 || q.narrowPlace !== 0);
+  check('reducer: another shape has no narrow end', !left.length, left.map(([shape, , q]) => `${JSON.stringify(shape)} gives ${q.shape} with ${q.narrowUnits} and ${q.narrowPlace}`).join('; '));
+}
 // memory: a build frees every Manifold and CrossSection it was given. Counted on a library of its own, by wrapping
 // its functions: only what the outermost call returns counts, so what the library makes and leaks inside does not.
 {
@@ -255,6 +383,7 @@ for (const key of ['latches', 'capStart', 'capEnd']) {
     ['ramp', { shape: 'ramp' }],
     ['wide exit with a flare', { lengthUnits: 3, opensL: '010' }],
     ['hub', { shape: 'hub' }],
+    ['reducer', { shape: 'reducer', widthUnits: 3, narrowPlace: 1 }],
   ]) {
     made = [];
     buildChannel(lib, p);

@@ -1,6 +1,6 @@
 // How many places for snaps a part has, from its parameters alone. It is asked for every row at each step of a drag,
 // so no solid is built.
-import { channelLayout, clampParams, hookLayout, snapPlan, wallCells } from '../geometry.js';
+import { channelLayout, clampParams, hookLayout, reducerWalls, snapPlan, wallCells } from '../geometry.js';
 
 const LATCH_HALF = 7.5;                 // mm along the wall: LATCH_HALF of the geometry, which does not export it
 const ALONG = [-7, -3.5, 0, 3.5, 7];    // mm: where a latch is looked at, from its middle
@@ -33,6 +33,8 @@ function channelCells(q) {
   const wide = q.widthUnits > 1;
   if (q.shape === 'hub') return wide ? 4 : 1; // a latch at each corner
   if (q.shape === 'bridge') return (wide ? 2 : 1) * (q.bridgeHalf ? 1 : 2); // latches on both walls, at the ends only
+  // each long wall has its own cells, with a latch where it is straight
+  if (q.shape === 'reducer') return reducerWalls(q).reduce((sum, { x0, x1 }) => sum + q.lengthUnits - (x0 === x1 ? 0 : 1), 0);
   return cellsWithLatch(q).size;
 }
 

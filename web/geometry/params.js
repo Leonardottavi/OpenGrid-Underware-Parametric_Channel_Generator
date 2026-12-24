@@ -2,13 +2,13 @@
 import { wallCells, wallJoints } from './channels.js'; // (cycle: used at call time only)
 
 export const BASE_HEIGHT = 18.6; // wall height of the original Underware channels
-export const SHAPES = ['straight', 'ramp', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder', 'winder'];
+export const SHAPES = ['straight', 'ramp', 'reducer', 'L', 'T', 'X', 'S', 'Y', 'hub', 'bridge', 'hook', 'holder', 'winder'];
 
 export const DEFAULTS = Object.freeze({
   shape: 'straight',     // see SHAPES
-  widthUnits: 1,         // width in openGrid cells (28 mm each)
+  widthUnits: 1,         // width in openGrid cells (28 mm each); reducer: of the wide end, at least 2
   lengthMode: 'units',   // 'units' | 'mm' (straight / ramp)
-  lengthUnits: 2,        // length in openGrid cells (straight / ramp)
+  lengthUnits: 2,        // length in openGrid cells (straight / ramp / reducer)
   lengthMm: 56,
   armA: 1,               // L/T/X/S/Y: arm before the corner/junction/offset (cells)
   armB: 1,               // L: arm after the curve · T/X: branch to the right
@@ -19,6 +19,8 @@ export const DEFAULTS = Object.freeze({
   widthD: 0,             // X: width of the left branch, 0 = same
   shiftA: 0, shiftB: 0, shiftC: 0, shiftD: 0, // T / X: arm narrower than the junction, offset of its centre
                          // from the junction centre in half cells (− = X−/Y−), snapped so its walls sit on the grid
+  narrowUnits: 1,        // reducer: width of the narrow end (cells), less than widthUnits
+  narrowPlace: 0,        // reducer: free cells to the left of the narrow end, 0 = both left edges in line
   radius: 1,             // L: 0 = sharp corner, 1..6 = curve radius in cells (the panel offers up to 4)
   offsetUnits: 1,        // S/Y: sideways offset (cells)
   transUnits: 1,         // S/Y: length of the offset part (cells)
@@ -92,6 +94,7 @@ export const CH = 4;            // outer bottom chamfer
 export const LATCH_HALF = 7.5;  // half length of a latch along the wall
 export const LATCH_TOP = 3.4;   // latch height above the wall top
 export const EXIT_HALF = 6.5;   // half width of a side exit
+export const REDUCER_LAND = 7;  // the wide end goes on straight this far into the cell of the slant. Inner faces bend up to 6.2 mm earlier
 export const SQ2 = Math.SQRT2;
 export const D2R = Math.PI / 180;
 // hook snap slot (dovetail), measured on the original hooks
@@ -149,6 +152,14 @@ export function snapShift(s, d) {
   if ((s + d) % 2) s = s - 1 >= -d ? s - 1 : s + 1;
   return s;
 }
+/** Both widths and the place of a reducer when one width (`key`: 'widthUnits' or 'narrowUnits') becomes v. The other one
+ *  follows, one cell away, when the pair would be impossible, and a narrow end at the right edge stays there. */
+export function reducerPatch(q, key, v) {
+  const isWide = key === 'widthUnits', given = isWide ? int(v, 2, 6) : int(v, 1, 5);
+  const widthUnits = isWide ? given : Math.max(q.widthUnits, given + 1), narrowUnits = isWide ? Math.min(q.narrowUnits, given - 1) : given;
+  const right = widthUnits - narrowUnits, wasRight = q.narrowPlace === q.widthUnits - q.narrowUnits; // that is never 0
+  return { widthUnits, narrowUnits, narrowPlace: wasRight ? right : Math.min(q.narrowPlace, right) };
+}
 /** Number of cells that can get a whole-cell side opening (straight with cell length, curve arms). */
 export function openCells(p) {
   const q = p.__clamped ? p : clampParams(p);
@@ -191,6 +202,16 @@ export function clampParams(p) {
   if (q.shape === 'hub') q.widthUnits = int(q.widthUnits, 1, 3);
   q.lengthUnits = int(q.lengthUnits, 1, 20);
   q.lengthMm = num(q.lengthMm, 10, 560, 56);
+  if (q.shape === 'reducer') { // in this order: the wide end counts first
+    q.widthUnits = int(q.widthUnits, 2, 6);
+    q.narrowUnits = int(q.narrowUnits, 1, q.widthUnits - 1);
+    const right = q.widthUnits - q.narrowUnits; // the place at the right edge
+    q.narrowPlace = int(q.narrowPlace, 0, right);
+    // with a slant on both sides only the cells before it have straight walls, for the latches
+    q.lengthUnits = int(q.lengthUnits, q.narrowPlace > 0 && q.narrowPlace < right ? 2 : 1, 8);
+  } else {
+    q.narrowUnits = DEFAULTS.narrowUnits; q.narrowPlace = DEFAULTS.narrowPlace;
+  }
   const armMin = q.shape === 'L' && q.radius > 0 ? 1 : 0;
   q.radius = int(q.radius, 0, 6);
   q.armA = int(q.armA, armMin, 12);

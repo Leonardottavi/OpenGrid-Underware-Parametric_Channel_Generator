@@ -41,11 +41,13 @@ const use = (k, where) => { if (k == null) return; used.add(k); check(k in it, `
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const val = (x, q) => (typeof x === 'function' ? x(q) : x);
 
-// configurations to evaluate functions of the registry with: defaults of each shape + every preset
+// configurations to evaluate functions of the registry with: defaults of each shape + every preset, and parts with words or hints of their own
 const configs = [
   ...Object.keys(SHAPES).map((shape) => clampParams({ ...DEFAULTS, shape })),
   ...Object.keys(SHAPES).map((shape) => clampParams({ ...DEFAULTS, shape, heightMode: 'mult', lengthMode: 'mm', holderDepthMode: 'mm', holderStop: 'both' })),
   ...PRESETS.map((p) => clampParams({ ...DEFAULTS, ...p.params })),
+  ...[0, 1, 5].map((narrowPlace) => clampParams({ shape: 'reducer', widthUnits: 6, narrowPlace })), clampParams({ shape: 'reducer', widthUnits: 3, narrowPlace: 1 }),
+  clampParams({ shape: 'hook', hookDepth: 2 }),
 ];
 
 // 2. registry texts
@@ -64,10 +66,10 @@ for (const [key, c] of Object.entries(ALL_CONTROLS)) {
   for (const q of configs) {
     if (c.label) use(val(c.label, q), `${key}.label`);
     if (c.aria) use(c.aria, `${key}.aria`);
-    if (c.fmt) { const r = c.fmt(q, q[key]); if (typeof r === 'string' && r.startsWith('t:')) use(r.slice(2), `${key}.fmt`); }
+    if (c.hint) use(val(c.hint, q), `${key}.hint`); // null: no hint for this part
+    if (c.fmt) { const r = c.fmt(q, q[key]); if (typeof r === 'string' && r.startsWith('t:')) use(r.slice(2), `${key}.fmt`); if (Array.isArray(r)) use(r[0], `${key}.fmt`); } // [key, values]
   }
   if (c.unit) use(c.unit, `${key}.unit`);
-  if (c.hint) use(c.hint, `${key}.hint`);
   for (const [, label] of c.options ?? []) if (label !== 'mm') use(label, `${key} option`);
   if (c.type === 'exits' || c.type === 'arms') continue; // composite editors: no value of their own
   check(key in DEFAULTS, `control ${key} has no default`);
@@ -184,7 +186,7 @@ const scad = read('openscad/underware_opengrid_channel.scad');
   const WIDE = { radius: 0, bridgeCross: 4, floorThickness: 1.2, hookCells: 6, hookInner: 60, holderWidth: 250, holderHeight: 120, holderClear: 3,
     holderDepthMode: 'mm', holderDepthMm: WEB.HOLDER_MAX_LEN, winderCells: 8, winderThick: 4, hookDepth: 3 };
   // (only the start arm can be 12 cells wide; the others are as wide when their own width is 0)
-  const CASE = { armB: { shape: 'L' }, openHeight: { wallHeight: 80 }, shiftA: { widthUnits: 1, widthC: 6 },
+  const CASE = { armB: { shape: 'L' }, openHeight: { wallHeight: 80 }, narrowUnits: { widthUnits: 6 }, narrowPlace: { widthUnits: 6 }, shiftA: { widthUnits: 1, widthC: 6 },
     shiftB: { widthUnits: 12, widthB: 1 }, shiftC: { widthUnits: 12, widthC: 1 }, shiftD: { widthUnits: 12, widthD: 1 } };
   // Ranges that differ today: [slider, number field, clampParams, OpenSCAD slider, why].
   const LINK = 'a share link may go past the sliders';

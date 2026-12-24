@@ -160,7 +160,8 @@ main { flex: 1; display: grid; grid-template-columns: 380px 1fr; min-height: 0; 
 .ctl-head .reset:hover { color: var(--accent); background: var(--accent-soft); }
 .row { display: flex; align-items: center; gap: 12px; }
 .row output { min-width: 56px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ctl-cells .row output { min-width: 40px; }
+.ctl-cells .row output { min-width: 40px; white-space: nowrap; }
+.ctl[data-key="narrowPlace"] .row output { min-width: 80px; } /* as its longest word: the slider keeps its length */
 .numbox {
   display: flex; align-items: center; background: var(--raised); border: 1px solid var(--control); border-radius: var(--r-sm);
   padding: 0 8px 0 2px; width: 92px; flex: none;

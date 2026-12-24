@@ -277,7 +277,8 @@ const NAMES = {
   ch1: 'underware-channel-1x', ch2: 'underware-channel-2x', ch4: 'underware-channel-4x', ch8: 'underware-channel-8x', open4: 'underware-open-4x',
   end1: 'underware-channel-1x-end', end2: 'underware-channel-2x-end', deep: 'underware-channel-2x-h30', wide: 'underware-channel-4x-w2',
   l1: 'underware-1L-curve-1-1', l2: 'underware-2L-curve-1-1', lsharp: 'underware-corner-1-1', t: 'underware-T-junction-1-1-1',
-  x: 'underware-X-junction-1-1-1-1', ramp12: 'underware-ramp-3x-1xh-to-2xh', s: 'underware-s-left-1x1-1-1', z: 'underware-z-left-1x1-1-1',
+  x: 'underware-X-junction-1-1-1-1', ramp12: 'underware-ramp-3x-1xh-to-2xh',
+  red21: 'underware-reducer-2-to-1-2x', red31: 'underware-reducer-3-to-1-2x-p1', s: 'underware-s-left-1x1-1-1', z: 'underware-z-left-1x1-1-1',
   y1: 'underware-round-1y-left-1x1-1-1', y1s: 'underware-straight-1y-left-1x1-1-1', y2: 'underware-round-2y-nomain-1x1-1-1',
   y2s: 'underware-straight-2y-nomain-1x1-1-1', hub: 'underware-extreme-x', oT: 'underware-open-cells-3x', oX: 'underware-open-cells-3x',
   oY: 'underware-open-cells-2x-end', oL: 'underware-open-cells-2x-corner-left', br1: 'underware-bridge-1x-cross18.6',
@@ -344,6 +345,24 @@ for (const [what, p, name] of [
   ['the thickness of a stop that is not there', { shape: 'holder', holderStopThick: 5 }, 'underware-holder-90x40-1d'],
   ['the cable of a winder', { shape: 'winder', winderCable: 5 }, 'underware-winder-3W-arm45-p18-1d'],
 ]) check(fileName(p, 'stl') === `${name}.stl`, `name: ${what} gives ${fileName(p, 'stl')}`);
+/** Every reducer there can be, by its widths and place: [wide, narrow, place]. */
+const REDUCERS = [2, 3, 4, 5, 6].flatMap((wide) => Array.from({ length: wide - 1 }, (_, i) => i + 1).flatMap((narrow) => Array.from({ length: wide - narrow + 1 }, (_, place) => [wide, narrow, place])));
+const reducer = ([widthUnits, narrowUnits, narrowPlace], more) => ({ shape: 'reducer', widthUnits, narrowUnits, narrowPlace, ...more });
+for (const [p, name] of [
+  [reducer([2, 1, 0]), 'underware-reducer-2-to-1-2x'],
+  [reducer([3, 1, 1]), 'underware-reducer-3-to-1-2x-p1'],
+  [reducer([3, 1, 2]), 'underware-reducer-3-to-1-2x-right'],
+  [reducer([3, 1, 1], { wallHeight: 30 }), 'underware-reducer-3-to-1-2x-p1-h30'],
+  [reducer([3, 1, 2], { wallHeight: 30, wallThickness: 3, floorThickness: 3 }), 'underware-reducer-3-to-1-2x-right-h30-t3-3'],
+]) check(fileName(p, '3mf') === `${name}.3mf`, `reducer: the name of ${toHash(p)} is ${fileName(p, '3mf')}, not ${name}.3mf`);
+{
+  const names = REDUCERS.flatMap((sizes) => [2, 3].flatMap((lengthUnits) => [18.6, 30].map((wallHeight) => fileName(reducer(sizes, { lengthUnits, wallHeight }), 'stl'))));
+  check(new Set(names).size === 200, `reducer: ${new Set(names).size} names for 200 different parts`);
+  const coded = names.filter((name) => !/^underware-reducer-\d-to-\d-\dx/.test(name) || new RegExp(`${CODE}\\.stl$`).test(name));
+  check(!coded.length, `reducer: ${coded.length} names do not say all, as ${coded[0]}`);
+  const bare = fileName(reducer([2, 1, 0], { latches: false }), '3mf');
+  check(new RegExp(`^underware-reducer-2-to-1-2x${CODE}\\.3mf$`).test(bare), `reducer: without latches it is ${bare}`);
+}
 for (const shape of SHAPES) {
   const [short, long] = [{ shape }, { ...DEFAULTS, shape }].map((p) => fileName(p, 'stl'));
   check(short === long, `name: ${shape} is ${short}, with its defaults written out ${long}`);
@@ -362,6 +381,25 @@ for (const [name, p] of configs) {
     const file = fileName(p, ext);
     check(/^[^<>:"/\\|?*\x00-\x1f]+$/.test(file) && !/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(file) && file.length <= 255 && file.endsWith(`.${ext}`) && file.length > ext.length + 1, `file name ${name}: ${file}`);
   }
+}
+
+/** What a link gives: [shape, wide, narrow, place, length]. */
+const opened = (link) => { const q = clampParams(fromHash(new URL(`#${link}`, 'http://localhost').hash)); return [q.shape, q.widthUnits, q.narrowUnits, q.narrowPlace, q.lengthUnits].join(); };
+{
+  const lost = REDUCERS.map((sizes) => [['reducer', ...sizes, 3].join(), opened(toHash(reducer(sizes, { lengthUnits: 3 })))]).filter(([want, got]) => got !== want);
+  check(!lost.length, `reducer: ${lost.length} links give another part, as ${lost[0]?.join(' becomes ')}`);
+  const link = toHash(reducer([3, 1, 1]));
+  check(link === 'shape=reducer&widthUnits=3&narrowPlace=1', `reducer: the link of 3 to 1 in the middle is ${link}`);
+}
+// a link written by hand is limited: the wide end counts, then the narrow one, the place and the length
+for (const [given, want] of [
+  ['widthUnits=1&narrowUnits=1&narrowPlace=0&lengthUnits=2', '2,1,0,2'],
+  ['widthUnits=3&narrowUnits=1&narrowPlace=1&lengthUnits=1', '3,1,1,2'],
+  ['widthUnits=2&narrowUnits=5&narrowPlace=5&lengthUnits=1', '2,1,1,1'],
+  ['widthUnits=9&narrowUnits=2&narrowPlace=9&lengthUnits=20', '6,2,4,8'],
+]) {
+  const first = opened(`shape=reducer&${given}`), again = opened(toHash(fromHash(`shape=reducer&${given}`)));
+  check(first === `reducer,${want}` && again === first, `reducer: the link with ${given} gives ${first}, and its own link ${again}`);
 }
 
 console.log(fail ? `files: ${fail} of ${checks} checks failed` : `files OK: ${checks} checks`);

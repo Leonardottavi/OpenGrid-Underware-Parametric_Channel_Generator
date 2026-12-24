@@ -3,7 +3,7 @@
 🇮🇹 [Versione italiana](README.md) · [What is new in 2.0](CHANGELOG.md#english)
 
 Parametric generator for every **Underware for openGrid** part — straight channels, ramps,
-curves/corners (L), T and X junctions, S/Z offsets, Y junctions, open pieces (open T/X/Y/L),
+width reducers, curves/corners (L), T and X junctions, S/Z offsets, Y junctions, open pieces (open T/X/Y/L),
 the extreme X hub, bridges, cable hooks, power supply holders and cable winders: pick the sizes, check the 3D preview and export
 **3MF** (ready for Bambu Studio) or **STL**.
 
@@ -27,8 +27,9 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 
 | Parameter | Default | Notes |
 |---|---|---|
-| Shape | Straight | Straight, Ramp, Curve (L), T, X, S/Z, Y, Hub, Bridge, Hook, Holder, Winder |
+| Shape | Straight | Straight, Ramp, Reducer, Curve (L), T, X, S/Z, Y, Hub, Bridge, Hook, Holder, Winder |
 | Ramp | 1× → 2× | straight run going from one height to another: the latch side stays flat on the grid, the floor slopes. Exported with the floor on the bed |
+| Reducer | 2 cells to 1 | straight channel with one end narrower than the other: wide end (2–6 cells), narrow end (1–5), place of the narrow end (left, right or in between) and length (1–8 cells, at least 2 when both walls move). The slant takes the last cell, and only straight walls have clips. No closed ends, exits or open cells: they belong on the channel next to it. Turned half round, it goes from narrow to wide (OpenSCAD: `width_units`, `narrow_units`, `narrow_place`, `length_units`) |
 | Curve radius | 1 cell | L only · 0 = sharp corner, 1 = like the original "1L", 2 = wider… |
 | Arms | 1 cell | L: two arms · T: start, right, end · X: + left · S/Y: start and end |
 | S/Z/Y offset | 1 cell | how many cells the channel moves sideways, and over how many cells (length of the offset part). Curved path (S, round Y) or diagonal (Z, straight Y); S/Z to the left or right |
@@ -40,7 +41,7 @@ the generated ones are exactly a whole number of cells long (84 and 42 mm).
 | Holder | 90 × 40 mm | sleeve for power supplies and boxes (e.g. Flexispot): width from the object in mm or in whole cells, length in cells (up to 9) or mm (up to 256), object thickness, clearance, wall thickness, slots picked on the plate, floor open up to the top edge (prints without supports), end stop. For long objects print several holders in a row |
 | Winder | 3 cells | plate on the snaps with two arms to wind cables that are too long. Footprint in whole cells (28 mm) so other parts fit next to it: width, arm length and thickness, cable space, retaining tip, depth, chosen slots. Shows the estimated capacity in metres |
 | Snap rails | edge row | holders and winders: click the snaps of the grid in the panel or on the plate in 3D; each column's rail runs from the open edge down to the chosen snap (in OpenSCAD one digit per column, e.g. `holder_slots="303"`) |
-| Snap slot position | top | hooks deeper than one cell: bottom, centre, top or mm from the bottom. The snap slides in from the nearest end: at the bottom and top the slot has the standard length, in between it is longer |
+| Snap slot position | top | hooks only. One cell deep: bottom or top; at the bottom, and turned half round, the hook opens to the other side. Deeper: bottom, centre, top or mm from the bottom. The snap slides in from the nearest end: at the bottom and top the slot has the standard length, in between it is longer |
 | Side exits | none | straight and ramp: chosen joint by joint, by clicking the plan in the panel or the walls directly in the 3D preview (shortcuts: none / all / left / right). Curves, T, X, S and Y: at any grid joint where the wall really is there, from the plan of the whole piece or the 3D preview (OpenSCAD: `exits_joints`, one digit per joint in the web app's order) |
 | Width | 1 cell | in openGrid cells (28 mm). >1 cell: each wall clips onto the outer snaps |
 | T and X arms | 1 cell | X/Y plan with the origin 0 at the centre of the junction: length (0 = the arm ends at the junction, leaving only the opening) and width in cells for every arm (Y− entry, X+, Y+, X−). In the OpenSCAD file `arm_a`/`width_units` (Y−), `arm_b`/`width_right` (X+), `arm_c`/`width_end` (Y+), `arm_d`/`width_left` (X−), 0 = the Y− width; the junction in the middle is as wide as the widest arms and is closed where an arm is narrower. An arm narrower than the junction always stays on the grid and moves left/right (or down/up) with the position arrows; in the OpenSCAD file `shift_a`…`shift_d`, in half cells from the centre |
@@ -154,6 +155,17 @@ It is slow (a few minutes): narrow it with a filter, e.g. `npm run test:scad -- 
 
 ## Notes
 
-For a T or a curve to the left, mirror the part in the slicer.
+Every part can be made to the left and to the right in the app itself:
+
+| Wanted | How |
+|---|---|
+| T with the branch to the left | turn the printed T half round. If the arms in line (Y− and Y+) differ in length, width or position, swap them |
+| Curve or corner to the left | turn the printed part by a quarter. If "First arm" and "Second arm" differ, swap them |
+| S/Z, Y with one branch, open corner | choose left or right in the panel: "Direction", "Branches", "Last cell as an open corner (L)" |
+| X with different side arms | swap the X+ arm with the X− arm |
+| Exits and open cells on one side only | press the ones on the other wall in the plan |
+| Wide corner with a straight arm on one side only | set the other arm to 0. If the corner then has no way out, use a straight channel "Closed at end" and open its last cells, as many as it is wide |
+| Hook one cell deep, open to the other side | "Snap slot position" at the bottom, then turn the printed hook half round |
+
 Per-joint side exits are available on every channel part, at each grid joint where the wall is there; for a wider
 opening use whole-cell openings or the junction pieces.

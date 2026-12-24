@@ -7,23 +7,42 @@
 //   seg    – segmented buttons (options)               check – checkbox
 //   exits  – side exit / opening editor (channels)     joints – exits or cells of curves, T, X, S and Y
 //   snaps  – snap positions on the rail                arms  – length, width and position of each arm
-// Optional fields: label (key or q => key), aria (name for screen readers when there is no label), unit, min/max (number or q => number), step, numMin/numMax
-// (number field limits when wider than the slider), show(q), hint, fmt(q, value), get(q) (value to show, when it is automatic),
-// toPatch(q, value) (what to set, when it is more than the control's own key), mode ('cells': the cell plan of joints),
+// Optional fields: label and hint (a key, or q => key or null for none), aria (name for screen readers when there is no label),
+// unit, min/max (number or q => number), step, numMin/numMax (number field limits when wider than the slider), show(q),
+// fmt(q, value) (text, 't:key' or [key, values]), get(q) (value to show, when it is not the stored one),
+// usual(q) (start value of a shape with one of its own, for the reset button; undefined: the default),
+// toPatch(q, value) (what to set, when it is more than the control's own key; undefined: only that),
+// offer(q) (seg: the values that this part can have, when not all options), mode ('cells': the cell plan of joints),
 // limited (text for a part of a project whose value counts only as far as {n}).
+// A group has a title, controls and maybe show(q), closed, and note(q, visit) (key or null; visit: a part of a project is shown).
 
-import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, slotZ, slotZRange } from '../geometry.js';
+import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, reducerPatch, slotZ, slotZRange } from '../geometry.js';
 
 const linear = (q) => q.shape === 'straight' || q.shape === 'ramp';
 const pathShape = (q) => q.shape === 'S' || q.shape === 'Y';
 const is = (...shapes) => (q) => shapes.includes(q.shape);
 const junction = is('T', 'X');
+const reducer = is('reducer');
+const deeperThanCell = (q) => partDz(q) > q.pitch + 1e-9;
+
+/** Where the narrow end of a reducer lies, in words: [key, values]. */
+export function placeWord({ widthUnits, narrowUnits, narrowPlace }) {
+  const right = widthUnits - narrowUnits;
+  if (narrowPlace === 0) return ['redLeft'];
+  if (narrowPlace === right) return ['redRight'];
+  return narrowPlace * 2 === right ? ['redMiddle'] : ['redCells', { n: narrowPlace }];
+}
 
 // ---------------- controls ----------------
 // axis: X / Y / Z of the part as it is mounted (X across, Y along the run or the grid, Z = height off the grid);
 // shown as a coloured tag before the label, like the T / X plan
 const C = {
-  widthUnits: { axis: (q) => (q.shape === 'hub' ? 'XY' : 'X'), type: 'cells', label: 'width', unit: 'cellsOG', min: 1, max: (q) => (q.shape === 'hub' ? 3 : 6), show: (q) => !junction(q) },
+  widthUnits: { axis: (q) => (q.shape === 'hub' ? 'XY' : 'X'),
+    type: 'cells', label: (q) => (reducer(q) ? 'redWide' : 'width'), unit: 'cellsOG', min: (q) => (reducer(q) ? 2 : 1), max: (q) => (q.shape === 'hub' ? 3 : 6), show: (q) => !junction(q),
+    usual: (q) => (reducer(q) ? 2 : undefined), toPatch: (q, v) => (reducer(q) ? reducerPatch(q, 'widthUnits', v) : undefined),
+  },
+  narrowUnits: { axis: 'X', type: 'cells', label: 'redNarrow', unit: 'cellsOG', min: 1, max: 5, hint: 'redWidthHint', toPatch: (q, v) => reducerPatch(q, 'narrowUnits', v) },
+  narrowPlace: { axis: 'X', type: 'cells', label: 'redPlace', min: 0, max: (q) => q.widthUnits - q.narrowUnits, fmt: placeWord },
   // T / X: every arm (length and width) on an X/Y plane with the origin in the junction
   arms: { type: 'arms', show: (q) => junction(q), hint: 'armsHint' },
   radius: { type: 'cells', label: 'radius', unit: 'radiusHint', min: 0, max: 4, show: is('L'), fmt: (q, v) => (v ? `${v}` : 't:sharp') },
@@ -50,7 +69,11 @@ const C = {
   crossHeight: { axis: 'Z', type: 'mm', label: 'crossHeight', min: 8, max: (q) => +Math.min(60, (q.bridgeCross + 2) * q.pitch / 2 - 2).toFixed(1), step: 0.1 },
   bridgeHalf: { type: 'check', label: 'bridgeHalf' },
   lengthMode: { axis: 'Y', type: 'seg', label: 'length', show: linear, options: [['units', 'cells'], ['mm', 'freeMm']] },
-  lengthUnits: { type: 'cells', aria: 'length', min: 1, max: 12, show: (q) => linear(q) && q.lengthMode === 'units' },
+  // a straight or ramp has its label in the choice above; both slanted walls of a reducer leave clips only in the cells before
+  lengthUnits: { axis: 'Y',
+    type: 'cells', label: (q) => (reducer(q) ? 'length' : null), aria: 'length', unit: 'cells', min: (q) => (reducer(q) && q.narrowPlace > 0 && q.narrowPlace < q.widthUnits - q.narrowUnits ? 2 : 1),
+    max: (q) => (reducer(q) ? 8 : 12), show: (q) => reducer(q) || (linear(q) && q.lengthMode === 'units'), hint: (q) => (reducer(q) ? 'redLengthHint' : null),
+  },
   lengthMm: { type: 'mm', aria: 'length', min: 10, max: 336, numMax: 560, step: 1, show: (q) => linear(q) && q.lengthMode === 'mm', hint: 'mmHint' },
   heightMode: {
     type: 'seg', aria: 'wallHeight', options: [['mm', 'mm'], ['mult', 'heightMult']],
@@ -120,16 +143,19 @@ const C = {
   winderCable: { type: 'mm', label: 'winderCable', min: 2, max: 15, step: 0.5 },
   winderSlots: { type: 'snaps', label: 'holderMount', hint: 'holderSlotsHint' },
 
-  // hook, holder, winder: where the snap stops along the depth (only when deeper than one cell)
+  // hook: where the snap stops along the depth. One cell deep it has only bottom and top: a kept centre
+  // or mm shows the end to which the slot is built open
   slotPos: { axis: 'Y',
-    type: 'seg', label: 'slotPlace', hint: 'slotPosHint', show: (q) => partDz(q) > q.pitch + 1e-9,
+    type: 'seg', label: 'slotPlace', hint: (q) => (deeperThanCell(q) ? 'slotPosHint' : 'slotSideHint'),
+    offer: (q) => (deeperThanCell(q) ? ['bottom', 'center', 'top', 'mm'] : ['bottom', 'top']),
+    get: (q) => (deeperThanCell(q) ? q.slotPos : slotZ(q).open < 0 ? 'bottom' : 'top'),
     options: [['bottom', 'slotBottom'], ['center', 'slotCenter'], ['top', 'slotTop'], ['mm', 'mm']],
     // switching to mm starts from where the snap is now
     toPatch: (q, v) => (v === 'mm' ? { slotPos: v, slotPosMm: +slotZ(q).zc.toFixed(1) } : { slotPos: v }),
   },
   slotPosMm: { axis: 'Y',
     type: 'mm', label: 'slotPosMm', min: (q) => slotZRange(q)[0], max: (q) => slotZRange(q)[1], step: 0.5,
-    show: (q) => partDz(q) > q.pitch + 1e-9 && q.slotPos === 'mm',
+    show: (q) => deeperThanCell(q) && q.slotPos === 'mm',
   },
 };
 for (const [key, c] of Object.entries(C)) c.key = key;
@@ -138,13 +164,19 @@ for (const [key, c] of Object.entries(C)) c.key = key;
 const g = (id, title, keys, extra = {}) => ({ id, title, controls: keys.map((k) => C[k]), ...extra });
 const CHANNEL_GROUPS = [
   g('shape', 'size', ['arms', 'widthUnits', 'radius', 'armA', 'armB', 'armC', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
-    'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm']),
+    'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm'], { note: (q, visit) => (visit ? null : { T: 'otherSideT', L: 'otherSideL' }[q.shape] ?? null) }),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd'], { note: (q) => (q.shape === 'ramp' ? 'rampNote' : null) }),
   g('joints', 'exits', ['exitsJ'], { show: is('L', 'T', 'X', 'S', 'Y') }),
   g('wcells', 'opens', ['opensJ'], { show: is('T', 'X', 'S', 'Y') }),
   g('exits', (q) => (q.shape === 'L' ? 'opens' : 'exits'), ['exits'], { show: (q) => linear(q) || q.shape === 'L' }),
   g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
   g('ends', 'ends', ['capStart', 'capEnd', 'latches'], { closed: true }),
+];
+const REDUCER_GROUPS = [
+  g('shape', 'size', ['widthUnits', 'narrowUnits', 'narrowPlace', 'lengthUnits'], { note: (q, visit) => (visit ? null : 'redNote') }),
+  g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult']),
+  g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
+  g('ends', 'ends', ['latches'], { closed: true }),
 ];
 const BRIDGE_GROUPS = [
   g('shape', 'size', ['widthUnits', 'bridgeCross', 'crossHeight', 'bridgeHalf']),
@@ -172,6 +204,7 @@ function channelStats(q, d, r, f, t) {
 export const SHAPES = {
   straight: { cat: 'channels', label: 'shStraight', title: 'shStraightT', icon: 'M12 3v18', groups: CHANNEL_GROUPS, stats: channelStats },
   ramp: { cat: 'channels', label: 'shRamp', title: 'shRampT', icon: 'M3 19h18V7z', groups: CHANNEL_GROUPS, stats: channelStats },
+  reducer: { cat: 'channels', label: 'shReducer', title: 'shReducerT', icon: 'M6 21V3M12 3v5l6 5v8', groups: REDUCER_GROUPS, stats: channelStats },
   L: { cat: 'junctions', label: 'shL', title: 'shLT', icon: 'M6 21v-7a6 6 0 0 1 6-6h9', groups: CHANNEL_GROUPS, stats: channelStats },
   T: { cat: 'junctions', label: 'shT', title: 'shTT', icon: 'M8 3v18M8 12h13', groups: CHANNEL_GROUPS, stats: channelStats },
   X: { cat: 'junctions', label: 'shX', title: 'shXT', icon: 'M12 3v18M3 12h18', groups: CHANNEL_GROUPS, stats: channelStats },
@@ -222,6 +255,8 @@ export const PRESETS = [
   ['deep', 'pDeep', 'channels', { lengthUnits: 2, wallHeight: 30 }],
   ['wide', 'pWide', 'channels', { lengthUnits: 4, widthUnits: 2 }],
   ['ramp12', 'pRamp12', 'channels', { shape: 'ramp', lengthUnits: 3, heightMode: 'mult', heightMult: 1, heightMultEnd: 2 }],
+  ['red21', 'pRed21', 'channels', { shape: 'reducer', widthUnits: 2 }],
+  ['red31', 'pRed31', 'channels', { shape: 'reducer', widthUnits: 3, narrowPlace: 1 }],
   ['l1', 'pL1', 'junctions', { shape: 'L', radius: 1, armA: 1, armB: 1 }],
   ['l2', 'pL2', 'junctions', { shape: 'L', radius: 2, armA: 1, armB: 1 }],
   ['lsharp', 'pSharp', 'junctions', { shape: 'L', radius: 0, armA: 1, armB: 1 }],

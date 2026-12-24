@@ -824,10 +824,37 @@ section('base', async () => {
     let raw = { ...DEFAULTS, ...params };
     const root = $('controls');
     const panel = createPanel(root, { set(patch) { p.changes++; p.update(patch); }, hover() {} });
-    const p = { root, changes: 0, update(patch) { raw = { ...raw, ...patch }; p.q = clampParams(raw); panel.update(p.q); }, ctl: (key) => root.querySelector(`[data-key=${key}]`) };
+    const p = { root, changes: 0, update(patch, visit) { raw = { ...raw, ...patch }; p.q = clampParams(raw); panel.update(p.q, visit); }, ctl: (key) => root.querySelector(`[data-key=${key}]`) };
     p.update({});
     return p;
   };
+  // a hook one cell deep offers two ends, and shows the one where the slot of the part is open
+  const slotButtons = (p) => p.ctl('slotPos').querySelectorAll('[role=radio]'), shownSlot = (p) => slotButtons(p).filter((b) => b.getAttribute('aria-checked') === 'true');
+  for (const [what, kept, side] of [
+    ['13 mm', { slotPos: 'mm', slotPosMm: 13 }, 'bottom'], ['14 mm', { slotPos: 'mm', slotPosMm: 14 }, 'top'],
+    ['15.85 mm', { slotPos: 'mm', slotPosMm: 15.85 }, 'top'], ['the centre', { slotPos: 'center' }, 'top'],
+  ]) {
+    await checkLater(`slot of a hook one cell deep, kept ${what}: [offered, shown, shown at two cells, written by the button shown]`, () => {
+      const p = openPanel({ shape: 'hook', ...kept }), shown = () => shownSlot(p).map((b) => b.dataset.v), first = [slotButtons(p).map((b) => b.dataset.v), shown()];
+      p.update({ hookDepth: 2 });
+      const deeper = shown();
+      p.update({ hookDepth: 1 });
+      shownSlot(p)[0].click();
+      return [...first, deeper, p.changes, p.q.slotPos];
+    }, [['bottom', 'top'], [side], [kept.slotPos], 1, side]);
+  }
+  await checkLater('buttons taken out of a locked panel and back after it: [state of each, written by a press]', () => {
+    const visit = (locked) => ({ params: {}, fixed: (key) => key === 'shape', usual: DEFAULTS, own: () => false, shut: [], floorLimit: null, passage: null, locked });
+    const p = openPanel({ shape: 'hook', hookDepth: 2 }), state = () => slotButtons(p).map((b) => `${b.dataset.v} ${b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on'}`);
+    p.update({}, visit(true));
+    const locked = state();
+    p.update({ hookDepth: 1 }, visit(true)); // another tab made it shorter
+    p.update({}, visit(false));
+    p.update({ hookDepth: 2 }, visit(false));
+    const back = state();
+    slotButtons(p)[1].click();
+    return [locked, back, p.q.slotPos];
+  }, [['bottom off', 'center off', 'top off', 'mm off'], ['bottom on', 'center on', 'top on', 'mm on'], 'center']);
   const HOLDER = { shape: 'holder', holderWidthMode: 'cells', holderWidthCells: 3, holderDepth: 2, holderStop: 'start' };
   // every shape, with the settings that show more of the panel
   const PANELS = [...Object.keys(SHAPES).filter((shape) => shape !== 'holder').map((shape) => ({ shape })),

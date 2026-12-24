@@ -2,12 +2,12 @@
 // Coordinates ("mount frame"): Z = up, the latches at the top of the walls clip onto the Underware
 // snaps mounted in the openGrid tiles (pitch 28 mm), the outer face of the floor is at the bottom.
 import { LATCH_TOP, clampParams, hookSpan } from './params.js';
-import { buildBridge, buildChannelPart, buildHub } from './channels.js';
-export { CELL_SHAPES, cellOpenings, channelLayout, wallCells, wallJoints } from './channels.js';
+import { buildBridge, buildChannelPart, buildHub, buildReducer } from './channels.js';
+export { CELL_SHAPES, cellOpenings, channelLayout, reducerWalls, wallCells, wallJoints } from './channels.js';
 import { buildHolder, buildHook, buildWinder, holderLayout, winderLayout } from './accessories.js';
 import { finish, makeKit } from './kit.js';
 
-export { BASE_HEIGHT, EXIT_HALF, SHAPES, DEFAULTS, clampParams, armWidth, armRoom, snapShift, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
+export { BASE_HEIGHT, EXIT_HALF, SHAPES, DEFAULTS, clampParams, armWidth, armRoom, snapShift, reducerPatch, exitJoints, openCells, holderDz, holderWi, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, holderSlotMask, holderMaxSlots, partDz, snapCols, snapRowZs, snapRails, slotZ, slotZRange } from './params.js';
 export { hookLayout, holderLayout, winderLayout, snapPlan, snapPatch, toggleSnap } from './accessories.js';
 
 export function describe(p) {
@@ -25,11 +25,12 @@ export function describe(p) {
     const slot = (hookSpan(q) - (n - 1) * t) / n;
     return { hook: true, gap: q.hookGap, innerHeight: q.hookInner, slotWidth: slot };
   }
-  const Xo = (q.widthUnits * q.pitch) / 2 - q.edgeGap;
+  const halfOf = (cells) => (cells * q.pitch) / 2 - q.edgeGap;
+  const Xo = halfOf(q.widthUnits), narrowest = q.shape === 'reducer' ? halfOf(q.narrowUnits) : Xo;
   const Hmin = Math.min(q.H0, q.H1), Hmax = Math.max(q.H0, q.H1);
   return {
     outerWidth: 2 * Xo,
-    innerWidth: 2 * (Xo - q.wallThickness),
+    innerWidth: 2 * (narrowest - q.wallThickness),
     heights: [q.H0, q.H1],
     totalHeight: Hmax + (q.latches ? LATCH_TOP : 0),
     cableHeight: [Hmin - q.floorThickness, Hmax - q.floorThickness],
@@ -44,6 +45,7 @@ export function buildPart(wasm, params) {
     if (q.shape === 'holder') return finish(k, buildHolder(k, q), q);
     if (q.shape === 'winder') return finish(k, buildWinder(k, q), q);
     if (q.shape === 'bridge') return finish(k, buildBridge(k, q), q);
+    if (q.shape === 'reducer') return finish(k, buildReducer(k, q), q);
     if (q.shape === 'hub') return finish(k, buildHub(k, q), q);
     return buildChannelPart(k, q);
   } catch (e) {

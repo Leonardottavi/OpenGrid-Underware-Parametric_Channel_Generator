@@ -1,5 +1,5 @@
 // Underware for openGrid – parametric parts, version 2.0.0: straight channel, ramp (height transition),
-// curve/corner (L), T, X, S/Z offset, Y junction, open T/X/Y/L pieces (whole-cell side
+// reducer (width transition), curve/corner (L), T, X, S/Z offset, Y junction, open T/X/Y/L pieces (whole-cell side
 // openings, open corner), extreme X hub, bridge, cable hook, holder (sleeve for a
 // power supply or other box) and cable winder (stores cables that are too long).
 // Compatible with MakerWorld "Parametric Model Maker" and OpenSCAD desktop (Customizer).
@@ -10,12 +10,16 @@
 
 /* [Shape] */
 // Shape of the part
-shape = "straight"; // [straight:Straight, ramp:Ramp (height transition), L:Curve or corner, T:T junction, X:X junction, S:S-Z offset, Y:Y junction, hub:Extreme X hub, bridge:Bridge, hook:Hook, holder:Holder, winder:Cable winder]
+shape = "straight"; // [straight:Straight, ramp:Ramp (height transition), reducer:Reducer (width transition), L:Curve or corner, T:T junction, X:X junction, S:S-Z offset, Y:Y junction, hub:Extreme X hub, bridge:Bridge, hook:Hook, holder:Holder, winder:Cable winder]
 
 /* [Size] */
-// Width in openGrid cells (28 mm each; hub: max 3)
+// Width in openGrid cells (28 mm each; hub: max 3; reducer: the wide end, min 2)
 width_units = 1; // [1:1:6]
-// Straight/ramp: length in openGrid cells
+// Reducer: width of the narrow end in cells, at least one less than width_units
+narrow_units = 1; // [1:1:5]
+// Reducer: free cells to the left of the narrow end (0 = both left edges in line)
+narrow_place = 0; // [0:1:5]
+// Straight/ramp/reducer: length in openGrid cells (reducer: max 8, min 2 when both walls slant)
 length_units = 2; // [1:1:12]
 // Straight/ramp: use a free length in mm instead of cells (latches only in complete cells)
 use_free_length = false;
@@ -195,8 +199,9 @@ winder_depth = 1; // [1:1:3]
 winder_slots = "";
 
 /* [Snap slots] */
-// Hook deeper than one cell: where the snap stops along the depth.
-// Bottom and top: standard-length slot open at that end. Centre / mm: the slot opens towards the nearest end (longer).
+// Where the snap stops along the depth of a hook. Bottom and top: standard-length slot open at that end.
+// Deeper than one cell also centre / mm: the slot opens towards the nearest end (longer).
+// Hook one cell deep: bottom or top (centre gives top; mm moves the stop, below 14 open at the bottom). Bottom, turned by half a turn, opens to the other side
 slot_position = "top"; // [bottom:Bottom, center:Centre, top:Top, mm:mm]
 // Snap centre from the bottom (mm), with slot_position = mm
 slot_position_mm = 14; // [0:0.5:112]
@@ -207,6 +212,7 @@ pitch = 28;        // openGrid pitch
 edge_gap = 0.8;    // clearance between neighbouring parts
 CH = 4;            // outer bottom chamfer
 LATCH_HALF = 7.5;
+REDUCER_LAND = 7;  // the wide end of a reducer goes on straight this far into the cell of the slant
 SQ2 = sqrt(2);
 HOOK_PLATE = 7.4;  // hook plate thickness above the cavity
 SLOT_DEPTH = 4.15; SLOT_WB = 10.15; SLOT_WT = 7.65; SLOT_B = 1.212; SLOT_T = 0.438;
@@ -245,7 +251,7 @@ function slot_open(Dz) = slot_position == "bottom" || (slot_position == "mm" && 
 
 S = pitch;
 g = edge_gap;
-W = shape == "hub" ? clampi(width_units, 1, 3) : clampi(width_units, 1, 12);
+W = shape == "hub" ? clampi(width_units, 1, 3) : shape == "reducer" ? clampi(width_units, 2, 6) : clampi(width_units, 1, 12);
 hw = W * S / 2;
 tw = wall_thickness;
 tf = floor_thickness;
@@ -1013,10 +1019,52 @@ module winder_part() {
   }
 }
 
+// ---------- reducer: from one width to another ----------
+rd_narrow = clampi(narrow_units, 1, W - 1);
+rd_right = W - rd_narrow;                      // the place at the right edge
+rd_place = clampi(narrow_place, 0, rd_right);
+rd_len = clampi(length_units, rd_place > 0 && rd_place < rd_right ? 2 : 1, 8);
+rd_big = 1000;                                 // larger than any part
+rd_y0 = (rd_len - 1) * S + REDUCER_LAND;       // the walls are straight up to here, then slanted
+rd_y1 = rd_len * S;
+// long walls, outer faces: [side, x at the wide end, x at the narrow end]; equal x = a wall that does not move
+rd_walls = [[-1, -hw + g, -hw + rd_place * S + g], [1, hw - g, -hw + (rd_place + rd_narrow) * S - g]];
+// what lies inside the right wall, seen along it: x = 0 on its outer face
+rd_outer = [[-rd_big, 0], [-CH, 0], [0, CH], [0, H], [-rd_big, H]];
+rd_inner = chamfer_ok
+  ? [[-rd_big, tf], [xa_ - Xo, tf], [-tw, zb_], [-tw, ZT], [-rd_big, ZT]]
+  : [[-rd_big, tf], [-tw, tf], [-tw, ZT], [-rd_big, ZT]];
+// inside the straight wall of the wide end, and also inside the slanted wall or the straight one of the narrow end
+module rd_inside(profile, wall) {
+  pts = [for (p = profile) [wall[0] * p[0], p[1]]];
+  if (wall[1] == wall[2]) translate([wall[1], 0, 0]) prismY(pts, -rd_big, rd_big);
+  else intersection() {
+    translate([wall[1], 0, 0]) prismY(pts, -rd_big, rd_big);
+    union() {
+      translate([wall[2], rd_y1, 0]) rotate([0, 0, atan2(wall[1] - wall[2], rd_y1 - rd_y0)]) prismY(pts, -rd_big, rd_big);
+      translate([wall[2], 0, 0]) prismY(pts, -rd_big, rd_big);
+    }
+  }
+}
+module rd_between(profile, ya, yb) {
+  intersection() {
+    rd_inside(profile, rd_walls[0]);
+    rd_inside(profile, rd_walls[1]);
+    box(-rd_big, ya, -1, rd_big, yb, ZT + 1);
+  }
+}
+module reducer_part() {
+  difference() { rd_between(rd_outer, 0, rd_y1); rd_between(rd_inner, -1, rd_y1 + 1); }
+  // latches: none beside the slant
+  if (latches) for (wall = rd_walls) for (i = [0 : 1 : rd_len - (wall[1] == wall[2] ? 1 : 2)])
+    translate([wall[1], (i + 0.5) * S, 0]) rotate([0, 0, wall[0] * -90]) latch();
+}
+
 // ---------- model (ramp: rotated so the floor lies on the bed) ----------
 if (shape == "winder") winder_part();
 else if (shape == "holder") holder_part();
 else if (shape == "hook") hook_part();
 else if (shape == "bridge") bridge_part();
 else if (shape == "hub") hub_part();
+else if (shape == "reducer") reducer_part();
 else translate([0, 0, -ra * cos(rot_x)]) rotate([rot_x, 0, 0]) channel_part();

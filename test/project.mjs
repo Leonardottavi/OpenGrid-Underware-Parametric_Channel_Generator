@@ -49,6 +49,7 @@ function record() {
     linked: [
       { shape: 'S', widthUnits: 2 }, { shape: 'Y', widthUnits: 6 }, { shape: 'hub', floorThickness: 5, wallHeight: 1 },
       { shape: 'winder', winderCells: 2 }, { shape: 'hook', hookGrooves: 4 },
+      { shape: 'reducer', widthUnits: 3, narrowPlace: 1, lengthUnits: 1 }, { shape: 'reducer', widthUnits: 2, narrowUnits: 5, narrowPlace: 5 },
     ].map(clamped),
     choices: each(['S', 'Y', 'ramp', ...ACCESSORIES], (shape) => Object.fromEntries(
       Object.entries(CHOICES).flatMap(([key, values]) => values.map((v) => [`${key}=${v}`, chosen(shape, key, v)])))),

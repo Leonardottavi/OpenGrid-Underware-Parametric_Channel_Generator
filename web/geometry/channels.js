@@ -1,11 +1,11 @@
-// Channels: straight runs, ramps, curves/corners, T, X, S/Z, Y, open pieces, hub and bridge.
+// Channels: straight runs, ramps, curves/corners, T, X, S/Z, Y, open pieces, hub, bridge and reducer.
 // Channel shapes are composed of straight "runs" (local frame: along +Y, centred on X = 0,
 // optionally mitered) and circular arcs. Body = union(outers + latches) - union(cavities),
 // so junctions (T, X, Y, sharp corners) open up automatically.
 // The "ramp" is a straight run whose wall height changes linearly: the latch plane stays
 // flat (it sits on the grid) and the floor slopes; for printing it is rotated so the floor
 // lies on the bed (see result.printTransform).
-import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, EXIT_HALF, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
+import { armWidth, ARC_EPS, BRIDGE_CLEAR, CH, D2R, EXIT_HALF, HUB_LATCH_DIST, HUB_LATCH_HALF, LATCH_HALF, REDUCER_LAND, SQ2, exitJoints, linear, offsetGeom, pathShape, straightRange } from './params.js';
 import { finish, makeLatch } from './kit.js';
 
 // Segments of an arc of outer radius r. revolve() puts all of them into the sweep, not into a full circle, so a
@@ -642,4 +642,44 @@ export function buildBridge(k, q) {
     body = keep(Manifold.union([body, ...ls]));
   }
   return body;
+}
+
+// ---------------- reducer: from one width to another ----------------
+/** The two long walls, as lines on their outer faces: { s (-1 left, 1 right), x0, y0, x1, y1 }, straight up to (x0, y0), then
+ *  slanted to (x1, y1). Cells are added before the gap, so x0 === x1 exactly for a wall that does not move. */
+export function reducerWalls(q) {
+  const S = q.pitch, g = q.edgeGap, hw = q.widthUnits * S / 2;
+  const y0 = (q.lengthUnits - 1) * S + REDUCER_LAND, y1 = q.lengthUnits * S;
+  return [
+    { s: -1, x0: -hw + g, y0, x1: -hw + q.narrowPlace * S + g, y1 },
+    { s: 1, x0: hw - g, y0, x1: -hw + (q.narrowPlace + q.narrowUnits) * S - g, y1 },
+  ];
+}
+export function buildReducer(k, q) {
+  const { Manifold, keep, prismY, place, box } = k;
+  const { H, tw, tf, Xo, xa, ZT, zb, chamferOk } = channelFrame(q);
+  const S = q.pitch, L = q.lengthUnits * S;
+  const BIG = 1000; // larger than any part
+  const walls = reducerWalls(q);
+  // what lies inside the right wall, seen along it: x = 0 on its outer face
+  const outer = [[-BIG, 0], [-CH, 0], [0, CH], [0, H], [-BIG, H]];
+  const inner = chamferOk
+    ? [[-BIG, tf], [xa - Xo, tf], [-tw, zb], [-tw, ZT], [-BIG, ZT]]
+    : [[-BIG, tf], [-tw, tf], [-tw, ZT], [-BIG, ZT]];
+  // inside the straight wall of the wide end, and also inside the slanted wall or the straight one of the narrow end
+  const insideWall = (profile, { s, x0, y0, x1, y1 }) => {
+    const swept = prismY(profile.map(([x, z]) => [s * x, z]), -BIG, BIG), wide = place(swept, 0, x0, 0);
+    if (x0 === x1) return wide;
+    const slanted = place(swept, Math.atan2(x0 - x1, y1 - y0) / D2R, x1, y1), narrow = place(swept, 0, x1, 0);
+    return keep(wide.intersect(keep(Manifold.union([slanted, narrow]))));
+  };
+  const between = (profile, ya, yb) => keep(Manifold.intersection([...walls.map((w) => insideWall(profile, w)), box(-BIG, ya, -1, BIG, yb, ZT + 1)]));
+  const body = keep(between(outer, 0, L).subtract(between(inner, -1, L + 1)));
+  if (!q.latches) return body;
+  const latch = makeLatch(k, H, tw, LATCH_HALF), latches = [];
+  for (const { s, x0, x1 } of walls) {
+    const cells = q.lengthUnits - (x0 === x1 ? 0 : 1); // none beside the slant
+    for (let i = 0; i < cells; i++) latches.push(place(latch, s * -90, x0, (i + 0.5) * S));
+  }
+  return keep(Manifold.union([body, ...latches]));
 }

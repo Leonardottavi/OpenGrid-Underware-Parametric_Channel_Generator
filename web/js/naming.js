@@ -62,6 +62,11 @@ function readable(q) {
     if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   } else if (q.shape === 'ramp') {
     parts = ['underware', 'ramp', len, `${h(q.H0)}-to-${h(q.H1)}`];
+  } else if (q.shape === 'reducer') {
+    const right = q.widthUnits - q.narrowUnits;
+    parts = ['underware', 'reducer', q.widthUnits, 'to', q.narrowUnits, len];
+    if (q.narrowPlace) parts.push(q.narrowPlace === right ? 'right' : `p${q.narrowPlace}`);
+    if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   } else if (q.shape === 'L') {
     parts = ['underware', q.radius ? `${q.radius}L-curve` : 'corner', `${q.armA}-${q.armB}`];
     if (q.opensL.includes('1') || q.opensR.includes('1')) parts.push(`open-${q.opensL}-${q.opensR}`);
@@ -72,7 +77,7 @@ function readable(q) {
     if (q.widthB || q.widthC || q.widthD) parts.push(`w${['A', 'B', 'C'].concat(q.shape === 'X' ? ['D'] : []).map((k) => armWidth(q, k)).join('-')}`);
     if (q.H0 !== BASE_HEIGHT) parts.push(h(q.H0));
   }
-  if (q.widthUnits > 1) parts.push(`w${q.widthUnits}`);
+  if (q.widthUnits > 1 && q.shape !== 'reducer') parts.push(`w${q.widthUnits}`);
   if (q.wallThickness !== DEFAULTS.wallThickness || q.floorThickness !== DEFAULTS.floorThickness) parts.push(`t${q.wallThickness}-${q.floorThickness}`);
   if (q.capStart || q.capEnd) parts.push(q.capStart && q.capEnd ? 'capped' : 'end');
   if (q.exitsJ && q.exitsJ.includes('1')) parts.push(`exits-${q.exitsJ.split('').filter((b) => b === '1').length}`);
