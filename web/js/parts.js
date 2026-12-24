@@ -7,6 +7,7 @@
 //   seg    – segmented buttons (options)               check – checkbox
 //   exits  – side exit / opening editor (channels)     joints – exits or cells of curves, T, X, S and Y
 //   snaps  – snap positions on the rail                arms  – length, width and position of each arm
+//   cables – the list of cables and its answer, handed to the panel
 // Optional fields: label and hint (a key, or q => key or null for none), aria (name for screen readers when there is no label),
 // unit, min/max (number or q => number), step, numMin/numMax (number field limits when wider than the slider), show(q),
 // fmt(q, value) (text, 't:key' or [key, values]), get(q) (value to show, when it is not the stored one),
@@ -14,7 +15,8 @@
 // toPatch(q, value) (what to set, when it is more than the control's own key; undefined: only that),
 // offer(q) (seg: the values that this part can have, when not all options), mode ('cells': the cell plan of joints),
 // limited (text for a part of a project whose value counts only as far as {n}).
-// A group has a title, controls and maybe show(q), closed, and note(q, visit) (key or null; visit: a part of a project is shown).
+// A group has a title, controls and maybe show(q), closed, keep (its name among the open and closed groups, when it is one for
+// several shapes) and note(q, visit) (key or null; visit: a part of a project is shown).
 
 import { BASE_HEIGHT, holderWindowW, holderWindowL, holderWindowSpan, holderWindowMax, HOLDER_WIN_MIN, holderDz, HOLDER_MAX_CELLS, HOLDER_MAX_LEN, partDz, reducerPatch, slotZ, slotZRange } from '../geometry.js';
 
@@ -96,6 +98,7 @@ const C = {
     type: 'cells', label: 'heightEnd', min: 0.5, max: 4, step: 0.25, show: (q) => q.shape === 'ramp' && q.heightMode === 'mult',
     fmt: (q, v) => `${v}× · ${+(v * BASE_HEIGHT).toFixed(1)} mm`,
   },
+  cables: { type: 'cables' },
   exits: { type: 'exits', show: (q) => linear(q) || q.shape === 'L' },
   // curves, T, X, S, Y: exits at any wall joint of the piece
   exitsJ: { type: 'joints', show: is('L', 'T', 'X', 'S', 'Y') },
@@ -162,10 +165,12 @@ for (const [key, c] of Object.entries(C)) c.key = key;
 
 // ---------------- groups ----------------
 const g = (id, title, keys, extra = {}) => ({ id, title, controls: keys.map((k) => C[k]), ...extra });
+const CABLES = g('cables', 'cables', ['cables'], { closed: true, keep: 'part:cables' });
 const CHANNEL_GROUPS = [
   g('shape', 'size', ['arms', 'widthUnits', 'radius', 'armA', 'armB', 'armC', 'pathStyle', 'offsetDir', 'yBranches', 'yMain',
     'offsetUnits', 'transUnits', 'lengthMode', 'lengthUnits', 'lengthMm'], { note: (q, visit) => (visit ? null : { T: 'otherSideT', L: 'otherSideL' }[q.shape] ?? null) }),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult', 'wallHeightEnd', 'heightMultEnd'], { note: (q) => (q.shape === 'ramp' ? 'rampNote' : null) }),
+  CABLES,
   g('joints', 'exits', ['exitsJ'], { show: is('L', 'T', 'X', 'S', 'Y') }),
   g('wcells', 'opens', ['opensJ'], { show: is('T', 'X', 'S', 'Y') }),
   g('exits', (q) => (q.shape === 'L' ? 'opens' : 'exits'), ['exits'], { show: (q) => linear(q) || q.shape === 'L' }),
@@ -175,12 +180,14 @@ const CHANNEL_GROUPS = [
 const REDUCER_GROUPS = [
   g('shape', 'size', ['widthUnits', 'narrowUnits', 'narrowPlace', 'lengthUnits'], { note: (q, visit) => (visit ? null : 'redNote') }),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult']),
+  CABLES,
   g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
   g('ends', 'ends', ['latches'], { closed: true }),
 ];
 const BRIDGE_GROUPS = [
   g('shape', 'size', ['widthUnits', 'bridgeCross', 'crossHeight', 'bridgeHalf']),
   g('height', 'wallHeight', ['heightMode', 'wallHeight', 'heightMult']),
+  CABLES,
   g('thick', 'thickness', ['wallThickness', 'floorThickness'], { closed: true }),
   g('ends', 'ends', ['latches'], { closed: true }),
 ];

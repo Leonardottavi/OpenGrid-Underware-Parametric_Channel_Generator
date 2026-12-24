@@ -3,6 +3,7 @@ import { DEFAULTS, transformMesh, snapPlan, toggleSnap } from '../geometry.js';
 import * as state from './state.js';
 import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
 import { createPanel, h } from './controls.js';
+import { createCableList } from './cable-list.js';
 import * as views from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
@@ -223,7 +224,7 @@ function showSide(side) {
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;
-  if (project) planner.show(); else { planner.hide(); warmLater(); }
+  if (project) planner.show(); else { planner.hide(); warmLater(); cables.draw(); } // the list can have changed in Project
   if (!project && !$('stopBtn').hidden) say($('live'), slowText()); // it was not said while Part was hidden
   syncBar();
 }
@@ -242,12 +243,21 @@ for (const b of sideBtns) b.addEventListener('click', () => showSide(b.dataset.v
 arrows($('side'), () => sideBtns);
 
 // ---------------- panel ----------------
+const cables = createCableList({
+  side: 'p', title: 'cables',
+  use({ patch }) {
+    const before = state.getParams();
+    state.set(patch, 'use'); // no 'edit', so it is a step of its own, also right after a slider
+    if (state.visiting()) panel.settle();
+    return state.getParams() !== before;
+  },
+});
 const panel = createPanel($('controls'), {
   set(patch) {
     state.set(patch);
     if (state.visiting()) panel.settle(); // the project can have refused the value, or limited it
   },
-  hover: marker,
+  hover: marker, cables,
 });
 
 // id of the preset the current settings match exactly, if any
@@ -489,7 +499,8 @@ document.addEventListener('keydown', (e) => {
     else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !typing) { e.preventDefault(); steps().redo(); }
     return;
   }
-  if (typing || e.altKey || document.querySelector('dialog[open]')) return;
+  const choosing = e.target.closest?.('select'); // a letter there chooses an option
+  if (typing || choosing || e.altKey || document.querySelector('dialog[open]')) return;
   if (state.getSide() === 'project') planner.key(e);
   else if (e.key === 'g' || e.key === 'G') $('partBtn').click();
   else if (e.key === '1') viewer.frame('iso', true);

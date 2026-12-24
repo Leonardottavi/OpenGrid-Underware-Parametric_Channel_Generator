@@ -1,6 +1,7 @@
 // Application state: the parameters being edited, undo/redo history, the side of the page, the shareable URL hash,
-// favourites, the print list and its plate (all three kept in localStorage).
+// favourites, the print list, its plate, and the list of cables (all four kept in localStorage).
 import { DEFAULTS, clampParams } from '../geometry.js';
+import { readCables, writeCables } from './cables.js';
 import { readPlate } from './plates.js';
 
 // keys of older links, still understood (before per-joint exits)
@@ -18,7 +19,7 @@ const emit = (why) => { for (const fn of listeners) fn(getParams(), why); };
 
 /** Apply a change. Quick successive edits of the same control merge into one undo step. */
 export function set(patch, why = 'edit') {
-  if (visited) { visited.owner.change(patch); return; }
+  if (visited) { visited.owner.change(patch, why); return; }
   const keys = Object.keys(patch).sort().join(',');
   const now = performance.now();
   if (why !== 'edit' || keys !== lastKeys || now - lastPush > 700) {
@@ -59,7 +60,7 @@ export const canUndo = () => (visited ? visited.owner.canUndo() : past.length > 
 export const canRedo = () => (visited ? visited.owner.canRedo() : future.length > 0);
 
 // ---------------- a part of the project in the editor ----------------
-/** Show a part that belongs to someone else. `owner` { change(patch), undo(), redo(), canUndo(), canRedo() } gets every
+/** Show a part that belongs to someone else. `owner` { change(patch, why), undo(), redo(), canUndo(), canRedo() } gets every
  *  change that is asked for, and answers with `showPart` or `refresh`. */
 export function visitPart(visitedParams, owner) {
   visited = { params: visitedParams, owner };
@@ -213,5 +214,35 @@ export function setPlate(patch) {
     plateText = text;
     isKept = true;
   } catch { isKept = false; } // storage full or blocked
+  return true;
+}
+
+// ---------------- the list of cables ----------------
+const CABLES = 'uw-cables';
+let cables = readCables(null), cablesText = null; // cablesText: what was last read or written, null = nothing stored
+/** The list that counts now: [{ kind, size, count }], the same array until it is another list. Never change it. Other tabs
+ *  change the list too. */
+export function getCables() {
+  let now = cablesText;
+  try { now = localStorage.getItem(CABLES); } catch { /* storage blocked: the list lives in this page */ }
+  if (now !== cablesText) {
+    cablesText = now;
+    cables = readCables(now);
+  }
+  return cables;
+}
+/** Put a whole list in the place of the other. False, and nothing changes, when an entry is not allowed or there are too
+ *  many; true when it was taken, also when the browser did not keep it. */
+export function setCables(list) {
+  // read before anything is rounded, so that only what is allowed as it stands is taken
+  const next = readCables(JSON.stringify(list.map(({ kind, size, count }) => ({ kind, size, count }))));
+  if (next.length !== list.length) return false;
+  const text = writeCables(next);
+  getCables(); // what another tab wrote until now is known, so that it does not come back after a refused write
+  cables = next;
+  try {
+    localStorage.setItem(CABLES, text);
+    cablesText = text;
+  } catch { /* storage full or blocked: the list lives in this page */ }
   return true;
 }

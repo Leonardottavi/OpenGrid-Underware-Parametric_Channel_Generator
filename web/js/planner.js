@@ -182,14 +182,15 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     view = visitView(visit, viewOf, store.layout);
   }
   const owner = {
-    change(patch) {
+    /** `why`: anything but 'edit' is a step of its own, also right after another change of the same values. */
+    change(patch, why) {
       const before = store.project;
       let shut = false;
       const isDone = change((project) => {
         const next = visitChange(visit, project, patch);
         ({ shut } = next);
         return next.project;
-      }, `edit:${Object.keys(patch).sort().join(',')}`);
+      }, why === 'edit' ? `edit:${Object.keys(patch).sort().join(',')}` : undefined);
       if (isDone && shut) toast(t('pjOpenShut'), LONG);
       if (store.project === before) refresh(); // else the store has told that there is another one
     },

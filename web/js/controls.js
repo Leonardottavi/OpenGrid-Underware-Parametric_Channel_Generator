@@ -29,6 +29,7 @@ export function icon(d, box = '0 0 24 24') {
   return svg;
 }
 export const warning = () => icon('M12 4 2.5 20h19zM12 10v4M12 17h.01');
+export const tick = () => icon('m5 12 5 5 9-10');
 const val = (x, q) => (typeof x === 'function' ? x(q) : x);
 /** What `fmt` of a control gives, as text: 't:key', [key, values], or the text itself. */
 const tr = (s) => (Array.isArray(s) ? t(...s) : typeof s === 'string' && s.startsWith('t:') ? t(s.slice(2)) : s);
@@ -82,14 +83,15 @@ export function longList(name, items, entry, redraw, least = 0, step = 50) {
 /** `shapes` describes the groups as SHAPES in parts.js does, `defaults` has the values that ↺ gives back. A group without a
  *  title is a plain block. A control with `own(q)` follows a value from elsewhere until it has one of its own: it says which
  *  of the two counts, and in place of ↺ a button takes its own value away. `keepField`: Enter gives the value of a number
- *  field and leaves the focus there. */
-export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFAULTS, keepField = false }) {
+ *  field and leaves the focus there. `cables`: the list of cable-list.js, for the control of that type. It is one for all
+ *  shapes, moves into the group of the shape shown, and writes the title of that group. */
+export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFAULTS, keepField = false, cables = null }) {
   let shape = null;
   let current = null;
   let shown = null; // the part of a project in the editor, as visitView in visit.js gives it, and whether it is `locked`
   let off = [];     // what is disabled because the project sets it
   let items = [];   // { c, el, update(q) }
-  let groups = [];  // { g, el, title, intro, fixed, note }
+  let groups = [];  // { g, el, title, intro, fixed, note, hasCables }
   const exits = createExits({ set, hover });
   const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
   const arms = createArms({ set });
@@ -180,6 +182,9 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
     } else if (c.type === 'snaps') {
       el.append(head, snaps.el);
       update = (q) => snaps.update(q);
+    } else if (c.type === 'cables') {
+      if (cables) el.append(cables.el);
+      update = (q) => cables?.update({ params: q, visit: shown });
     }
     const hint = c.hint || c.own ? h('small', { class: 'hint', id: `hint-${c.key}` }) : null;
     if (hint) el.append(hint);
@@ -238,7 +243,7 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
         }
         if (limit) say(limit, shown?.floorLimit ? t(c.limited, { n: num(shown.floorLimit) }) : '');
         update(q);
-        fix(q);
+        if (c.type !== 'cables') fix(q); // the list does not belong to the project, and has texts of its own
       },
     };
   }
@@ -247,25 +252,30 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
   function drawLock(wasLocked) {
     if (!shown?.locked && !wasLocked) return;
     for (const x of root.querySelectorAll(shown?.locked ? 'input, button, [role=switch]' : 'input, button')) { // the switches of a plan are new
+      if (x.closest('.cables')) continue; // it knows itself what is off
       if (shown?.locked) x.setAttribute('aria-disabled', 'true'); else x.removeAttribute('aria-disabled');
     }
   }
 
   function build(newShape) {
+    const focused = document.activeElement;
     shape = newShape;
     items = [];
     groups = shapes[shape].groups.map((g) => {
-      const title = g.title ? h('span', { class: 'gtitle' }) : null;
+      const hasCables = !!cables && g.controls.some((c) => c.type === 'cables');
+      const title = g.title ? h('span', { class: 'gtitle' }, hasCables ? cables.title : null) : null;
       const intro = g.intro ? h('small', { class: 'hint' }) : null;
       const fixed = h('small', { class: 'hint', id: `fixed-${g.id}`, hidden: true });
       const body = h('div', { class: 'gbody' }, intro, fixed);
       const note = h('small', { class: 'hint note' });
       const el = title ? h('details', { class: 'group' }, h('summary', {}, title, h('span', { class: 'chev', 'aria-hidden': 'true' })), body, note) : h('div', {}, body, note);
-      if (title) keepOpen(el, `${shape}:${g.id}`, !g.closed);
+      if (title) keepOpen(el, g.keep ?? `${shape}:${g.id}`, !g.closed);
+      if (hasCables) el.addEventListener('toggle', () => { if (el.isConnected) cables.open(el.open); }); // it can come after the shape has gone
       for (const c of g.controls) { const it = control(c, fixed); items.push(it); body.append(it.el); }
-      return { g, el, title, intro, fixed, note };
+      return { g, el, title, intro, fixed, note, hasCables };
     });
     root.replaceChildren(...groups.map((x) => x.el));
+    if (cables?.el.contains(focused)) focused.focus({ preventScroll: true }); // the same element, in another place
   }
 
   return {
@@ -276,10 +286,11 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
       shown = visit;
       for (const x of off) x.disabled = false; // before the controls are drawn: some switch buttons off by themselves
       off = [];
-      if (q.shape !== shape) build(q.shape);
+      const isBuilt = q.shape !== shape;
+      if (isBuilt) build(q.shape);
       for (const gr of groups) {
         gr.el.hidden = gr.g.show ? !gr.g.show(q) : false;
-        if (gr.title) gr.title.textContent = t(typeof gr.g.title === 'function' ? gr.g.title(q) : gr.g.title);
+        if (gr.title && !gr.hasCables) gr.title.textContent = t(typeof gr.g.title === 'function' ? gr.g.title(q) : gr.g.title);
         if (gr.intro) gr.intro.textContent = t(gr.g.intro);
         gr.fixed.textContent = t('pjFixed');
         gr.fixed.hidden = true;
@@ -288,6 +299,7 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
         if (n) gr.note.textContent = t(n);
       }
       for (const it of items) it.update(q);
+      if (isBuilt) cables?.open(!!groups.find((gr) => gr.hasCables)?.el.open); // after it knows this part
       drawLock(wasLocked);
     },
     /** A value was given. A field with the focus is left alone while someone types; now it shows what counts too. */

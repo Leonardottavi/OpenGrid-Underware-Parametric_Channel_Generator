@@ -6,6 +6,7 @@
 //   choice: the plate and the gap that the browser keeps, alone and on the page
 //   work:   web/js/plate-work.js alone: which parts are asked for and when, and the plates that come out
 //   list:   the print list with plates on the page: what the screen shows is what the file holds, and each wait ends
+//   cables: the kept list of cables, alone and on the page: typed values, its answer for the part, a suggestion used
 // `node test/state.mjs base work` runs these groups, without a name all run. What is missing fails the checks that need
 // it, by its name. Expected values are written out here; only texts come from web/js/i18n.js, so that their wording is free.
 import { execFile } from 'node:child_process';
@@ -16,7 +17,7 @@ import { CATEGORIES, SHAPES } from '../web/js/parts.js';
 import { openPage } from './dom.mjs';
 
 // ---------------- checks ----------------
-const GROUPS = { base: [], choice: [], work: [], list: [] };
+const GROUPS = { base: [], choice: [], work: [], list: [], cables: [] };
 /** Checks that belong together. They run at the end of this file, when their group is asked for. */
 const section = (group, run) => { GROUPS[group].push(run); };
 let running = '', fail = 0, cases = 0;
@@ -74,7 +75,7 @@ const advance = async (ms) => {
   clock = end;
 };
 Object.assign(globalThis, {
-  window: { addEventListener() {} }, location: { search: '', hash: '', pathname: '/' }, history: { replaceState() {} },
+  window: { addEventListener() {} }, location: { search: '', hash: '', pathname: '/', href: 'http://localhost/' }, history: { replaceState() {} },
   matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ colorScheme: 'light' }),
   setTimeout: (fn, ms = 0) => { const id = timers.push(ms); waiting.set(id, { fn, at: clock + ms }); return id; },
   clearTimeout: (id) => { waiting.delete(id); },
@@ -2147,6 +2148,273 @@ section('list', async () => {
     const entries = unzip(await bytesOf(files[0])).map(([name]) => name), [[name, plates]] = await handedOver(), ofProject = many[0].name;
     return [many.map((x) => x.qty), name, entries, plates.map((objects) => objects.map((s) => s.replace(ofProject, 'project'))), need('plOut').textContent.includes(HOSTILE)];
   }, [[50, 10], `${LIST}63parts.zip`, [1, 2].map((i) => `${LIST}63parts-plate-${i}-of-2.3mf`), [['Part 14 × 1'], [`${HOSTILE} × 1`, `${HOSTILE} × 1`, 'project × 50', 'project × 10']], true]);
+});
+
+// ---------------- cables ----------------
+const CABLES = 'uw-cables';
+const cable = (kind, size, count = 1) => ({ kind, size, count });
+const USUAL = { usb: 4.5, network: 7, hdmi: 7.5, displayport: 6, flat: 6.5, round: 8, strip: 10.5 };
+const DESK = [cable('round', 8, 2), cable('network', 7), cable('usb', 4.5)], DESK2 = [...DESK.slice(0, 2), cable('usb', 4.5, 2)];
+const keptCables = () => JSON.parse(store[CABLES] ?? 'null');
+
+// 18. the kept list alone
+section('cables', async () => {
+  const get = (tab) => structuredClone(the(tab, 'getCables', 'state')()), set = (tab, list) => the(tab, 'setCables', 'state')(list);
+  await checkLater('kept list: a damaged text is read and left as it is: [list, text, writes, the same array each time]', async () => {
+    const text = `[{"kind":"USB","size":4.5,"count":1},${JSON.stringify(DESK[0])}]`, tab = await freshState({ [CABLES]: text }), before = writes.length;
+    return [get(tab), store[CABLES] === text, writes.length - before, tab.getCables() === tab.getCables()];
+  }, [[DESK[0]], true, 0, true]);
+  await checkLater('kept list, two tabs: a change is seen in the other one, the last one to write wins, and a list that is gone is empty', async () => {
+    const one = await freshState({}), two = await openTab(), got = [get(one), get(two)];
+    got.push(set(one, DESK), get(two), set(two, DESK2), get(one), keptCables());
+    delete store[CABLES];
+    return [...got, get(one)];
+  }, [[], [], true, DESK, true, DESK2, DESK2, []]);
+  await checkLater('kept list, the browser refuses to write: [taken, the list here, the text], then what another tab keeps', async () => {
+    const tab = await freshState({ [CABLES]: JSON.stringify(DESK) }), got = [];
+    try {
+      localStorage.setItem = refuse;
+      got.push(set(tab, DESK2), get(tab), get(tab), keptCables());
+    } finally { Object.assign(localStorage, working); }
+    set(await openTab(), [DESK[0]]);
+    return [...got, get(tab)];
+  }, [true, DESK2, DESK2, DESK, [DESK[0]]]);
+  await checkLater('kept list, the browser refuses to read and to write: [the list before, taken, the list here], then what another tab keeps', async () => {
+    const got = [];
+    let tab;
+    try {
+      Object.assign(localStorage, { getItem: refuse, setItem: refuse });
+      tab = await freshState({ [CABLES]: JSON.stringify(DESK) });
+      got.push(get(tab), set(tab, DESK2), get(tab));
+    } finally { Object.assign(localStorage, working); }
+    set(await openTab(), [DESK[0]]);
+    return [...got, get(tab)];
+  }, [[], true, DESK2, [DESK[0]]]);
+  await checkLater('kept list, what nobody could have entered: [taken, text and list as before] for 21 entries, 31 mm, the kinds constructor and USB, 51 of one, 1.5 of one', async () => {
+    const text = JSON.stringify(DESK), tab = await freshState({ [CABLES]: text });
+    return [Array(21).fill(DESK[0]), ...[cable('usb', 31), cable('constructor', 8), cable('USB', 8), cable('usb', 8, 51), cable('usb', 8, 1.5)].map((bad) => [DESK[0], bad])]
+      .map((list) => [set(tab, list), store[CABLES] === text && isDeepStrictEqual(get(tab), DESK)]);
+  }, Array(6).fill([false, true]));
+});
+
+section('cables', async () => {
+  const afterSet = async (list) => { const tab = await freshState({ [CABLES]: JSON.stringify([DESK[0]]) }); return [the(tab, 'setCables', 'state')(list), structuredClone(tab.getCables()), keptCables()]; };
+  await checkLater('kept list, values that are written as a good one but are none: those that were taken', async () => {
+    const taken = [];
+    for (const bad of [...['8', [8], true, 0.996, 30.004, null].map((size) => cable('usb', size)), cable(['usb'], 8), ...['2', [2], true].map((count) => cable('usb', 8, count))]) {
+      if (!isDeepStrictEqual(await afterSet([bad]), [false, [DESK[0]], [DESK[0]]])) taken.push(bad);
+    }
+    return taken;
+  }, []);
+  await checkLater('kept list: what the caller does later to the array and the entries that it gave changes nothing', async () => {
+    const tab = await freshState({}), given = structuredClone(DESK);
+    the(tab, 'setCables', 'state')(given);
+    given[0].size = 99;
+    given.pop();
+    return structuredClone(tab.getCables());
+  }, DESK);
+  await checkLater('a change in a visit reaches the owner of the part with its reason', async () => {
+    const tab = await freshState({}), got = [];
+    tab.visitPart({}, { change(...given) { got.push(given); } });
+    tab.set({ widthUnits: 2 }, 'use');
+    tab.set({ widthUnits: 3 });
+    return got;
+  }, [[{ widthUnits: 2 }, 'use'], [{ widthUnits: 3 }, 'edit']]);
+});
+
+// 19. the list and its answer in Part
+section('cables', async () => {
+  const box = () => document.querySelector('#controls .cables') ?? fault('no list of cables in #controls'), group = () => box().closest('details') ?? fault('the list of cables is in no group');
+  const all = (start) => box().querySelectorAll('[data-focus]').filter((el) => el.dataset.focus.startsWith(start));
+  const the1 = (key) => all(key).find((el) => el.dataset.focus === key) ?? fault(`no ${key}`);
+  const toggle = async () => { const el = group(); el.open = !el.open; el.fire('toggle', { bubbles: false }); await advance(0); };
+  const open = async (list, hash = '', more) => {
+    await startPage({ 'uw-lang': 'en', ...(list && { [CABLES]: typeof list === 'string' ? list : JSON.stringify(list) }), ...more }, hash);
+    if (app) throw app;
+    if (!group().open) await toggle();
+  };
+  const rows = () => all('size:p').map((el, i) => [el.value, all('count:p')[i].value]);
+  /** The field `key`, size or count, in the row with this place. */
+  const field = (key, row) => all(`${key}:p`)[row] ?? fault(`no ${key} in row ${row}`);
+  const choose = async (kind) => { const el = the1('cable:p-kind'); el.focus(); el.value = kind; el.fire('change'); await advance(0); };
+  const add = async (kind) => { await choose(kind); press(the1('cable:p-add')); await advance(0); };
+  const isOff = async (kind) => { await choose(kind); return the1('cable:p-add').getAttribute('aria-disabled') === 'true'; };
+  /** Type and leave the field with Tab. */
+  const type = async (el, value) => { el.focus(); el.value = value; el.blur(); el.fire('change'); await advance(0); };
+  /** Type, then press something else at once: the browser gives the focus on, sends `change`, and only then the click. */
+  const typeAndPress = async (el, value, target) => {
+    el.focus();
+    el.value = value;
+    target.fire('pointerdown');
+    target.focus();
+    el.fire('change');
+    await advance(100);
+    if (!target.isConnected) fault('what was pressed is gone before the click');
+    target.fire('pointerup');
+    target.click();
+    await advance(10);
+  };
+  const answer = () => box().querySelector('.cable-answer') ?? fault('no .cable-answer');
+  const sizeText = (w, h) => text('cbSize', { w: w === 1 ? text('cbCells1') : text('cbCellsN', { n: w }), h });
+  /** What the answer does not say of this verdict, [key, percent], and of these sizes in their order, [cells, mm, percent]. */
+  const unsaid = ([key, p], sizes) => {
+    if (!answer().shown) return ['no answer'];
+    const buttons = all('use:p'), wanted = [text(key, { p, m: 45 }), ...sizes.flatMap(([w, h, percent]) => [sizeText(w, h), text('cbWould', { p: percent })])];
+    return [
+      ...wanted.filter((part) => !answer().textContent.includes(part)), ...(buttons.length === sizes.length ? [] : [`${buttons.length} buttons`]),
+      ...sizes.filter(([w, h], i) => !buttons[i]?.getAttribute('aria-label')?.includes(sizeText(w, h))).map((size) => `button for ${size}`),
+    ];
+  };
+  const ENOUGH = [['cbOk', 42], []], FULL = [['cbFull', 46], [[2, 18.6, 20], [1, 23.25, 36]]];
+  const size = () => { const { widthUnits, wallHeight } = state.getClamped(); return [widthUnits, wallHeight]; };
+
+  const GOOD = JSON.stringify(cable('round', 8, 2)), NINES = Array(19).fill(cable('hdmi', 9));
+  for (const [what, kept, shown] of [
+    ['an object', '{"kind":"usb"}', []], ['2 000 000 brackets', '['.repeat(2_000_000), []], ['1000 entries', `[${Array(1000).fill(GOOD).join()}]`, []],
+    ['kinds and values that nobody could enter', `[{"kind":"constructor","size":8,"count":1},{"kind":"USB","size":8,"count":1},${GOOD},{"kind":"usb","size":1e999,"count":1},{"kind":"<b>","size":8,"count":0}]`, [cable('round', 8, 2)]],
+  ]) {
+    await checkLater(`kept list that is damaged, ${what}: [rows, text left as it was], kept after Add`, async () => {
+      await open(kept);
+      const before = [rows(), store[CABLES] === kept];
+      await add('strip');
+      return [before, keptCables()];
+    }, [[shown.map((c) => [String(c.size), String(c.count)]), true], [...shown, cable('strip', 10.5)]]);
+  }
+  await checkLater('kept list of 21 good entries: rows, [Add is off for a new kind, a press on it changes nothing], [off for a kind with room in its row, kept after a press]', async () => {
+    await open([cable('usb', 4.5, 49), ...NINES, cable('flat', 6.5)]);
+    const got = [rows().length, [await isOff('strip')]], before = store[CABLES];
+    press(the1('cable:p-add'));
+    await advance(0);
+    got[1].push(store[CABLES] === before && rows().length === 20);
+    got.push([await isOff('usb')]);
+    press(the1('cable:p-add'));
+    await advance(0);
+    got[2].push(isDeepStrictEqual(keptCables(), [cable('usb', 4.5, 50), ...NINES]));
+    return [...got, await isOff('usb'), rows().length];
+  }, [20, [true, true], [false, true], true, 20]);
+  await checkLater('the browser refuses to read and to write: the page starts, rows after Add, answer shown, kept text as it was', async () => {
+    const kept = JSON.stringify(DESK);
+    try {
+      Object.assign(localStorage, { getItem: refuse, setItem: refuse });
+      await open(kept);
+      const before = rows().length;
+      await add('usb');
+      return [before, rows().length, answer().shown, store[CABLES] === kept];
+    } finally { Object.assign(localStorage, working); }
+  }, [0, 1, true, true]);
+  await checkLater('each kind is added with its usual thickness: kept', async () => {
+    await open();
+    for (const kind of Object.keys(USUAL)) await add(kind);
+    return keptCables();
+  }, Object.entries(USUAL).map(([kind, mm]) => cable(kind, mm)));
+
+  await checkLater('four cables, a fifth, a suggestion used, undo: what the answer does not say after each, [cells, mm] each time, kept list, the list after a reload', async () => {
+    await open();
+    const got = [!answer().shown];
+    for (const kind of ['round', 'round', 'network', 'usb']) await add(kind);
+    got.push(unsaid(...ENOUGH), keptCables());
+    await add('usb');
+    got.push(unsaid(...FULL));
+    const before = store[CABLES];
+    press(the1('use:p1'));
+    await advance(0);
+    got.push([size(), unsaid(['cbOk', 20], [[2, 13.95, 28]])]);
+    press('undo');
+    await advance(0);
+    got.push([size(), unsaid(...FULL)], store[CABLES] === before, keptCables());
+    await open(store[CABLES]);
+    return [...got, rows()];
+  }, [true, [], DESK, [], [[2, 18.6], []], [[1, 18.6], []], true, DESK2, [['8', '2'], ['7', '1'], ['4.5', '2']]]);
+  await checkLater('a suggestion used right after the width slider is a step of its own: [cells, mm] after the slider, used, undone, undone again', async () => {
+    await open(DESK2);
+    const got = [], slider = document.querySelector('#controls [data-key=widthUnits]').querySelector('input');
+    const note = async (act) => { act(); await advance(0); got.push(size()); };
+    await note(() => { slider.focus(); slider.value = 3; slider.fire('input'); });
+    await note(() => press(the1('use:p1')));
+    await note(() => press('undo'));
+    await note(() => press('undo'));
+    return got;
+  }, [[3, 18.6], [2, 18.6], [3, 18.6], [1, 18.6]]);
+
+  await checkLater('the list is in no link, address, favourite or item of the print list: keys that hold it, link and address', async () => {
+    await startPage({ 'uw-lang': 'en', [CABLES]: JSON.stringify([cable('displayport', 6.66)]) }, '#lengthUnits=5');
+    if (app) throw app;
+    globalThis.prompt = (question, name) => name;
+    try { press('favBtn'); } finally { delete globalThis.prompt; }
+    press('addList');
+    await advance(0);
+    const holds = (value) => /displayport|6\.66/.test(value);
+    return [Object.keys(store).filter((key) => holds(store[key])), JSON.parse(store['uw-favourites']).length, JSON.parse(store['uw-printlist']).length, holds(state.partLink()), state.hashText()];
+  }, [[CABLES], 1, 1, false, 'lengthUnits=5']);
+
+  // 20. typed values, given on the way to something else
+  await checkLater('a number typed, then a press on Add: both count: kept', async () => {
+    await open(DESK2);
+    await choose('strip');
+    await typeAndPress(field('count', 2), '7', the1('cable:p-add'));
+    return keptCables();
+  }, [...DESK.slice(0, 2), cable('usb', 4.5, 7), cable('strip', 10.5)]);
+  await checkLater('a thickness typed, then a press on Remove of that row: kept, rows', async () => {
+    await open(DESK2);
+    await typeAndPress(field('size', 1), '9', all('remove:p')[1]);
+    return [keptCables(), rows()];
+  }, [[DESK2[0], DESK2[2]], [['8', '2'], ['4.5', '2']]]);
+  await checkLater('a number typed, then a press on a suggestion for the old one: [cells, mm], what the answer does not say of the new one, kept', async () => {
+    await open(DESK2);
+    await typeAndPress(field('count', 2), '1', the1('use:p1'));
+    return [size(), unsaid(...ENOUGH), keptCables()];
+  }, [[1, 18.6], [], DESK]);
+  for (const [key, bad, error, good, shown, want] of [
+    ['size', '30,5', ['cbBadSize', { a: 1, b: 30, v: 4.5 }], '5,5', '5.5', cable('usb', 5.5, 2)], ['count', '51', ['cbBadCount', { a: 1, b: 50, v: 2 }], '3', '3', cable('usb', 4.5, 3)],
+  ]) {
+    await checkLater(`${key} ${bad} is refused, ${good} is taken: [text in the field, marked, said, answer and kept list as before], then [text, marked, said], kept`, async () => {
+      await open(DESK2);
+      const el = field(key, 2), before = store[CABLES], isMarked = () => el.getAttribute('aria-invalid') === 'true', isSaid = () => box().textContent.includes(text(...error));
+      await type(el, bad);
+      const refused = [el.value, isMarked(), isSaid(), unsaid(...FULL).length === 0 && store[CABLES] === before];
+      await type(el, good);
+      return [refused, [el.value, isMarked(), isSaid()], keptCables()];
+    }, [[bad, true, true, true], [shown, false, false], [...DESK.slice(0, 2), want]]);
+  }
+  await checkLater('"Other" without a thickness: [rows, kept list and answer as before], rows when another tab wrote a list, rows after closing and opening', async () => {
+    await open(DESK2);
+    const before = store[CABLES];
+    await add('other');
+    const got = [[rows(), store[CABLES] === before, unsaid(...FULL)]];
+    store[CABLES] = JSON.stringify([DESK[0]]);
+    state.set({ lengthUnits: 4 }); // the next drawing of the panel
+    await advance(0);
+    got.push(rows());
+    await toggle();
+    await toggle();
+    return [...got, rows()];
+  }, [[[['8', '2'], ['7', '1'], ['4.5', '2'], ['', '1']], true, []], [['8', '2'], ['', '1']], [['8', '2']]]);
+  await checkLater('"Other" gets its thickness: kept', async () => {
+    await open([DESK[0]]);
+    await add('other');
+    await type(field('size', 1), '12');
+    return keptCables();
+  }, [DESK[0], cable('other', 12)]);
+  await checkLater('20 rows, one of them "Other" without a thickness: [Add before it, for a new kind, for "Other"], rows after a press', async () => {
+    await open(NINES);
+    const got = [await isOff('other')];
+    await add('other');
+    got.push(await isOff('strip'), await isOff('other'));
+    press(the1('cable:p-add'));
+    await advance(0);
+    return [got, rows().length];
+  }, [[false, true, true], 20]);
+
+  await checkLater('open or closed counts for all shapes: [open in a T, closed in a straight after it was closed there], kept', async () => {
+    await open(DESK);
+    state.load({ shape: 'T' });
+    await advance(0);
+    const got = [group().open && rows().length === 3];
+    await toggle();
+    state.load({});
+    await advance(0);
+    return [...got, group().open, JSON.parse(store['uw-groups'])];
+  }, [true, false, { 'part:cables': false }]);
 });
 
 // ---------------- the groups asked for ----------------

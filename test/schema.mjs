@@ -71,7 +71,7 @@ for (const [key, c] of Object.entries(ALL_CONTROLS)) {
   }
   if (c.unit) use(c.unit, `${key}.unit`);
   for (const [, label] of c.options ?? []) if (label !== 'mm') use(label, `${key} option`);
-  if (c.type === 'exits' || c.type === 'arms') continue; // composite editors: no value of their own
+  if (c.type === 'exits' || c.type === 'arms' || c.type === 'cables') continue; // composite editors: no value of their own
   check(key in DEFAULTS, `control ${key} has no default`);
 }
 

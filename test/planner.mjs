@@ -6,6 +6,7 @@
 //   list:   the journey from an empty board to the print list, and the sending
 //   edit:   a part of the project in the editor
 //   view:   all parts in 3D, each different one built once
+//   cables: the list of cables for a route: when suggestions are searched and when not, one used, and the list in a visit
 // `node test/planner.mjs side plan` runs these groups, without a name all run. What is missing in the page fails the
 // checks that need it, by its name. Expected values are written out here, not read from the code under test; only texts
 // come from web/js/i18n.js, so that their wording is free.
@@ -19,7 +20,7 @@ import { createStore } from '../web/js/project-store.js';
 import { openPage } from './dom.mjs';
 
 // ---------------- checks ----------------
-const GROUPS = { store: [], side: [], plan: [], list: [], edit: [], view: [] };
+const GROUPS = { store: [], side: [], plan: [], list: [], edit: [], view: [], cables: [] };
 /** A check belongs to the group its name begins with; it runs at the end of this file. */
 const check = (name, got, want) => { GROUPS[name.slice(0, name.indexOf(':'))].push({ name, got, want }); };
 const fault = (text) => { throw new Error(text); };
@@ -163,8 +164,21 @@ export class WebGLRenderer {
   setPixelRatio() {} setSize() {} setClearColor() {} dispose() {}
   render(scene, camera) { scene.updateMatrixWorld(); noteDrawing(this.domElement, scene, camera); }
 }`)}`;
+// The list of cables gets a search that is noted, and is the real one of the same page.
+const searches = []; // [route, may it go on: at once, after 999 ms, after 1000 ms]
+let instead = null;  // what a search gives in place of its result
+globalThis.noteSearch = (search, [project, route, cables, goOn]) => {
+  const start = clock, goes = [0, 999, 1000].map((ms) => { clock = start + ms; return goOn(); });
+  clock = start;
+  searches.push([route, ...goes]);
+  return instead ?? search(project, route, cables, goOn);
+};
+const noted = (url) => `data:text/javascript,${encodeURIComponent(`import { routeSuggestions as search } from '${url}';
+export * from '${url}';
+export const routeSuggestions = (...given) => noteSearch(search, given);`)}`;
 registerHooks({ resolve(name, context, next) {
   const found = next(name === 'three' ? three : name, context), page = context.parentURL?.match(/\?page=\d+$/)?.[0];
+  if (page && name === './cables.js' && context.parentURL.includes('/web/js/cable-list.js')) return { ...found, url: noted(found.url + page) };
   return page && /\/web\/js\/[\w-]+\.js$/.test(found.url) ? { ...found, url: found.url + page } : found;
 } });
 
@@ -174,6 +188,7 @@ async function start({ hash, stored } = {}) {
   await tick(); // what the page before still had to do
   timers.clear();
   frames = new Map(); observers = []; listeners = {}; jobs = []; drawn = []; copied = []; files = []; blobs = []; reported = [];
+  searches.length = 0; instead = null;
   favouriteWrites += writesOf('uw-favourites');
   storage.writes = []; storage.refused = null;
   if (stored) storage.data = { ...stored };
@@ -228,7 +243,7 @@ function reach(el) {
   if (el.getAttribute('tabindex') === '-1') no('no Tab stop');
   let handled = false;
   for (let up = el; up && up !== document; up = up.parentElement) handled ||= !!up.listeners.keydown?.length;
-  if (!el.matches('button, a, input, summary') && !(el.hasAttribute('role') && handled)) no('neither a control nor a role with keys');
+  if (!el.matches('button, a, input, select, summary') && !(el.hasAttribute('role') && handled)) no('neither a control nor a role with keys');
   el.focus();
   if (document.activeElement !== el) no('it does not take the focus');
   return el;
@@ -1222,6 +1237,206 @@ check('view: Stop keeps what is ready: [offered after 4999 ms, 5000 ms], [build 
   const missing = ROWS.map((_, i) => i).filter((i) => i !== rowOf(first));
   return [offered, after, isDeepStrictEqual(again.sort(), missing), lastDrawing('projMain').instances.length, jobs.length];
 }, [[false, true], [true, true, true, 0], true, 7, 0]);
+
+// ---------------- cables ----------------
+const cable = (kind, size, count = 1) => ({ kind, size, count });
+const FIVE = [cable('round', 8, 5)];                                          // 68% of a standard channel
+const PAIR = project([[[1, 4], [10, 4]], [[1, 5], [10, 5]], [[1, 1], [10, 1]]]); // the first two side by side
+const withCables = (value, cables = FIVE, hash = '#project') => start({ hash, stored: { ...keep(value), 'uw-cables': JSON.stringify(cables) } });
+const keptCables = () => JSON.parse(storage.data['uw-cables'] ?? 'null');
+/** The controls of the list whose data-focus begins like this: `size:r` are the thicknesses in the list of the route. */
+const controlsOf = (start) => document.querySelectorAll('[data-focus]').filter((el) => el.dataset.focus.startsWith(start));
+const controlOf = (start) => controlsOf(start)[0] ?? fault(`no entry ${start}…`);
+const answerOf = (root) => document.querySelector(`${root} .cable-answer`) ?? fault(`no answer in ${root}`);
+const sizeText = (w, h) => text('cbSize', { w: w === 1 ? text('cbCells1') : text('cbCellsN', { n: w }), h });
+/** The texts that the answer does not show: a key with its values, or a text. */
+const unsaid = (root, ...texts) => texts.map((x) => (Array.isArray(x) ? text(...x) : x)).filter((x) => !answerOf(root).shown || !answerOf(root).textContent.includes(x));
+const verdict = (key, p) => [key, { p, m: 45 }], would = (p) => ['cbWould', { p }];
+/** The list of the first route is open, and what is owed has been searched. */
+async function openRoute(value = PAIR, cables = FIVE) {
+  await withCables(value, cables);
+  await useEntry('route:r1');
+  await use('pjByCables');
+  await advance(400);
+  if (!searches.length) fault('nothing was searched when the list was opened');
+  searches.length = 0;
+}
+/** Searches after an action: [until 399 ms later, until 400 ms, until 3 s]. */
+async function searchedAfter(action) {
+  searches.length = 0;
+  await action();
+  const seen = [];
+  for (const ms of [399, 1, 2600]) { await advance(ms); seen.push(searches.length); }
+  return seen;
+}
+const valueOf = (key, type) => document.querySelector(`#pjSel [data-key=${key}] input[type=${type}]`) ?? fault(`no ${key} in #pjSel`);
+const widen = (width) => fill(valueOf('width', 'range'), width);
+const theirs = async (value) => {
+  storage.data['uw-project'] = JSON.stringify(value);
+  onWindow('storage', { key: 'uw-project' });
+  await tick();
+};
+
+check('cables: a suggestion for a route is used: [not shown before it, focus on the answer], project, list, project after one undo', async () => {
+  await openRoute();
+  const missing = unsaid('#pjCables', verdict('cbFull', 68), sizeText(2, 18.6), would(30), ['cbMore1'], sizeText(1, 27.9), would(43));
+  await use(entry('use:r1'));
+  const focused = document.activeElement === answerOf('#pjCables'), used = kept();
+  await use('undo');
+  return [[missing, focused], used, keptCables(), isDeepStrictEqual(kept(), PAIR)];
+}, [[[], true], { ...PAIR, routes: [{ ...PAIR.routes[0], width: 2, wallHeight: 18.6 }, ...PAIR.routes.slice(1)] }, FIVE, true]);
+check('cables: a suggestion for a route is used as soon as it is there after a move of the width slider: widths then, used, after one undo', async () => {
+  await openRoute();
+  const widths = [], note = () => widths.push(kept().routes[0].width);
+  await widen(3);
+  note();
+  await advance(400);
+  await use(entry('use:r1'));
+  note();
+  await use('undo');
+  note();
+  return widths;
+}, [3, 2, 3]);
+check('cables: the question of another tab is open: [said, project as the other tab left it], list after Add', async () => {
+  await openRoute();
+  await theirs({ ...PAIR, name: 'Theirs' });
+  const before = keptText(), said = await hear(() => use(entry('use:r1')));
+  await use(entry('cable:r-add')); // the first kind
+  return [[said.includes(text('pjLocked')), keptText() === before], keptCables()];
+}, [[true, true], [...FIVE, cable('usb', 4.5)]]);
+
+for (const [what, action, route = 'r1'] of [
+  ['the list is opened after a change', async () => { await use('pjByCables'); await widen(3); await use('pjByCables'); }],
+  ['a thickness is typed', () => fill(controlOf('size:r'), '9')], ['a cable is added', () => use(entry('cable:r-add'))],
+  ['the width changes', () => widen(3)], ['the wall height changes', () => fill(valueOf('wallHeight', 'number'), 30)],
+  ['the version of another tab is taken', async () => { await theirs({ ...PAIR, name: 'Theirs' }); await use($('notices').querySelector('[data-v=other]') ?? fault('no answer in #notices')); await useEntry('route:r1'); }],
+  ['another route is selected', () => useEntry('route:r2'), 'r2'], ['a suggestion is used', () => use(entry('use:r1'))],
+  ['the width changes four times, 100 ms apart', async () => { for (const width of [2, 3, 4, 5]) { await advance(100); await widen(width); } }],
+]) {
+  check(`cables: ${what}: searches until 399 ms later, 400 ms, 3 s, what was asked`, async () => {
+    await openRoute();
+    return [await searchedAfter(action), searches];
+  }, [[0, 1, 1], [[route, true, true, false]]]);
+}
+check('cables: the page is drawn again 200 ms after a change: searches 400 ms after the change', async () => {
+  await openRoute();
+  await widen(3);
+  await advance(200);
+  await use('themeBtn');
+  await advance(200);
+  return searches.length;
+}, 1);
+check('cables: a change is undone, a cable is removed: searches until 399 ms after each, 400 ms, 3 s', async () => {
+  await openRoute(PAIR, [...FIVE, cable('usb', 4.5)]);
+  await widen(3);
+  await advance(400);
+  return [await searchedAfter(() => use('undo')), await searchedAfter(() => use(controlOf('remove:r')))];
+}, [[0, 1, 1], [0, 1, 1]]);
+
+const closeSelection = () => use(need('pjSel').querySelector('summary'));
+for (const [what, action] of [
+  ['the list is closed', async () => { await widen(3); await use('pjByCables'); }], ['the group Selection is closed', async () => { await widen(3); await closeSelection(); }],
+  ['the list is closed, then the route changes', async () => { await use('pjByCables'); await widen(3); }],
+  ['no cable is left', () => use(controlOf('remove:r'))], ['Part is shown', async () => { await widen(3); await pick('side', 'part'); }],
+  ['the page is drawn again', async () => { await use('themeBtn'); await pick('lang', 'it'); }],
+  ['the route is selected again in the same project', async () => { await useEntry('route:r2'); await useEntry('route:r1'); }],
+]) {
+  check(`cables: ${what}: no search within 3 s`, async () => {
+    await openRoute();
+    return searchedAfter(action);
+  }, [0, 0, 0]);
+}
+check('cables: the slider of the width is held: searches within 2 s after three values, then within 400 ms after it is let go, width', async () => {
+  await openRoute();
+  const slider = valueOf('width', 'range');
+  slider.focus();
+  slider.fire('pointerdown');
+  for (const width of [2, 3, 4]) { slider.value = width; slider.fire('input'); await advance(50); }
+  await advance(2000);
+  const held = searches.length;
+  slider.fire('pointerup');
+  slider.fire('change');
+  await advance(400);
+  return [held, searches.length, kept().routes[0].width];
+}, [0, 1, 4]);
+check('cables: a part is being placed on the plan: is a search owed, searches within 2 s', async () => {
+  await openRoute();
+  await widen(3);
+  const isOwed = answerOf('#pjCables').getAttribute('aria-busy') === 'true';
+  await use('pjAdd');
+  await useEntry('add:s');
+  await advance(2000);
+  return [isOwed, searches.length];
+}, [true, 0]);
+check('cables: while a search is owed: [not said of the new verdict, busy, project after a press on an old suggestion], after it: [not said, busy]', async () => {
+  await openRoute();
+  await fill(controlOf('count:r'), '12');
+  const seen = [unsaid('#pjCables', verdict('cbFull', 162)), answerOf('#pjCables').getAttribute('aria-busy')];
+  findEntry('use:r1')?.click(); // it cannot be seen, and no key gets there: a press that was on its way does
+  await tick();
+  seen.push(isDeepStrictEqual(kept(), PAIR));
+  await advance(400);
+  return [seen, [unsaid('#pjCables', verdict('cbFull', 162), sizeText(4, 18.6), would(34)), answerOf('#pjCables').getAttribute('aria-busy')]];
+}, [[[], 'true', true], [[], null]]);
+check('cables: a search that was stopped: [not shown, "no size is enough", buttons], searches when it is drawn again', async () => {
+  await openRoute();
+  instead = { suggestions: null, blocked: null, largest: null };
+  await fill(controlOf('count:r'), '6');
+  await advance(400);
+  const none = t('cbNone').split('{p}')[0], shown = [unsaid('#pjCables', verdict('cbFull', 81), ['cbTooLarge']), answerOf('#pjCables').textContent.includes(none), controlsOf('use:r').length];
+  return [shown, await searchedAfter(async () => { await use('themeBtn'); await useEntry('route:r1'); })];
+}, [[[], false, 0], [0, 0, 0]]);
+
+/** The list in Part, opened when it is closed. */
+const openPartList = () => inView(entry('cable:p-kind'));
+check('cables: a visit to a part of a route: [not shown, buttons], list after a number is typed, project untouched', async () => {
+  const id = 'straight@1,4,3:1,8,none';
+  await withCables(project([PAIR.routes[0].points]));
+  const before = keptText();
+  await visit(id, `edit:${id}`);
+  await openPartList();
+  const shown = [unsaid('#controls', verdict('cbFull', 68), ['cbOnRoute']), controlsOf('use:p').length];
+  await fill(controlOf('count:p'), '2');
+  return [shown, keptCables(), keptText() === before];
+}, [[[], 0], [cable('round', 8, 2)], true]);
+check('cables: a width that is asked for in a visit to a part of a route changes nothing: project, width', async () => {
+  const id = 'straight@1,4,3:1,8,none';
+  await withCables(project([PAIR.routes[0].points]));
+  const before = keptText();
+  await visit(id, `edit:${id}`);
+  state.set({ widthUnits: 2 });
+  await tick();
+  return [keptText() === before, state.getClamped().widthUnits];
+}, [true, 1]);
+check('cables: a visit to a part placed by hand: a suggestion is used right after the width slider: widths then, used, after one undo', async () => {
+  await withCables(project([], { parts: [{ id: 'p1', cell: [5, 5], turn: 0, params: { shape: 'S' } }] }));
+  await visit('p1', 'edit:p1');
+  await openPartList();
+  const widths = [], note = () => widths.push(kept().parts[0].params.widthUnits ?? 1);
+  await fill(inputs('widthUnits')[0] ?? fault('no width in the editor'), 4);
+  note();
+  await use(entry('use:p1'));
+  note();
+  await use('undo');
+  note();
+  return widths;
+}, [4, 2, 4]);
+check('cables: one list for both sides: rows in Part before, after a cable is added for a route, and after one is added in Part, for the route', async () => {
+  await withCables(PAIR, FIVE, '');
+  await openPartList();
+  const rows = [controlsOf('size:p').length];
+  await pick('side', 'project');
+  await useEntry('route:r1');
+  await use('pjByCables');
+  await use(entry('cable:r-add'));
+  await pick('side', 'part');
+  rows.push(controlsOf('size:p').length);
+  await fill(entry('cable:p-kind'), 'strip');
+  await use(entry('cable:p-add'));
+  await pick('side', 'project');
+  await useEntry('route:r1');
+  return [...rows, controlsOf('size:r').length];
+}, [1, 2, 3]);
 
 // ---------------- after all pages ----------------
 let projectSeen = false;
