@@ -2,7 +2,9 @@
 // Once published this file is never moved or deleted: browsers look here for the next version, and without it they keep
 // the old one for good. To end the copies, publish what `npm run offline -- --withdraw` writes, and leave it there for months.
 // This half is written by `npm run offline`: all files with their SHA-256.
-const COPY = { id: '2.0.0-98171e7a', files: {
+const COPY = { id: '2.0.0-bce5164e', files: {
+  'LICENSE.txt': 'Ba/HF0cmaOZ7F/Xxmwg1ouMzyTQjUrfGaTO5Q0Or7XQ=',
+  'THIRD-PARTY.txt': 'HiJtZOEr2dapn4pO2HMys51blKueXA/fXW8DWWmVi0w=',
   'assets/openGrid-Underware-Base-Compatibility-Snap.3mf': '5dD+sGvijY+Ca2GoUsc7Ny+Ea/GzcbrjOaOH8TeFGIs=',
   'assets/opengrid-underware-channel-base-snap.3mf': 'vxD2jTzYqKfTm5xfGrRD2IgLnP5PTUgzgwyyOqlp5zo=',
   'assets/opengrid-underware-channel-grip-snap.3mf': 'mixhdJqCmKLuRWNOBOcxkrCtgrEc+DLJEHv5GRjwzGc=',
@@ -57,13 +59,15 @@ const COPY = { id: '2.0.0-98171e7a', files: {
   'js/snaps.js': '2ABHlJsedE/Ep9EGW5UdSi+V2hzbiZCzZIGWeAfH6B4=',
   'js/state.js': 'Vlk+2qQE0tx5NRPMyoVqQMGILJwKr45y+nATYGaUx70=',
   'js/thumbs.js': 'vdeCic+ArKsgmgTTbST4YIY6reyiTKAn0QK5BFeLQPU=',
-  'js/version.js': 'pFJUf3Z/CfQOeOxWCrQfrowhV9tOfNxZftocPt9q2ow=',
+  'js/version.js': '0D7x/JfIMGGM7+5NL51he6IQAdzyc8GAlP+cqaUPTiM=',
   'js/viewer.js': 'QpXLdR3pU4HzG8KYckn3Bh2v5cTd+nm84OJd4sPA4O0=',
   'js/visit.js': 'em+OvTIZgtG1k3VoAZtR7xkhy9o5VZLws9t2s4fkuVg=',
   'js/worker.js': '47B2hMPCKmp3ayOFqjWwVa+vUKgIrsaRLTOwotQj7Hw=',
   'vendor/OrbitControls.js': 'gO+q3qT4pjamX7C9CL/vYvPZOgu5Ti51APIxdsXAf04=',
+  'vendor/manifold-3d.LICENSE.txt': 'xx0jnfkXJvxRnG63LTGOxlggYnIysveWIZ6H3PNdCrQ=',
   'vendor/manifold.js': 'yjyKiN9juzCDAT0et/cAvyMhZZT26YolZuNPVdc0HOg=',
   'vendor/manifold.wasm': 'sXJDhwPvct6pg0gamgMo1DqfCeIk9qsJPnu8mfQ3IxQ=',
+  'vendor/three.LICENSE.txt': 'TECh72JFC4V8OyqvKUk2MEzVUtll+82dMtTFvPS6RFQ=',
   'vendor/three.module.min.js': 'CP11RdE9LH+2WraRUwqALa/v1jhZZQGFTyZ9D7E8Oec=',
 } };
 // ---- the rest is written by hand ----
