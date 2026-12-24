@@ -2336,6 +2336,15 @@ section('cables', async () => {
     return got;
   }, [[3, 18.6], [2, 18.6], [3, 18.6], [1, 18.6]]);
 
+  await checkLater('a suggestion has the focus while the part changes: the focus after another length, undo and redo by key, [length]', async () => {
+    await open([cable('round', 8, 5)]);
+    the1('use:p2').focus();
+    const got = [], note = async (act) => { act(); await advance(0); document.nextFrame(); const el = document.activeElement; got.push([el.dataset.focus ?? el.localName, state.getClamped().lengthUnits]); };
+    await note(() => state.set({ lengthUnits: 5 }));
+    await note(() => document.activeElement.press('z', { ctrlKey: true }));
+    await note(() => document.activeElement.press('y', { ctrlKey: true }));
+    return got;
+  }, [['use:p2', 5], ['use:p2', 2], ['use:p2', 5]]);
   await checkLater('the list is in no link, address, favourite or item of the print list: keys that hold it, link and address', async () => {
     await startPage({ 'uw-lang': 'en', [CABLES]: JSON.stringify([cable('displayport', 6.66)]) }, '#lengthUnits=5');
     if (app) throw app;

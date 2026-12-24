@@ -4,22 +4,23 @@ import { clampParams } from '../geometry.js';
 import { setCrossing, setRoute } from './project.js';
 import { glyphOf } from './plan-drawing.js';
 import { junctionName, listNames, partName, partPlace, placeOf, reducerAt, routeName, shapeName, whyText } from './plan-texts.js';
-import { createPanel, h, icon, keepOpen, longList, num, warning } from './controls.js';
+import { createCableList } from './cable-list.js';
+import { createPanel, h, icon, keepIsOpen, keepOpen, keptOpen, longList, num, tick, warning } from './controls.js';
 import { afterLeaving, arrows, choose, keepFocus } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const hint = (text, id = null) => h('small', { class: 'hint', id }, text);
 
-const tick = () => icon('m5 12 5 5 9-10');
-
 /** `change(fn, key)`, `locked()` and `edit(ids, all)` are those of the planner; `now()` gives { project, layout }.
+ *  `isBusy()`: is something being dragged or placed? Then no search for cables may hold up the page.
  *  `controls`: those of the project settings `width` and `wallHeight`, of which a route can have values of its own. */
-export function createSelection({ plan, change, locked, edit, now, controls }) {
+export function createSelection({ plan, change, locked, edit, isBusy, now, controls }) {
   const group = $('pjSel'), title = group.querySelector('summary');
-  // the two values stand between what is drawn again: a slider that is replaced while it is dragged would stop
-  const [head, width, between, wallHeight, foot] = [0, 1, 2, 3, 4].map((i) => h('div', { class: i % 2 ? null : 'flat' })), body = $('pjSelBody');
-  body.append(head, width, between, wallHeight, foot);
+  // the two values and the cables stand between what is drawn again: a slider that is replaced while it is dragged would stop
+  const [head, between, foot] = [1, 2, 3].map(() => h('div', { class: 'flat' })), [width, wallHeight, byCables] = [1, 2, 3].map(() => h('div'));
+  const body = $('pjSelBody');
+  body.append(head, width, between, wallHeight, byCables, foot);
   keepOpen(group, 'project:selection', true);
   // Off while another tab waits for an answer: a press then says why nothing happens, as each change does.
   const off = () => (locked() ? 'true' : null);
@@ -78,6 +79,33 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
     };
   }
   const drawValues = [ownPanel(width, 'width', 'width'), ownPanel(wallHeight, 'wallHeight', 'height')];
+  // ---------------- the cables of a route ----------------
+  const CABLES = 'project:cables';
+  const cables = createCableList({
+    side: 'r', title: 'pjByCables', route: { isBusy, project: () => now().project },
+    use: ({ width: cells, height }, { route: id }) => change((p) => setRoute(p, id, { width: cells, wallHeight: height })), // no key: a step of its own
+  });
+  const cablesBox = h('div', { id: 'pjCables' }, cables.el);
+  const cablesButton = h('button', { type: 'button', id: 'pjByCables', 'aria-controls': 'pjCables', onclick() {
+    keepIsOpen(CABLES, !keptOpen(CABLES, false));
+    openCables();
+  } }, cables.title, h('span', { class: 'chev', 'aria-hidden': 'true' }));
+  byCables.append(cablesButton, cablesBox);
+  /** In a closed group nobody sees the list, so there it counts as closed. */
+  function openCables() {
+    const isOpen = keptOpen(CABLES, false);
+    cablesButton.setAttribute('aria-expanded', String(isOpen));
+    cablesBox.hidden = !isOpen;
+    cables.open(isOpen && group.open);
+  }
+  group.addEventListener('toggle', openCables);
+  openCables();
+  function drawCables(id) {
+    byCables.hidden = id === null;
+    const { project, layout } = now();
+    cables.update(id === null ? null : { project, layout, route: id, locked: locked() });
+  }
+
   /** The side of the extra cell, where the width is even. */
   function sideButton({ id, width: own, extra }) {
     if ((own ?? now().project.settings.width) % 2) return [];
@@ -164,16 +192,20 @@ export function createSelection({ plan, change, locked, edit, now, controls }) {
     const home = $('planView').hidden ? title : $('plan');
     const chosen = plan.selection(), chosenRoute = chosen?.kind === 'route' ? now().project.routes.find((r) => r.id === chosen.id) : null;
     const isMore = document.activeElement?.dataset?.focus?.startsWith('more:');
+    const held = [width, wallHeight, byCables].find((root) => root.contains(document.activeElement)); // never drawn anew, only hidden
     keepFocus(body, () => {
       head.replaceChildren(...content().filter(Boolean));
       for (const drawValue of drawValues) drawValue(chosenRoute);
       between.replaceChildren(...(chosenRoute ? [hint(t('pjWidthOn')), ...sideButton(chosenRoute)] : []));
+      drawCables(chosenRoute?.id ?? null);
       foot.replaceChildren(...(chosenRoute ? [...crossingsOf(chosen.id), h('div', { class: 'acts' }, removeButton())] : []));
     }, () => (isMore ? title : home));
-    if ([width, wallHeight].some((root) => root.hidden && root.contains(document.activeElement))) home.focus({ preventScroll: true });
+    if (held?.hidden) home.focus({ preventScroll: true });
   }
   return {
     draw,
+    /** Project is left, or a part of it is in the editor: nothing is searched until the next drawing. */
+    rest() { cables.update(null); },
     /** Open the group and put the focus on its title. */
     focus() {
       group.open = true;

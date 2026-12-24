@@ -18,7 +18,7 @@ import { openVisit, visitChange, visitView } from './visit.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
 import { createPanel, h, icon, longList, num, startOver, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
-import { afterLeaving, arrows, choose, keepFocus, passFocus, say } from './focus.js';
+import { afterLeaving, arrows, choose, isPressing, keepFocus, passFocus, say } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -133,7 +133,9 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     else if (locked()) refuse();
   }
   const plan = createPlan({ change, locked, toPlan: () => showView('plan'), onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
-  const selection = createSelection({ plan, change, locked, edit, now: () => store, controls: ROUTE_CONTROLS });
+  /** A slider is held, or something is on its way on the plan: whatever holds up the page has to wait. */
+  const isBusy = () => isPressing() || plan.isBusy();
+  const selection = createSelection({ plan, change, locked, edit, isBusy, now: () => store, controls: ROUTE_CONTROLS });
   const lists = createLists({ plan, toSelection: () => selection.focus(), edit, showSnaps });
 
   // ---------------- plan or 3D ----------------
@@ -517,6 +519,7 @@ export function createPlanner({ toast, download, showSide, focusView, showSnaps,
     },
     hide() {
       plan.cancel();
+      selection.rest();
       assembly.hide();
       stopReading();
       closeDialogs();

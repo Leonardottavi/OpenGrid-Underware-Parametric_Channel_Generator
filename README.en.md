@@ -71,6 +71,7 @@ them as they are.
   add to the list and a link to share.
 - **Print list**: collect several parts (with quantities), choose the printer or the size of the plate and download them already
   laid out: **one 3MF**, or a ZIP with one 3MF for each plate.
+- **Cables**: list the cables you want to lay, and the app says whether they fit and which width and height would be enough, for one part or a whole route of a project (a rule of thumb about space, not about electrical load or heat).
 - Geometry is computed in a Web Worker: the interface stays smooth even with heavy parts.
 - Light/dark theme, Italian/English, phone layout.
 

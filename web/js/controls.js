@@ -43,10 +43,16 @@ const groupState = (() => {
   return {};
 })();
 const saveGroups = () => { try { localStorage.setItem('uw-groups', JSON.stringify(groupState)); } catch { /* ignore */ } };
+/** Is this open, as the person left it? `first`: the answer before they have touched it. */
+export const keptOpen = (key, first) => !!(groupState[key] ?? first);
+export function keepIsOpen(key, on) {
+  groupState[key] = on;
+  saveGroups();
+}
 /** Open a new group as the person left it, or as `open` says the first time, and remember what they do with it. */
 export function keepOpen(details, key, open) {
-  if (groupState[key] ?? open) details.setAttribute('open', '');
-  details.addEventListener('toggle', () => { groupState[key] = details.open; saveGroups(); });
+  if (keptOpen(key, open)) details.setAttribute('open', '');
+  details.addEventListener('toggle', () => keepIsOpen(key, details.open));
 }
 
 // ---------------- long lists ----------------
@@ -286,7 +292,7 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
       shown = visit;
       for (const x of off) x.disabled = false; // before the controls are drawn: some switch buttons off by themselves
       off = [];
-      const isBuilt = q.shape !== shape;
+      const isBuilt = q.shape !== shape, hadFocus = isBuilt && root.contains?.(document.activeElement);
       if (isBuilt) build(q.shape);
       for (const gr of groups) {
         gr.el.hidden = gr.g.show ? !gr.g.show(q) : false;
@@ -301,6 +307,8 @@ export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFA
       for (const it of items) it.update(q);
       if (isBuilt) cables?.open(!!groups.find((gr) => gr.hasCables)?.el.open); // after it knows this part
       drawLock(wasLocked);
+      // undo can bring back another shape while a control has the focus, and that control is gone
+      if (hadFocus && !root.contains(document.activeElement)) groups.find((gr) => gr.title && !gr.el.hidden)?.el.querySelector('summary').focus({ preventScroll: true });
     },
     /** A value was given. A field with the focus is left alone while someone types; now it shows what counts too. */
     settle() { for (const it of items) it.settle?.(); },

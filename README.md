@@ -69,6 +69,7 @@ e con i pezzi Underware, quindi non devono cambiare con i parametri. L'app li of
   aggiunta alla lista e link da condividere.
 - **Lista di stampa**: raccogli più pezzi (con quantità), scegli la stampante o la misura del piatto e scaricali già disposti:
   **un solo 3MF**, o uno ZIP con un 3MF per ogni piatto.
+- **Cavi**: elenca i cavi da posare e l'app dice se ci stanno e quali larghezza e altezza bastano, per un pezzo o per un intero percorso di un progetto (una regola pratica sullo spazio, non su carico elettrico o calore).
 - La geometria è calcolata in un Web Worker: l'interfaccia resta fluida anche con i pezzi pesanti.
 - Tema chiaro/scuro, italiano/inglese, impaginazione per smartphone.
 

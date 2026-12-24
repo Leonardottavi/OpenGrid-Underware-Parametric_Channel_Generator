@@ -10,7 +10,7 @@
 // loses a part is read from the parts and junctions of the layout.
 import { isDeepStrictEqual } from 'node:util';
 import { armWidth, clampParams } from '../web/geometry.js';
-import { derive } from '../web/js/layout.js';
+import { derive, prune } from '../web/js/layout.js';
 import { setRoute } from '../web/js/project.js';
 
 const { partAdvice, routeVerdict, routeSuggestions, readCables, writeCables, sizeFrom, countFrom, addCable } = await import('../web/js/cables.js').catch((e) => {
@@ -43,9 +43,9 @@ function verdictText({ enough, percent, space, why, at, raise }) {
   const words = [...(enough ? ['enough'] : []), ...why].join('+');
   return [`${words} ${percent}, ${mm(space.width)} x ${mm(space.height)}`, at && `at ${at.shape} ${at.part} (${at.cell})`, raise && `raise ${raise.part} (${raise.cell}) of ${raise.route}`].filter(Boolean).join(', ');
 }
-/** '2 x 18.6: 20; 1 x 23.25: 36' in their order, '+1' for one new problem; 'none', or 'stopped'. Then blocked and largest. */
+/** '2 x 18.6: 20; 1 x 23.25: 36' in their order, '+1' for one new problem, '-1' for one stored edit that goes; 'none', or 'stopped'. Then blocked and largest. */
 function searchText({ suggestions, blocked, largest }) {
-  const sizes = suggestions?.map(({ width, height, percent, problems }) => `${width} x ${height}: ${percent}${problems ? ` +${problems}` : ''}`).join('; ');
+  const sizes = suggestions?.map(({ width, height, percent, problems, lost }) => `${width} x ${height}: ${percent}${problems ? ` +${problems}` : ''}${lost ? ` -${lost}` : ''}`).join('; ');
   return [suggestions ? sizes || 'none' : 'stopped', blocked && `blocked ${blocked.kind} (${blocked.at})`,
     largest && `largest ${largest.percent}${largest.thick ? `, ${largest.thick.size} needs ${largest.thick.needs}` : ''}`].filter(Boolean).join(', ');
 }
@@ -117,6 +117,8 @@ for (const [name, params, isJudged] of [
   ['the cell before it open', { lengthUnits: 3, exitsL: '10', opensL: '100' }, false], ['the cell after it open', { lengthUnits: 3, exitsR: '10', opensR: '010' }, false],
   ['another cell open', { lengthUnits: 3, exitsL: '10', opensL: '001' }, true], ['the other wall open', { lengthUnits: 3, exitsL: '10', opensR: '110' }, true],
   ['a second exit without an open cell', { lengthUnits: 3, exitsL: '11', opensL: '100' }, true],
+  ['the open corner beside it', { lengthUnits: 3, exitsL: '01', cornerEnd: 'left' }, false], ['the open corner on the other side', { lengthUnits: 3, exitsR: '01', cornerEnd: 'left' }, true],
+  ['the open corner one cell further', { lengthUnits: 3, exitsL: '10', cornerEnd: 'left' }, true],
   ['a curve, open beside it', { ...LONG_L, exitsJ: '1', opensL: '01' }, false], ['a curve, the other wall open', { ...LONG_L, exitsJ: '1', opensR: '11' }, true],
   ['a T, open beside it', { ...LONG_T, exitsJ: '1', opensJ: '01' }, false], ['a T, another cell open', { ...LONG_T, exitsJ: '1', opensJ: '001' }, true],
 ]) check(`exits, beside open cells: ${name}: the cable of 12.5 mm passes, null when there is no exit to judge`, () => passes(partAdvice(params, cables(12.5, 1)).exits), isJudged ? [false, false] : null);
@@ -153,6 +155,10 @@ const BESIDE_REFUSED = project([[[[6, 14], [6, 3]]], [[[2, 5], [14, 5], [14, 11]
   { crossings: [under([3, 5], 'b', 'd'), under([6, 5], 'b', 'a'), under([6, 6], 'c', 'a')] }, { longest: 1 });
 // from 5 cells on the turn, which cannot be made now either, leaves no straight part beside it
 const LAST_PART = project([[[[4, 0], [4, 2], [5, 2]], wide(4)]], {}, { turns: 'sharp' });
+// a turns in the cell in which c turns too, and that of c cannot be made: with a 6 wide its own turn goes in the same place
+const SAME_PLACE = project([[[[2, 1], [2, 0], [9, 0]]], [[[1, 2], [1, 0]], { extra: 'left' }], [[[2, 2], [2, 0], [1, 0]], wide(2)]], {}, { floorThickness: 4.5 });
+// a goes on from the turn of b, which cannot be made. As wide and high as b, the whole of a lies in the block of that turn
+const IN_A_TURN = project([[[[10, 12], [10, 11]]], [[[12, 13], [10, 13], [10, 12]], wide(6)]], {}, { wallHeight: 55.8 });
 const REFUSED = project([[[[4, 8], [4, 4], [10, 4]]], [ACROSS, { extra: 'left' }]], { crossings: [under([5, 4], 'a', 'b')] });
 const THREE = [[1, 4], [20, 4]], [FIRST, SECOND, THIRD] = ['straight@1,4,3:1,8,none', 'straight@9,4,3:1,8,none', 'straight@17,4,3:1,4,none'];
 // an edit belongs to a part of one width: at 2 cells the walls are those of the project again
@@ -184,9 +190,11 @@ for (const [name, P, id, list, now, search] of [
   ['new problems: a bridge lost beside a refused one that covers its cell', BESIDE_REFUSED, 'd', cables(22, 2, 29, 2), 'full+thick 160, 78.4 x 16.6', '6 x 32.55: 42 +2'],
   ['a size that leaves the route without any part is not offered', LAST_PART, 'a', cables(8, 1, 14.5, 5), 'full 50, 106.4 x 16.6', '4 x 23.25: 39'],
   ['only sizes that leave the route without any part', LAST_PART, 'a', cables(30, 4), 'full+thick 160, 106.4 x 16.6', 'none, blocked turn (4,2)'],
-  ['parts with thicker walls: the first by row, then column', project([[THREE]], thickWall(THIRD, SECOND)), 'a', DESK, 'full 57, 16.4 x 16.6, at straight straight@9,4,3:1,8,none (9,4)', '2 x 18.6: 19; 1 x 23.25: 44'],
+  ['new problems: a turn lost where one of another route is refused already', SAME_PLACE, 'a', cables(27.5, 4), 'full+thick 752, 22.4 x 14.1', 'none, blocked turn (2,0)'],
+  ['only a size that leaves the route without any part, in the turn of another route', IN_A_TURN, 'a', cables(30, 5, 12, 2), 'full+thick 312, 22.4 x 53.8', 'none, blocked turn (10,13)'],
+  ['parts with thicker walls: the first by row, then column', project([[THREE]], thickWall(THIRD, SECOND)), 'a', DESK, 'full 57, 16.4 x 16.6, at straight straight@9,4,3:1,8,none (9,4)', '2 x 18.6: 19 -2; 1 x 23.25: 44'],
   ['the same with the first one in a lower row', project([[[[9, 1], [9, 5], [1, 5]]]], thickWall('straight@1,5,3:1,7,none', 'straight@9,1,0:1,3,none')), 'a', DESK,
-    'full 57, 16.4 x 16.6, at straight straight@9,1,0:1,3,none (9,1)', '2 x 18.6: 19; 1 x 23.25: 44'],
+    'full 57, 16.4 x 16.6, at straight straight@9,1,0:1,3,none (9,1)', '2 x 18.6: 19 -2; 1 x 23.25: 44'],
 ]) check(`route, ${name}`, () => [verdictText(routeVerdict(P, id, list).now), searchText(routeSuggestions(P, id, list))], [now, search]);
 
 for (const [name, P, id, list, now] of [
@@ -195,12 +203,23 @@ for (const [name, P, id, list, now] of [
   ['a turn counts with its own width, here that of the narrower route', CORNER, 'b', FIVE, 'full 68, 22.4 x 16.6, at L L@4,5,2:1,1,1,1 (4,5)'],
 ]) check(`route, ${name}`, () => verdictText(routeVerdict(P, id, list).now), now);
 
+// what a use drops of the stored edits, which are named by place and size of a part: [cells, mm, edits]
+const unclipped = (...ids) => ({ edits: ids.map((part) => ({ part, latches: false })) });
+for (const [name, P, list, want] of [
+  ['a straight of two routes is parted by another height', project([[[[1, 4], [4, 4]]], [[[4, 4], [8, 4]]]], unclipped(FIRST)), cables(16, 1), [[1, 23.25, 1]]],
+  ['another width, and the edits are on the other route', project([[ROW], [[[1, 5], [10, 5]]]], unclipped('straight@1,5,3:1,8,none')), FIVE, [[2, 18.6, 0], [1, 27.9, 0]]],
+  ['both parts of this route have one, and one of the other', project([[ROW], [[[1, 5], [10, 5]]]], unclipped(FIRST, 'straight@9,4,3:1,2,none', 'straight@1,5,3:1,8,none')), FIVE, [[2, 18.6, 2], [1, 27.9, 0]]],
+  ['no edits', BESIDE, FIVE, [[2, 18.6, 0], [1, 27.9, 0]]],
+]) check(`route, edits that go, ${name}`, () => routeSuggestions(P, 'a', list).suggestions.map((s) => [s.width, s.height, s.lost]), want);
+
 // one corner of a is lost while its other one becomes possible: the number of turns that cannot be made stays the same
 check('route, new problems: a turn lost while another one becomes possible is not offered', () => {
   const P = project([[[[3, 13], [9, 13], [9, 15], [7, 15]], wide(2, { extra: 'left' })], [[[7, 15], [6, 15]], wide(2)], [[[8, 10], [8, 20]], wide(3)]], {}, { turns: 'sharp' });
   return [routeVerdict(P, 'a', cables(4.5, 1)).now.enough, routeSuggestions(P, 'a', cables(4.5, 1)).suggestions.filter((s) => s.width === 1)];
 }, [true, []]);
 
+/** The search for route a, without the count of edits: here the edits differ. */
+const searchOf = (P, list) => { const { suggestions, ...rest } = routeSuggestions(P, 'a', list); return { ...rest, suggestions: suggestions.map(({ lost, ...s }) => s) }; };
 const exit = (part, more) => ({ part, exits: [[-1, 2, 3]], ...more }), low = { floorThickness: 5 }; // with this floor the window is 11 mm high
 for (const [name, edits, list, want] of [
   ['one part has one', [exit(SECOND)], cables(4.5, 6), [true, false]], ['none', [], cables(4.5, 6), null],
@@ -210,7 +229,7 @@ for (const [name, edits, list, want] of [
   ['a cell beside one is open, another one is left', [exit(FIRST, { ...low, opens: [[-1, 3, 3]] }), exit(SECOND)], cables(10.5, 1), [true, false]],
 ]) check(`route, exits, ${name}: they pass, and the search is that without exits`, () => {
   const [P, plain] = [edits, edits.map(({ exits, ...edit }) => edit)].map((some) => project([[THREE]], { edits: some.filter((edit) => Object.keys(edit).length > 1) }));
-  return [passes(routeVerdict(P, 'a', list).exits), isDeepStrictEqual(routeSuggestions(P, 'a', list), routeSuggestions(plain, 'a', list))];
+  return [passes(routeVerdict(P, 'a', list).exits), isDeepStrictEqual(searchOf(P, list), searchOf(plain, list))];
 }, [want, true]);
 
 check('an empty list gives no answer: part, verdict and search of a route', () => [partAdvice({}, []), routeVerdict(BESIDE, 'a', []), routeSuggestions(BESIDE, 'a', [])], [null, null, null]);
@@ -328,11 +347,11 @@ function chain() {
   }
   return project(routes, { crossings }, { turns: pick(['round', 'sharp']), longest: pick([1, 3, 8]) });
 }
-/** Some projects have a part with thicker walls. */
+/** Every second part has an edit that takes no room, and in some projects one part has thicker walls. */
 function edited(P) {
-  if (rnd() < 0.7) return P;
-  const part = pick(derive(P).parts);
-  return part ? freeze({ ...P, edits: [{ part: part.id, wallThickness: pick([3, 5]) }] }) : P;
+  const { parts } = derive(P), edits = parts.filter((part, i) => i % 2).map(({ id }) => ({ part: id, latches: false }));
+  const thick = rnd() < 0.7 ? null : pick(parts);
+  return freeze({ ...P, edits: thick ? [...edits.filter((edit) => edit.part !== thick.id), { part: thick.id, wallThickness: pick([3, 5]) }] : edits });
 }
 const has = (cells, at) => cells.some((cell) => String(cell) === String(at));
 /** The crossings of a layout whose bridge is asked for and cannot be made. */
@@ -358,16 +377,20 @@ function loses(before, after, id) {
 check('random routes: a suggestion used is enough as promised and loses no part, no smaller one of its kind is and does, and the place in the way is a part that is there', () => {
   faults = [];
   seed = 7;
-  for (const key of Object.keys(seen)) seen[key] = 0;
+  for (const key of [...Object.keys(seen), 'dropped', 'keptAll', 'others']) seen[key] = 0;
   for (let i = 0; i < 300; i++) {
     const P = edited(chain()), list = someCables(), { id, width = P.settings.width, wallHeight = P.settings.wallHeight } = pick(P.routes), size = { width, height: wallHeight };
     const { now } = routeVerdict(P, id, list), a = routeSuggestions(P, id, list), before = derive(P), where = [P.routes, P.crossings, P.settings, P.edits, id, list];
     const tried = (s) => { const Q = setRoute(P, id, { width: s.width, wallHeight: s.height }); return { Q, now: routeVerdict(Q, id, list).now }; };
     const isFine = (s) => { const { Q, now: then } = tried(s); return then.enough && !loses(before, derive(Q), id); };
     for (const { kind, ...s } of judged(now, a, size, where)) {
-      if (!isDeepStrictEqual(Object.keys(s).sort(), ['height', 'percent', 'problems', 'width'])) fault('other fields', Object.keys(s), where);
+      if (!isDeepStrictEqual(Object.keys(s).sort(), ['height', 'lost', 'percent', 'problems', 'width'])) fault('other fields', Object.keys(s), where);
       const { Q, now: then } = tried(s), after = derive(Q);
       if (!then.enough || then.percent !== s.percent) fault('used, it is another one', s, then, where);
+      const { dropped } = prune(Q, P), own = new Set(before.parts.filter((p) => p.from.routes?.includes(id)).map((p) => p.id));
+      if (dropped.length !== s.lost) fault('used, other edits go', s, dropped, where);
+      if (dropped.some((part) => !own.has(part))) seen.others++;
+      if (dropped.length) seen.dropped++; else if (kind === 'width' && P.edits.length) seen.keptAll++;
       if (loses(before, after, id)) fault('used, it loses a part', s, where);
       if (after.problems.length - before.problems.length > s.problems) fault('used, it brings more problems', s, where);
       const narrower = kind.includes('width') ? Array.from({ length: s.width - 1 }, (_, k) => ({ ...s, width: k + 1 })) : [];
@@ -384,7 +407,7 @@ check('random routes: a suggestion used is enough as promised and loses no part,
   }
   return faults.slice(0, 3);
 }, []);
-check('random routes: enough of each result', () => [seen.enough > 40, seen.suggestions > 150, seen.together > 15, seen.largest > 10, seen.blocked > 8], [true, true, true, true, true]);
+check('random routes: enough of each result', () => [seen.enough > 40, seen.suggestions > 150, seen.together > 15, seen.largest > 10, seen.blocked > 8, seen.dropped > 40, seen.keptAll > 5], [true, true, true, true, true, true, true]);
 
 // ---------------- 5. the kept text, and typed values ----------------
 const GOOD = '{"kind":"round","size":8,"count":2}', ROUND = { kind: 'round', size: 8, count: 2 };

@@ -4,7 +4,7 @@
 // electrical load or heat. A smaller size is offered as a saving, and a size that would cost a route a part never is.
 // No page, no storage and no clock here: whoever asks for a search says whether it may go on.
 import { BASE_HEIGHT, EXIT_HALF, armWidth, channelLayout, clampParams, reducerPatch, wallCells, wallJoints } from '../geometry.js';
-import { derive } from './layout.js';
+import { derive, prune } from './layout.js';
 import { passageOf } from './layout/shapes.js';
 import { setRoute } from './project.js';
 
@@ -273,15 +273,16 @@ export function routeVerdict(project, routeId, cables) {
   };
 }
 
-/** The sizes for a whole route, or null for an empty list. A suggestion has `problems`: the number of new ones. `goOn` is
- *  asked before each size; once it says false nothing more is tried, and all three results are null. */
+/** The sizes for a whole route, or null for an empty list. A suggestion has `problems`, the number of new ones, and
+ *  `lost`, the number of stored edits that go with it. `goOn` is asked before each size; once it says false nothing more is
+ *  tried, and all three results are null. */
 export function routeSuggestions(project, routeId, cables, goOn = () => true) {
   if (!cables.length) return null;
   const load = loadOf(cables), { size, worst } = judgeRoute(project, routeId, load), newIn = comparedWith(project, routeId);
   // only what is said of a size is kept, so its project and layout can go
   const tryOut = (width, wallHeight) => {
     const next = setRoute(project, routeId, { width, wallHeight }), { problems, lost } = newIn(derive(next));
-    return { judged: judgeRoute(next, routeId, load).worst.judged, lost, more: { problems } };
+    return { judged: judgeRoute(next, routeId, load).worst.judged, lost, more: { problems, lost: prune(next, project).dropped.length } };
   };
   return search({ now: worst.judged, size, widest: WIDEST, floor: project.settings.floorThickness, load, tryOut, goOn });
 }
@@ -291,7 +292,7 @@ const cellKey = (cell) => cell.join();
 /** The crossings whose bridge is asked for and cannot be made: cell -> junction. */
 const refusedIn = ({ junctions }) => new Map(junctions.filter((j) => j.choice !== 'joined' && j.options[j.choice]?.possible === false).map((j) => [cellKey(j.cell), j]));
 /** Problems with one name count as the same. A turn stays in its cell; others can move with a width. */
-const nameOf = ({ kind, at, routes, what }) => (kind === 'turn' ? `${kind} ${at}` : `${kind} ${routes} ${what}`);
+const nameOf = ({ kind, at, routes, what }) => (kind === 'turn' ? `${kind} ${at} ${routes}` : `${kind} ${routes} ${what}`);
 
 /** Compares layouts with the present one of a project: gives a function layout -> { problems, lost }, the number of problems
  *  that are not there now, and the first bridge, turn or crossing that the route loses: { kind, at }, or null. */

@@ -74,7 +74,7 @@ export function createLists({ plan, toSelection, edit, showSnaps }) {
         canOpenWall(parts.get(first), parts.get(wall), cells) && 'pjFixOpen', own && 'pjFixMove'].filter(Boolean).map((key) => t(key));
     }
     const entry = (problem) => {
-      const list = problem.what.includes('wall') ? remedies(problem) : [], advice = adviceText(layout, problem);
+      const list = problem.what.includes('wall') ? remedies(problem) : [], advice = adviceText(project, layout, problem);
       return h('button', { type: 'button', 'data-focus': `problem:${problem.id}`, onclick: () => plan.selectProblem(problem) },
         icon(SIGNS[problem.kind], '-8 -8 16 16'), h('span', {}, problemText(project, layout, problem),
           list.length ? hint(t('pjFix', { list: anyOf(list) })) : null, advice && hint(advice), problem.why.includes('low') ? hint(t('pjMoreRoom')) : null));

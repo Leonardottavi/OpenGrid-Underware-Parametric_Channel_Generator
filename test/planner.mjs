@@ -1297,6 +1297,14 @@ check('cables: a suggestion for a route is used as soon as it is there after a m
   note();
   return widths;
 }, [3, 2, 3]);
+check('cables: stored edits that go with a suggestion: [said with a number, at the wider one, at the higher one], edits left after the wider one is used', async () => {
+  const edits = ['straight@1,4,3:1,8,none', 'straight@1,5,3:1,8,none', 'straight@9,4,3:1,2,none'].map((part) => ({ part, latches: false }));
+  await openRoute({ ...PAIR, edits });
+  const start = t('cbEditsGo').split('{n}')[0], rowOf = (key) => entry(key).closest('li')?.textContent ?? fault(`${key} is in no row`);
+  const said = [t('cbEditsGo').includes('{n}'), rowOf('use:r1').includes(text('cbEditsGo', { n: 2 })), rowOf('use:r2').includes(start)];
+  await use(entry('use:r1'));
+  return [said, kept().edits.map((edit) => edit.part)];
+}, [[true, true, false], ['straight@1,5,3:1,8,none']]);
 check('cables: the question of another tab is open: [said, project as the other tab left it], list after Add', async () => {
   await openRoute();
   await theirs({ ...PAIR, name: 'Theirs' });
@@ -1421,6 +1429,16 @@ check('cables: a visit to a part placed by hand: a suggestion is used right afte
   note();
   return widths;
 }, [4, 2, 4]);
+check('cables: a visit to a part placed by hand while the question of another tab is open: a suggestion is pressed: [said, focus, project as the other tab left it]', async () => {
+  const value = project([], { parts: [{ id: 'p1', cell: [5, 5], turn: 0, params: { shape: 'S' } }] });
+  await withCables(value);
+  await visit('p1', 'edit:p1');
+  await openPartList();
+  await theirs({ ...value, name: 'Theirs' });
+  const before = keptText(), said = await hear(() => use(entry('use:p1')));
+  document.nextFrame();
+  return [said.includes(text('pjLocked')), nameOf(document.activeElement), keptText() === before];
+}, [true, 'use:p1', true]);
 check('cables: one list for both sides: rows in Part before, after a cable is added for a route, and after one is added in Part, for the route', async () => {
   await withCables(PAIR, FIVE, '');
   await openPartList();

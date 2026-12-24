@@ -98,13 +98,14 @@ function nextCell(layout, { cell, lines }) {
 }
 const FIXES = { corner: 'pjFixCorner', end: 'pjFixEnds', extra: 'pjFixExtra' };
 /** What would help where two widths do not fit, or null. */
-export function adviceText(layout, { advice, cells }) {
+export function adviceText({ routes, settings }, layout, { advice, cells }) {
   if (!advice) return null;
   const { kind, route, cells: missing } = advice;
   if (kind !== 'room') return t('pjFix', { list: t(FIXES[kind]) });
   // The wider route can meet others at both ends. Its problem lies in the cell where the two meet, alone or with the next
-  // one on the route that does not have that cell, and no reducer is there.
-  const has = (cell) => cells.some((c) => isSame(c, cell)), joints = layout.junctions.filter((j) => j.kind === 'line' && j.lines.some((l) => l.route === route) && has(j.cell));
+  // one on the route that does not have that cell, and no reducer is there. Routes of one width need none.
+  const widthOf = (id) => routes.find((r) => r.id === id).width ?? settings.width, has = (cell) => cells.some((c) => isSame(c, cell));
+  const joints = layout.junctions.filter(({ kind, lines, cell }) => kind === 'line' && has(cell) && lines.some((l) => l.route === route) && lines.some((l) => widthOf(l.route) !== widthOf(route)));
   const joint = joints.find((j) => (cells.length === 1 || has(nextCell(layout, j))) && !reducerAt(layout, j)) ?? joints[0];
   const narrower = joint.lines.find((l) => l.route !== route).route;
   return t(missing === 1 ? 'pjNoRoom1' : 'pjNoRoomN', { a: routeName(layout, route), b: routeName(layout, narrower), n: num(missing) });

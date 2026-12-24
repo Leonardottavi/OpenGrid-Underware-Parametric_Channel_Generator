@@ -104,6 +104,8 @@ const later = []; // drawings that wait
 function drawLater() {
   if (!isPressed) for (const draw of later.splice(0)) draw();
 }
+/** Is a pointer down, anywhere on the page? */
+export const isPressing = () => isPressed;
 /** Know when a press ends. Once per page, before the first `afterLeaving`. */
 export function watchPresses() {
   const end = () => {
