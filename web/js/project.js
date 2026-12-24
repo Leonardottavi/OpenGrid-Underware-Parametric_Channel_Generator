@@ -9,7 +9,7 @@ const FORMAT = 'underware-project';
 // Goes up when a stored value changes its meaning, a default or the order of exits and openings included.
 const VERSION = 1;
 
-const MAX = { bytes: 6e6, text: 2e6, routes: 300, parts: 300, points: 4000, cells: 10000, crossings: 1000, edits: 2000 };
+export const MAX = { bytes: 6e6, text: 2e6, routes: 300, parts: 300, points: 4000, cells: 10000, crossings: 1000, edits: 2000 };
 const MAX_PLACES = 200, MAX_NAME = 80, MAX_PARAM = 128, MAX_PART_ID = 40;
 const GRID = 60;                          // largest board, in cells each way
 const TURNS = ['round', 'sharp'];
@@ -255,8 +255,8 @@ function readCrossing(x, routes) {
   return { cell: cellOf(cell), under, over, along };
 }
 
-/** The choices after `next` took the place of the route with its id in `before` (id -> route): each stays at its cell while its routes still share
- *  it, else goes to the nearest crossing that was not there before, else ends. */
+/** The choices after `next` took the place of the route with its id in `before` (id -> route): each stays at its cell
+ *  while its routes still share it, else goes to the nearest crossing that was not there before, else ends. */
 function carryChoices(crossings, before, next) {
   const after = new Map(before).set(next.id, next);
   const moves = (c) => (c.under === next.id || c.over === next.id) && !meet(after.get(c.under), after.get(c.over), cellKey(c.cell));

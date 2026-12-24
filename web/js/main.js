@@ -10,6 +10,7 @@ import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
 import { SLOW_MS, build, buildError, newest, stop } from './builder.js';
 import { createGallery, clearPictures, withoutPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
+import { createPlanner } from './planner.js';
 import { fileName } from './naming.js';
 import { meshToSTL, meshTo3MF } from './export.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
@@ -161,7 +162,7 @@ function marker(i, side, cell = false) {
     pos: [(side === 'L' ? -1 : 1) * (Xo - (Xo - Xi) / 2), yc, (zBot + zTop) / 2],
   });
 }
-const viewArea = document.querySelector('.view');
+const viewArea = $('partMain').querySelector('.view');
 /** Focus for a button of the view that goes away. Only then can the view have it: a click on the part must not. */
 function focusView() {
   viewArea.tabIndex = -1;
@@ -191,7 +192,7 @@ try {
   withoutPictures();
   $('canvasWrap').replaceChildren(); // it can fail after its canvas was added
   viewArea.classList.add('flat');
-  for (const bar of document.querySelectorAll('.vt')) bar.hidden = true;
+  for (const bar of viewArea.querySelectorAll('.vt')) bar.hidden = true;
   $('noGl').hidden = false;
   setTimeout(tellNoGl, 300); // a status is read aloud when its text changes, not when the page loads with it
 }
@@ -208,6 +209,35 @@ function gridOx(r) {
   if (q.shape === 'hook' || q.shape === 'winder') return 0;
   return (q.widthUnits * P / 2) % P;
 }
+
+// ---------------- Part and Project ----------------
+const sideBtns = $('side').querySelectorAll('button');
+let planner = null; // made when Project is first shown: work in Part must not read a kept project
+const steps = () => (state.getSide() === 'project' ? planner : state);
+function showSide(side) {
+  if (side === state.getSide()) return;
+  const project = side === 'project';
+  if (project) planner ??= createPlanner({ toast, download, onState: syncBar });
+  state.setSide(side);
+  for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
+  $('projMain').hidden = !project;
+  if (project) planner.show(); else planner.hide();
+  if (!project && !$('stopBtn').hidden) say($('live'), slowText()); // it was not said while Part was hidden
+  syncBar();
+}
+/** What the top bar shows of the side in use. */
+function syncBar() {
+  const side = state.getSide(), undo = $('undo'), redo = $('redo');
+  choose(sideBtns, (b) => b.dataset.v === side);
+  undo.disabled = !steps().canUndo();
+  redo.disabled = !steps().canRedo();
+  for (const b of [undo, redo]) {
+    if (side === 'project' && planner.locked()) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+  }
+  passFocus(undo, redo);
+}
+for (const b of sideBtns) b.addEventListener('click', () => showSide(b.dataset.v));
+arrows($('side'), () => sideBtns);
 
 // ---------------- panel ----------------
 const panel = createPanel($('controls'), { set: (patch) => state.set(patch), hover: marker });
@@ -247,9 +277,7 @@ function syncUI() {
   const q = state.getClamped();
   panel.update(q);
   partHeader(q);
-  $('undo').disabled = !state.canUndo();
-  $('redo').disabled = !state.canRedo();
-  passFocus($('undo'), $('redo'));
+  syncBar();
   choose(langBtns, (b) => b.dataset.v === getLang());
   choose(modeBtns, (b) => b.dataset.v === viewer.getMode());
 }
@@ -288,12 +316,15 @@ function showStop(on) {
   $('slowText').hidden = $('stopBtn').hidden = !on;
   $('busy').classList.toggle('slow', on);
 }
+const slowText = () => `${t('slowBuild')} ${t('stop')}`;
+/** What a screen reader hears of a build that goes on or ends well: nothing while Part, and its Stop, are hidden. */
+const heard = (text) => (state.getSide() === 'part' ? text : '');
 /** Offer Stop when the wait that begins now gets long. */
 function offerStop() {
   slowTimer = setTimeout(() => {
     $('busy').hidden = false;
     showStop(true);
-    showFault(null, `${t('slowBuild')} ${t('stop')}`); // the error of the build before would cover the button
+    showFault(null, heard(slowText())); // the error of the build before would cover the button
   }, SLOW_MS);
 }
 async function rebuild() {
@@ -304,7 +335,7 @@ async function rebuild() {
   if (!busy) {
     busy = true;
     announced = false;
-    announceTimer = setTimeout(() => { announced = true; say($('live'), t('busy')); }, 1000);
+    announceTimer = setTimeout(() => { announced = true; say($('live'), heard(t('busy'))); }, 1000);
     offerStop();
   }
   try {
@@ -314,7 +345,7 @@ async function rebuild() {
     viewer.show(r, gridOx(r));
     renderStats();
     state.writeHash();
-    showFault(null, run === runs && announced ? t('ready') : '');
+    showFault(null, run === runs && announced ? heard(t('ready')) : '');
   } catch (e) {
     if (!e.stopped) console.error(e);
     if (run !== runs) return;
@@ -383,8 +414,13 @@ $('share').addEventListener('click', async () => {
 const partLabel = () => $('partName').textContent;
 
 // ---------------- favourites, print list, gallery ----------------
+/** Open a part of the print list in the editor, which is on the Part side. */
+function editPart(hash) {
+  state.load(state.fromHash(hash));
+  showSide('part');
+}
 const gallery = createGallery($('gallery'), { onPick: (p) => state.load(p), currentPreset });
-const list = createPrintList($('listDlg'), { onEdit: (hash) => state.load(state.fromHash(hash)), download, toast });
+const list = createPrintList($('listDlg'), { onEdit: editPart, download, toast });
 $('partBtn').addEventListener('click', () => gallery.open(PRESETS.find((p) => p.id === currentPreset())?.cat ?? SHAPES[state.getParams().shape].cat));
 $('listBtn').addEventListener('click', () => list.open());
 $('addList').addEventListener('click', () => { state.printList.add({ ...state.snapshot(partLabel()), qty: 1 }); list.render(); toast(t('listAdded')); });
@@ -398,7 +434,7 @@ $('favBtn').addEventListener('click', () => {
 // ---------------- view toolbar ----------------
 for (const b of modeBtns) b.addEventListener('click', () => { viewer.setMode(b.dataset.v); syncUI(); });
 arrows($('viewMode'), () => modeBtns);
-for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => viewer.frame(b.dataset.view, true));
+for (const b of viewArea.querySelectorAll('[data-view]')) b.addEventListener('click', () => viewer.frame(b.dataset.view, true));
 function toggleBtn(id, fn) {
   $(id).addEventListener('click', () => {
     const on = $(id).getAttribute('aria-pressed') !== 'true';
@@ -411,18 +447,19 @@ toggleBtn('dimsBtn', (on) => viewer.setDims(on));
 
 // ---------------- history and keyboard ----------------
 guardHeldKeys();
-$('undo').addEventListener('click', state.undo);
-$('redo').addEventListener('click', state.redo);
+$('undo').addEventListener('click', () => steps().undo());
+$('redo').addEventListener('click', () => steps().redo());
 document.addEventListener('keydown', (e) => {
   const typing = e.target.closest?.('input[type=number], input[type=text], textarea');
   if ((e.ctrlKey || e.metaKey) && !e.altKey) {
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey && !typing) { e.preventDefault(); state.undo(); }
-    else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !typing) { e.preventDefault(); state.redo(); }
+    if (k === 'z' && !e.shiftKey && !typing) { e.preventDefault(); steps().undo(); }
+    else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !typing) { e.preventDefault(); steps().redo(); }
     return;
   }
   if (typing || e.altKey || document.querySelector('dialog[open]')) return;
-  if (e.key === 'g' || e.key === 'G') $('partBtn').click();
+  if (state.getSide() === 'project') planner.key(e);
+  else if (e.key === 'g' || e.key === 'G') $('partBtn').click();
   else if (e.key === '1') viewer.frame('iso', true);
   else if (e.key === '2') viewer.frame('front', true);
   else if (e.key === '3') viewer.frame('top', true);
@@ -435,15 +472,22 @@ function showOutcome() {
   if (stopped) showStopped(); else showFault(buildFault);
 }
 for (const b of langBtns) {
-  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showOutcome(); });
+  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showOutcome(); planner?.render(); });
 }
 arrows($('lang'), () => langBtns);
 
 // ---------------- start ----------------
+// The part comes first, then the side: showing a side writes the hash, and a part still in it would be lost.
 // pasted/edited links: apply the settings in the new hash
 window.addEventListener('hashchange', () => {
-  if (location.hash.slice(1) !== state.toHash()) state.load(state.fromHash(location.hash), 'link');
+  const { hash } = location;
+  if (hash.slice(1) === state.hashText()) return;
+  const { project, part } = state.readHash(hash);
+  if (part !== state.toHash()) state.load(state.fromHash(hash), 'link');
+  showSide(project ? 'project' : 'part');
 });
-state.load(state.fromHash(location.hash), 'start');
+const { hash } = location;
+state.load(state.fromHash(hash), 'start');
+if (state.readHash(hash).project) showSide('project');
 // pictures of the gallery, built after the first part
 setTimeout(() => gallery.warm(), 1500);

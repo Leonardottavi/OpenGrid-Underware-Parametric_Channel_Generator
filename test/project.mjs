@@ -879,11 +879,10 @@ for (const [why, content] of [['damaged', DAMAGED], ['newer', NEWER], ['unusable
   check(`kept copy that is ${why}: nothing is written before the person has chosen`, () => {
     browser({ [TEXT]: content, [MARK]: '1' });
     const { store, tell } = openTab();
-    const start = [kept[TEXT] === content, store.project, store.blocked.why, store.blocked.text === content, store.other];
+    const start = [kept[TEXT] === content, store.project, store.blocked.why, store.blocked.text === content, store.blocked.project !== null, store.other];
     store.undo(); store.redo(); tell('uw-lang'); tell();
-    if (why !== 'damaged') { try { store.openRest(); } catch { /* not offered: what it answers is free, what it writes is not */ } }
     return [...start, store.project, store.blocked?.why, kept[TEXT] === content, journal.filter((x) => x.endsWith(TEXT))];
-  }, [true, null, why, true, null, null, why, true, []]);
+  }, [true, null, why, true, why === 'damaged', null, null, why, true, []]); // only a damaged one has a rest to open
   check(`kept copy that is ${why}: a new project replaces it`, () => {
     browser({ [TEXT]: content });
     const s = tab();
@@ -893,7 +892,7 @@ for (const [why, content] of [['damaged', DAMAGED], ['newer', NEWER], ['unusable
 check('kept copy that is damaged: its counts, and "open the rest"', () => {
   browser({ [TEXT]: DAMAGED, [MARK]: '1' });
   const s = tab(), { damage, project } = s.blocked;
-  return [damage, body(project), s.openRest(), s.blocked, body(s.project), body(JSON.parse(kept[TEXT])), s.savedToFile, Object.hasOwn(kept, MARK), s.kept];
+  return [damage, body(project), s.open(project, { clean: false }), s.blocked, body(s.project), body(JSON.parse(kept[TEXT])), s.savedToFile, Object.hasOwn(kept, MARK), s.kept];
 }, [{ routes: 0, parts: 0, values: 1 }, REST, { ok: true }, null, REST, REST, false, false, true]);
 
 // Two tabs. This one has steps in both directions; then the other changes the project. `told` is with the

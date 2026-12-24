@@ -205,7 +205,6 @@ export function createStore({ derive, prune }) {
     undo: telling(() => step(past, future)),
     redo: telling(() => step(future, past)),
     open: telling(open),
-    openRest: telling(() => (blocked?.project ? open(blocked.project, { clean: false }) : REFUSED)),
     answer: telling(answer),
     beginVisit: telling(beginVisit),
     endVisit: telling(endVisit),

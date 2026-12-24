@@ -25,6 +25,9 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></symbol>
     <symbol id="i-front" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
@@ -37,10 +40,18 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M8 9v11a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V9"/></svg>
       <span><b><span data-i18n="appTitle">Underware Parametrico</span> <em id="appVersion" class="ver"></em></b><small data-i18n="appSub"></small></span>
     </a>
+    <div class="seg" id="side" role="radiogroup" data-i18n-aria="sideName">
+      <button type="button" data-v="part" role="radio" data-i18n="sidePart">Pezzo</button><button type="button" data-v="project" role="radio" data-i18n="sideProject">Progetto</button>
+    </div>
     <button id="partBtn" class="partbtn" type="button" data-i18n-title="changePart">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path id="partIcon"/></svg>
       <span><small id="partCat"></small><b id="partName"></b></span>
       <span class="swap"><svg class="ico"><use href="#i-swap"/></svg><span data-i18n="changePart">Cambia pezzo</span></span>
+    </button>
+    <button id="projBtn" class="partbtn" type="button" data-i18n-title="pjDetails" hidden>
+      <svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg>
+      <span><small data-i18n="sideProject">Progetto</small><b id="projName"></b></span>
+      <span class="swap"><span data-i18n="pjDetails">Nome, misure, file</span><svg class="ico"><use href="#i-right"/></svg></span>
     </button>
     <div class="tools">
       <button id="undo" class="icon" type="button" data-i18n-title="undo"><svg class="ico"><use href="#i-undo"/></svg></button>
@@ -56,7 +67,10 @@
     </div>
   </header>
 
-  <main>
+  <!-- read aloud when a row comes; web/js/planner.js fills it -->
+  <div id="notices" aria-live="polite"></div>
+
+  <main id="partMain">
     <aside class="panel">
       <div class="panel-scroll" id="controls"></div>
       <footer class="dock">
@@ -95,6 +109,32 @@
     </section>
   </main>
 
+  <main id="projMain" hidden>
+    <section id="planArea" class="pview" data-i18n-aria="pjPlan">
+      <div id="pjStart" class="empty" hidden>
+        <h2 id="pjStartTitle"></h2>
+        <p id="pjStartText"></p>
+        <div class="acts">
+          <button id="pjRestBtn" class="primary" type="button" data-i18n="pjOpenRest">Apri il resto</button>
+          <button id="pjCopyBtn" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSaveCopy">Salva questa copia su file</span></button>
+          <button id="pjNewBtn" type="button"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="pjNew">Nuovo progetto</span></button>
+          <button id="pjOpenBtn" type="button"><svg class="ico"><use href="#i-open"/></svg><span data-i18n="pjOpen">Apri file</span></button>
+        </div>
+      </div>
+      <div id="pjBoard" class="board" role="img" hidden><svg><rect/><path class="cells"/><path class="corners"/></svg></div>
+      <div id="pjLockLine" class="vt" data-i18n="pjLocked" hidden></div>
+      <div id="pjBusy" class="pill" hidden><span class="spin"></span><span data-i18n="pjReading">Lettura del file…</span></div>
+    </section>
+    <aside class="panel" id="pjPanel" hidden>
+      <div class="panel-scroll"><div id="pjSettings"></div></div>
+      <footer class="dock">
+        <div class="stats"><div class="stat"><span data-i18n="pjParts">Pezzi</span><b id="pjParts"></b></div></div>
+        <button id="pjSave" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSave">Salva su file</span></button>
+      </footer>
+    </aside>
+    <input id="pjFile" type="file" accept=".json,application/json" hidden>
+  </main>
+
   <dialog id="gallery" class="sheet" aria-labelledby="galleryTitle">
     <header>
       <div><h2 id="galleryTitle" data-i18n="gallery">Scegli un pezzo</h2><p data-i18n="galleryHint"></p></div>
@@ -115,6 +155,52 @@
       <button id="listStop" type="button" data-i18n="stop" data-i18n-aria="listStop" hidden>Ferma</button>
       <button id="listDownload" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="listDownload">Scarica tutto (3MF)</span></button>
     </footer>
+  </dialog>
+
+  <dialog id="pjNewDlg" class="sheet ask" aria-labelledby="pjNewTitle">
+    <header>
+      <h2 id="pjNewTitle" data-i18n="pjNew">Nuovo progetto</h2>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="ask-body">
+      <label class="field"><span data-i18n="pjName">Nome</span><span class="numbox text"><input id="pjNewName" type="text" maxlength="80" autocomplete="off" autofocus></span></label>
+      <div class="field"><label for="pjNewCols" data-i18n="pjCols">Colonne</label><div class="row"><span class="numbox"><input id="pjNewCols" type="number" inputmode="numeric" min="1" max="60" step="1" aria-describedby="pjNewColsCm pjNewHint"></span><span id="pjNewColsCm"></span></div></div>
+      <div class="field"><label for="pjNewRows" data-i18n="pjRows">Righe</label><div class="row"><span class="numbox"><input id="pjNewRows" type="number" inputmode="numeric" min="1" max="60" step="1" aria-describedby="pjNewRowsCm pjNewHint"></span><span id="pjNewRowsCm"></span></div></div>
+      <small id="pjNewHint" class="hint" data-i18n="pjSizeHint"></small>
+    </div>
+    <footer class="list-foot">
+      <button id="pjNewGo" class="primary" type="button" data-i18n="pjCreate">Crea</button>
+      <button type="button" data-close data-i18n="pjCancel">Annulla</button>
+    </footer>
+  </dialog>
+
+  <dialog id="pjDlg" class="sheet ask" aria-labelledby="pjDlgTitle">
+    <header>
+      <h2 id="pjDlgTitle" data-i18n="sideProject">Progetto</h2>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="ask-body">
+      <label class="field"><span data-i18n="pjName">Nome</span><span class="numbox text"><input id="pjName" type="text" maxlength="80" autocomplete="off" autofocus></span></label>
+      <div class="field"><label for="pjCols" data-i18n="pjCols">Colonne</label><div class="row"><span class="numbox"><input id="pjCols" type="number" inputmode="numeric" min="1" max="60" step="1" aria-describedby="pjColsCm pjHint"></span><span id="pjColsCm"></span></div></div>
+      <div class="field"><label for="pjRows" data-i18n="pjRows">Righe</label><div class="row"><span class="numbox"><input id="pjRows" type="number" inputmode="numeric" min="1" max="60" step="1" aria-describedby="pjRowsCm pjHint"></span><span id="pjRowsCm"></span></div></div>
+      <small id="pjHint" class="hint" data-i18n="pjSizeHint"></small>
+      <p id="pjFileState" role="status"></p>
+    </div>
+    <footer class="list-foot">
+      <button id="pjDlgSave" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="pjSave">Salva su file</span></button>
+      <button id="pjDlgOpen" type="button"><svg class="ico"><use href="#i-open"/></svg><span data-i18n="pjOpen">Apri file</span></button>
+      <button id="pjDlgNew" type="button"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="pjNew">Nuovo progetto</span></button>
+    </footer>
+  </dialog>
+
+  <!-- every question and message about a project; web/js/planner.js fills it -->
+  <dialog id="pjAsk" class="sheet ask" aria-labelledby="pjAskTitle" aria-describedby="pjAskText">
+    <header>
+      <h2 id="pjAskTitle"></h2>
+      <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="ask-body"><p id="pjAskText"></p><div id="pjAskBody" hidden></div></div>
+    <footer class="list-foot" id="pjAskActs"></footer>
   </dialog>
 
   <!-- builds are announced here only; the pills of the 3D view are for the eye -->

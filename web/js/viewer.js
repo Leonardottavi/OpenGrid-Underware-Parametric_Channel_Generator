@@ -85,11 +85,14 @@ export function createViewer(wrap, { onPick, onHover } = {}) {
     requestFrame();
   }
 
+  let sized = false;
   function resize() {
     const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return; // hidden: a camera set for no size has no place, and keeps none
     renderer.setSize(w, h, false);
-    camera.aspect = w / Math.max(1, h);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (!sized) { sized = true; frame('iso', true); } // a part that came before there was a size
     requestFrame();
   }
   new ResizeObserver(resize).observe(wrap);

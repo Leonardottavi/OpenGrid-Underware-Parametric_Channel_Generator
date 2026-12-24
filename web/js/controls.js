@@ -32,12 +32,18 @@ const groupState = (() => {
   return {};
 })();
 const saveGroups = () => { try { localStorage.setItem('uw-groups', JSON.stringify(groupState)); } catch { /* ignore */ } };
+/** Open a new group as the person left it, or as `open` says the first time, and remember what they do with it. */
+export function keepOpen(details, key, open) {
+  if (groupState[key] ?? open) details.setAttribute('open', '');
+  details.addEventListener('toggle', () => { groupState[key] = details.open; saveGroups(); });
+}
 
-export function createPanel(root, { set, hover }) {
+/** `shapes` describes the groups as SHAPES in parts.js does, `defaults` has the values that ↺ gives back. */
+export function createPanel(root, { set, hover, shapes = SHAPES, defaults = DEFAULTS }) {
   let shape = null;
   let current = null;
   let items = [];   // { c, el, update(q) }
-  let groups = [];  // { g, el, note }
+  let groups = [];  // { g, el, summary, intro, note }
   const exits = createExits({ set, hover });
   const snaps = createSnaps({ set, hover: (i) => hover(i, 'snap') });
   const arms = createArms({ set });
@@ -48,7 +54,7 @@ export function createPanel(root, { set, hover }) {
     const reset = h('button', {
       class: 'reset', type: 'button',
       onclick: () => {
-        set({ [c.key]: DEFAULTS[c.key] });
+        set({ [c.key]: defaults[c.key] });
         if (reset.hidden) el.querySelector('input').focus(); // back at its default, the button is gone
       },
     }, '↺');
@@ -134,9 +140,9 @@ export function createPanel(root, { set, hover }) {
         if (name) for (const x of el.querySelectorAll('input, [role=radiogroup]')) x.setAttribute('aria-label', name);
         unit.textContent = c.unit ? t(c.unit) : '';
         head.hidden = !c.label;
-        const differs = (c.type === 'cells' || c.type === 'mm') && q[c.key] !== DEFAULTS[c.key];
+        const differs = (c.type === 'cells' || c.type === 'mm') && q[c.key] !== defaults[c.key];
         reset.hidden = !differs;
-        if (differs) { reset.title = t('reset', { v: DEFAULTS[c.key] }); reset.setAttribute('aria-label', t('resetName', { name })); }
+        if (differs) { reset.title = t('reset', { v: defaults[c.key] }); reset.setAttribute('aria-label', t('resetName', { name })); }
         if (hint) hint.textContent = t(c.hint);
         update(q);
       },
@@ -146,16 +152,15 @@ export function createPanel(root, { set, hover }) {
   function build(newShape) {
     shape = newShape;
     items = [];
-    groups = SHAPES[shape].groups.map((g) => {
-      const key = `${shape}:${g.id}`;
-      const open = groupState[key] ?? !g.closed;
+    groups = shapes[shape].groups.map((g) => {
       const summary = h('summary', {}, h('span', { class: 'gtitle' }), h('span', { class: 'chev', 'aria-hidden': 'true' }));
-      const body = h('div', { class: 'gbody' });
+      const intro = g.intro ? h('small', { class: 'hint' }) : null;
+      const body = h('div', { class: 'gbody' }, intro);
       const note = h('small', { class: 'hint note' });
-      const el = h('details', { class: 'group', ...(open ? { open: true } : {}) }, summary, body, note);
-      el.addEventListener('toggle', () => { groupState[key] = el.open; saveGroups(); });
+      const el = h('details', { class: 'group' }, summary, body, note);
+      keepOpen(el, `${shape}:${g.id}`, !g.closed);
       for (const c of g.controls) { const it = control(c); items.push(it); body.append(it.el); }
-      return { g, el, summary, note };
+      return { g, el, summary, intro, note };
     });
     root.replaceChildren(...groups.map((x) => x.el));
   }
@@ -167,6 +172,7 @@ export function createPanel(root, { set, hover }) {
       for (const gr of groups) {
         gr.el.hidden = gr.g.show ? !gr.g.show(q) : false;
         gr.summary.querySelector('.gtitle').textContent = t(typeof gr.g.title === 'function' ? gr.g.title(q) : gr.g.title);
+        if (gr.intro) gr.intro.textContent = t(gr.g.intro);
         const n = gr.g.note?.(q);
         gr.note.hidden = !n;
         if (n) gr.note.textContent = t(n);

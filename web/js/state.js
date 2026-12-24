@@ -1,4 +1,4 @@
-// Application state: the parameters being edited, undo/redo history, the shareable URL hash,
+// Application state: the parameters being edited, undo/redo history, the side of the page, the shareable URL hash,
 // favourites and the print list (both kept in localStorage).
 import { DEFAULTS, clampParams } from '../geometry.js';
 
@@ -72,8 +72,23 @@ export function fromHash(hash) {
   }
   return out;
 }
+
+// The side of the page is marked in front: #project&shape=L shows Project, and the Part side has the L.
+let side = 'part';
+export const getSide = () => side;
+export function setSide(next) {
+  side = next;
+  writeHash();
+}
+/** Which side a hash asks for, and the settings of the part behind it. */
+export function readHash(hash) {
+  const [first, ...rest] = hash.replace(/^#/, '').split('&'), project = first === 'project';
+  return { project, part: (project ? rest : [first, ...rest]).join('&') };
+}
+/** The hash of the side shown. */
+export const hashText = () => [...(side === 'project' ? ['project'] : []), toHash()].filter(Boolean).join('&');
 export function writeHash() {
-  const h = toHash();
+  const h = hashText();
   const url = h ? '#' + h : location.pathname + location.search;
   if (location.hash.slice(1) !== h) history.replaceState(null, '', url);
 }

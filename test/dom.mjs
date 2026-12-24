@@ -1,5 +1,5 @@
-// A small document for the checks of test/state.mjs: elements, focus, bubbling events, simple selectors, and
-// web/index.html as the page. No layout, no style. An unknown selector throws instead of finding nothing.
+// A small document for the checks of the page: elements, focus, bubbling events, simple selectors, and web/index.html
+// as the page. No layout, one size for whatever is shown, no style. An unknown selector throws instead of finding nothing.
 import { readFileSync } from 'node:fs';
 
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -46,6 +46,9 @@ class El {
   get tagName() { return this.localName.toUpperCase(); }
   get tabIndex() { return +(this.getAttribute('tabindex') ?? (this.matches('button, input, a, summary') ? 0 : -1)); }
   set tabIndex(v) { this.setAttribute('tabindex', v); }
+  // only an input has a value of its own: its attribute until one is set, and always a text
+  get value() { return this.typed ?? this.getAttribute('value') ?? (this.localName === 'input' ? '' : undefined); }
+  set value(v) { this.typed = String(v); }
   dataset = new Proxy({}, {
     get: (_, k) => this.attrs[`data-${kebab(k)}`],
     set: (_, k, v) => { this.setAttribute(`data-${kebab(k)}`, v); return true; },
@@ -98,13 +101,15 @@ class El {
 
   // events
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
-  /** Send an event that bubbles; gives the event, to read defaultPrevented. */
+  removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] ?? []).filter((x) => x !== fn); }
+  /** Send an event that bubbles, unless `init` says bubbles: false; gives the event, to read defaultPrevented. */
   fire(type, init = {}) {
     let stopped = false;
     const e = { type, target: this, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...init };
     for (let el = this; el && !stopped; el = el.parentElement) {
       e.currentTarget = el;
       for (const fn of el.listeners[type] ?? []) fn(e);
+      if (init.bubbles === false) break;
     }
     return e;
   }
@@ -119,8 +124,32 @@ class El {
     document.focusOptions = options;
   }
   blur() { if (document.active === this) document.active = null; }
-  showModal() { this.open = true; }
-  close() { this.open = false; }
+  /** The focus goes into the dialog, and back when it closes, if the element from before can still have it. */
+  showModal() {
+    this.focusBefore = document.activeElement;
+    this.open = true;
+    const inside = this.querySelectorAll('[autofocus], button, input, a, summary, [tabindex]').filter((el) => el.shown && !el.disabled);
+    (inside.find((el) => el.hasAttribute('autofocus')) ?? inside[0])?.focus();
+  }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.focusBefore?.focus();
+    queueMicrotask(() => this.fire('close', { bubbles: false }));
+  }
+
+  // size and place: the same for every element that is shown, nothing for the others
+  scrollLeft = 0; scrollTop = 0;
+  get clientWidth() { return this.shown ? 800 : 0; }
+  get clientHeight() { return this.shown ? 600 : 0; }
+  getBoundingClientRect() {
+    const width = this.clientWidth, height = this.clientHeight;
+    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height };
+  }
+  scrollIntoView() {}
+  scrollTo() {}
+  setPointerCapture() {}
+  releasePointerCapture() {}
 }
 for (const [prop, attr] of [['id', 'id'], ['title', 'title'], ['type', 'type'], ['className', 'class']]) {
   Object.defineProperty(El.prototype, prop, { get() { return this.getAttribute(attr) ?? ''; }, set(v) { this.setAttribute(attr, v); } });
