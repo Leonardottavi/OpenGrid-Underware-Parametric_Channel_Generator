@@ -3,12 +3,12 @@ import { DEFAULTS, transformMesh, snapPlan, toggleSnap } from '../geometry.js';
 import * as state from './state.js';
 import { SHAPES, CATEGORIES, PRESETS } from './parts.js';
 import { createPanel, h } from './controls.js';
-import { createViewer } from './viewer.js';
+import * as views from './viewer.js';
 import { exitGeom, toggleExit, toggleOpen, curveGeom, toLocal, toWorld } from './exits.js';
 import { toggleCell, toggleJoint } from './joints.js';
 import { CELL_SHAPES, EXIT_HALF, wallCells, wallJoints } from '../geometry.js';
-import { build, buildError, newest } from './builder.js';
-import { createGallery, clearPictures } from './gallery.js';
+import { SLOW_MS, build, buildError, newest, stop } from './builder.js';
+import { createGallery, clearPictures, withoutPictures } from './gallery.js';
 import { createPrintList } from './printlist.js';
 import { fileName } from './naming.js';
 import { meshToSTL, meshTo3MF } from './export.js';
@@ -161,7 +161,15 @@ function marker(i, side, cell = false) {
     pos: [(side === 'L' ? -1 : 1) * (Xo - (Xo - Xi) / 2), yc, (zBot + zTop) / 2],
   });
 }
-const viewer = createViewer($('canvasWrap'), {
+const viewArea = document.querySelector('.view');
+/** Focus for a button of the view that goes away. Only then can the view have it: a click on the part must not. */
+function focusView() {
+  viewArea.tabIndex = -1;
+  viewArea.focus();
+}
+viewArea.addEventListener('blur', () => viewArea.removeAttribute('tabindex'));
+let viewer, view3d = true; // false: this browser cannot show 3D, and the page works without
+const picking = {
   onHover(p) {
     const si = snapAt(p);
     if (si != null) { snapMarker(si); return true; }
@@ -173,7 +181,24 @@ const viewer = createViewer($('canvasWrap'), {
     const j = jointAt(p);
     if (j) state.set(j.side === 'joint' ? toggleJoint(last.params, j.i) : j.side === 'wcell' ? toggleCell(last.params, j.i) : (j.cell ? toggleOpen : toggleExit)(last.params, j.i, j.side));
   },
-});
+};
+try {
+  viewer = views.createViewer($('canvasWrap'), picking);
+} catch (e) { // whatever the reason, the settings and the files do not need the view
+  console.error(e);
+  view3d = false;
+  viewer = views.noViewer();
+  withoutPictures();
+  $('canvasWrap').replaceChildren(); // it can fail after its canvas was added
+  viewArea.classList.add('flat');
+  for (const bar of document.querySelectorAll('.vt')) bar.hidden = true;
+  $('noGl').hidden = false;
+  setTimeout(tellNoGl, 300); // a status is read aloud when its text changes, not when the page loads with it
+}
+function tellNoGl() {
+  say($('noGlTitle'), t('noGlTitle'));
+  say($('noGlText'), t('noGlText'));
+}
 themeIcon();
 
 // x of an openGrid cell line, so the drawn grid matches where the part sits on the board
@@ -207,9 +232,11 @@ function renderStats() {
   const q = last.params, d = last.info, s = SHAPES[q.shape];
   const rows = s.stats(q, d, last, fmt, t);
   rows.push(['stVolume', `${fmt(last.volume / 1000)} cm³`], ['stWeight', `≈ ${fmt((last.volume / 1000) * PLA_DENSITY)} g`]);
+  $('stats').classList.toggle('old', stopped);
   const wide = rows.filter((r) => r[2]);
   const main = rows.filter((r) => !r[2]);
   $('stats').replaceChildren(
+    ...(stopped ? [h('small', {}, t('statsOld'))] : []),
     ...[...main, ...wide].map(([k, v, w]) => h('div', { class: `stat${w ? ' wide' : ''}` }, h('span', {}, t(k)), h('b', { title: v }, v))),
     h('small', {}, `${last.numTri.toLocaleString()} ${t('triangles')} · ${Math.round(last.ms)} ms`),
   );
@@ -236,18 +263,49 @@ function showFault(e, said = '') {
   if (e) $('err').textContent = buildError(e);
   say($('live'), e ? buildError(e) : said);
 }
+let stopped = false;      // the newest build was stopped: the view and the figures are those of the part before it
+function showStopped() {
+  stopped = true;
+  const text = t(!last ? 'stoppedNone' : view3d ? 'stoppedOld' : 'stoppedFigures');
+  $('stoppedText').textContent = text;
+  $('stopped').hidden = false;
+  showFault(null, text);
+  renderStats();
+}
+function clearStopped() {
+  if (!stopped) return;
+  stopped = false;
+  if (document.activeElement === $('retryBtn')) focusView();
+  $('stopped').hidden = true;
+  renderStats();
+}
 let busyTimer = 0;
 // a busy stretch goes from the first rebuild until the newest one settles; only a long one is announced
 let busy = false, announced = false, announceTimer = 0;
-let runs = 0; // the busy sign and the error belong to the newest run
+let runs = 0; // the busy sign, the error and the message after a stop belong to the newest run
+let slowTimer = 0;
+function showStop(on) {
+  $('slowText').hidden = $('stopBtn').hidden = !on;
+  $('busy').classList.toggle('slow', on);
+}
+/** Offer Stop when the wait that begins now gets long. */
+function offerStop() {
+  slowTimer = setTimeout(() => {
+    $('busy').hidden = false;
+    showStop(true);
+    showFault(null, `${t('slowBuild')} ${t('stop')}`); // the error of the build before would cover the button
+  }, SLOW_MS);
+}
 async function rebuild() {
   const run = ++runs;
+  clearStopped();
   clearTimeout(busyTimer);
   busyTimer = setTimeout(() => { $('busy').hidden = false; }, 150);
   if (!busy) {
     busy = true;
     announced = false;
     announceTimer = setTimeout(() => { announced = true; say($('live'), t('busy')); }, 1000);
+    offerStop();
   }
   try {
     const r = await build(state.getParams());
@@ -258,18 +316,34 @@ async function rebuild() {
     state.writeHash();
     showFault(null, run === runs && announced ? t('ready') : '');
   } catch (e) {
-    console.error(e);
+    if (!e.stopped) console.error(e);
     if (run !== runs) return;
-    showFault(e);
+    if (e.stopped) showStopped(); else showFault(e);
   } finally {
     if (run === runs) {
       clearTimeout(busyTimer);
       clearTimeout(announceTimer);
+      clearTimeout(slowTimer);
       busy = false;
+      if (!$('stopBtn').hidden && document.activeElement === $('stopBtn')) focusView();
+      showStop(false);
       $('busy').hidden = true;
     }
   }
 }
+$('stopBtn').addEventListener('click', async () => {
+  const hadFocus = document.activeElement === $('stopBtn');
+  showStop(false); // before stop(): a second press would end the build that comes next
+  stop();
+  await null; // when it was the newest build, its run has ended by now
+  if (busy) { // newer settings waited: they have a wait of their own
+    say($('live'), t('busy'));
+    offerStop();
+  }
+  if (hadFocus) { if (busy) focusView(); else $('retryBtn').focus(); }
+});
+// the second click of a double click on Stop lands here
+$('retryBtn').addEventListener('click', (e) => { if (!(e.detail > 1)) rebuild(); });
 state.onChange(() => { syncUI(); rebuild(); });
 
 // ---------------- export ----------------
@@ -355,8 +429,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- language ----------------
+/** The messages of the view again, in the language chosen now. */
+function showOutcome() {
+  if (!view3d) tellNoGl();
+  if (stopped) showStopped(); else showFault(buildFault);
+}
 for (const b of langBtns) {
-  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showFault(buildFault); });
+  b.addEventListener('click', () => { setLang(b.dataset.v); syncUI(); renderStats(); list.render(); showOutcome(); });
 }
 arrows($('lang'), () => langBtns);
 

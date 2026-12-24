@@ -5,6 +5,7 @@
 // newest() of web/js/builder.js gives the newest build; its buttons are in section 12.
 // The worker client replaces a worker that broke, web/js/worker.js refuses an invalid part, a failed picture is
 // built again, and a 3MF is valid XML whatever the names hold.
+// Stop ends a build that takes too long: the client in section 8, the page and the print list in section 12.
 // The page works by keyboard and says names: sections 11 and 12, with the document of test/dom.mjs.
 import { execFile } from 'node:child_process';
 import { registerHooks } from 'node:module';
@@ -423,9 +424,12 @@ await checkNewest('after a failed one', [askNewest()], ['repaired']);
 const newClient = async () => {
   jobs.length = 0; // what a failed case left
   const lanes = await import(`../web/js/builder.js?copy=${++copies}`);
-  const ended = {};
-  const ask = (lane, name) => { lanes[lane]({ name }).then((r) => { ended[name] = r; }, () => { ended[name] = 'rejected'; }); };
-  return { ask, ended };
+  const ended = {}, asked = {};
+  const ask = (lane, name) => {
+    asked[name] = lanes[lane]({ name });
+    asked[name].then((r) => { ended[name] = r; }, (e) => { ended[name] = e.stopped === true ? 'stopped' : 'rejected'; });
+  };
+  return { ask, ended, asked, lanes };
 };
 /** Answer every job, at most 20 in case they never end; gives the jobs in the order they were sent. */
 const serve = async (answer = (job) => job.reply({ result: 'built' })) => {
@@ -517,6 +521,33 @@ start.ask('queue', 'picture');
 start.ask('build', 'edited');
 const started = await serve();
 check('a build asked right after a picture is sent first', () => names(started), ['edited', 'picture']);
+
+// stop() ends one job: the one whose promise it gets, or the one that runs now
+const checkStop = async (name, got, want) => { const r = await got().catch((e) => `${e.name}: ${e.message}`); check(name, () => r, want); };
+await checkStop('stop of a background job that [waits, runs, has ended]: [returned, worker ended by it], then [ended, sent, on a new worker]', async () => {
+  const { ask, ended, asked, lanes } = await newClient();
+  ask('queue', 'running');
+  const { worker } = await takeJob();
+  for (const name of ['waiting', 'last']) ask('queue', name);
+  const stops = ['waiting', 'running', 'running'].map((name) => [lanes.stop(asked[name]), worker.terminated]);
+  const sent = await serve();
+  stops.push([lanes.stop(asked.last), sent[0].worker.terminated]);
+  return [stops, ended, names(sent), sent[0].worker !== worker];
+}, [[[true, false], [true, true], [false, true], [false, false]], { running: 'stopped', waiting: 'stopped', last: 'built' }, ['last'], true]);
+await checkStop('stop of the job that runs: [returned with none, of an older build, of the newer one, with none left], ended, a late answer included', async () => {
+  const { ask, ended, lanes } = await newClient();
+  const stops = [lanes.stop()];
+  ask('build', 'older');
+  const older = await takeJob();
+  ask('build', 'newer');
+  stops.push(lanes.stop());
+  const newer = await takeJob();
+  for (const id of [older.id, newer.id]) older.worker.onmessage?.({ data: { id, result: 'late' } });
+  stops.push(lanes.stop());
+  await tick();
+  stops.push(lanes.stop());
+  return [stops, ended, await lanes.newest().catch((e) => e.stopped)];
+}, [[false, true, true, false], { older: 'stopped', newer: 'stopped' }, true]);
 
 // 9. the real worker with the real engine: only its "self" is replaced
 const replies = [];
@@ -896,16 +927,31 @@ for (const [what, answer, download, want] of [
   }, [[[want(), 6000]], true]);
 }
 
-// 12. the whole page: web/js/main.js with a view that draws nothing. Timers are noted and never fire.
+// 12. the whole page: web/js/main.js with a view that draws nothing. Time stands still until advance() lets it pass.
 REPLACED['./viewer.js'] = `data:text/javascript,${encodeURIComponent(`export const createViewer = () => {
   let mode = 'print';
   return { getMode: () => mode, setMode(m) { mode = m; }, applyTheme() {}, show() {}, marker() {}, frame() {}, setGrid() {}, setDims() {}, screenshot: () => 'data:,' };
 };`)}`;
-const timers = [];
+const timers = [], waiting = new Map(); // every delay asked for; the timers still set, a cleared one never fires
+let clock = 0;
+/** Let ms milliseconds pass: what falls due runs in its order, with the answers it leads to. */
+const advance = async (ms) => {
+  const end = clock + ms;
+  for (;;) {
+    const [next] = [...waiting].filter(([, timer]) => timer.at <= end).sort(([, a], [, b]) => a.at - b.at);
+    if (!next) break;
+    waiting.delete(next[0]);
+    clock = next[1].at;
+    next[1].fn();
+    await tick();
+  }
+  clock = end;
+};
 Object.assign(globalThis, {
   window: { addEventListener() {} }, location: { search: '', hash: '', pathname: '/' }, history: { replaceState() {} },
   matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ colorScheme: 'light' }),
-  setTimeout: (fn, ms) => timers.push(ms), clearTimeout() {},
+  setTimeout: (fn, ms = 0) => { const id = timers.push(ms); waiting.set(id, { fn, at: clock + ms }); return id; },
+  clearTimeout: (id) => { waiting.delete(id); },
 });
 console.error = () => {}; // main.js reports the failed build below there
 store = {};
@@ -913,13 +959,47 @@ freshPage();
 const appState = await import('../web/js/state.js');
 const app = await import('../web/js/main.js').then(() => null, (e) => e);
 const onApp = (name, got, want) => checkLater(name, () => { if (app) throw app; return got(); }, want);
-const buildApp = async () => {
-  const job = await takeJob();
+const given = []; // the jobs a check has taken
+const nextJob = async () => { const job = await takeJob(); if (job) given.push(job); return job; };
+/** Answer with a part whose volume in cm³ is its length in cells, so that the figures tell which part they are for. */
+const answerPart = (job) => {
   const params = clampParams(job.params);
-  job.reply({ result: { ...triangle, params, info: describe(params), size: [1, 1, 1], volume: 1, numTri: 1, ms: 1 } });
-  await tick();
+  job.reply({ result: { ...triangle, params, info: describe(params), size: [1, 1, 1], volume: params.lengthUnits * 1000, numTri: 1, ms: 1 } });
 };
-if (!app) await buildApp();
+const buildApp = async () => { answerPart(await nextJob()); await tick(); };
+const files = []; // names of the files handed over
+document.addEventListener('click', (e) => { if (e.target.hasAttribute('download')) files.push(e.target.getAttribute('download')); });
+/** Start a check with nothing left of the one before, also when that one failed half way. */
+const calm = async () => {
+  for (const job of given.splice(0)) answerPart(job);
+  while (await nextJob()) answerPart(given.pop());
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  document.active = null;
+  $('toast').textContent = '';
+  files.length = 0;
+};
+const isShown = (id) => !!$(id)?.shown;
+const press = (id, withFocus = true) => {
+  if (!isShown(id)) throw new Error(`#${id} is not shown`);
+  if (withFocus) $(id).focus();
+  $(id).click();
+};
+/** Key of the message after a stop, '' for none. One text can be the beginning of another: the longer ones first. */
+const stopMessage = () => (isShown('stopped') ? ['stoppedOld', 'stoppedFigures', 'stoppedNone'].find((key) => $('stopped').textContent.includes(t(key))) ?? 'another text' : '');
+/** The figures: [volume, marked as those of the earlier part]. */
+const figures = () => [+$('stats').textContent.match(/(\d+) cm³/)?.[1], $('stats').textContent.includes(t('statsOld'))];
+const onStop = async (name, got, want) => { if (!app) await calm(); await onApp(name, got, want); };
+
+// before any part exists: main.js loads once, so this comes before the first answer
+await onApp('Stop before the first part: [offered, message, announced, job ended, figures marked]', async () => {
+  const job = await nextJob();
+  await advance(5000);
+  const offered = isShown('stopBtn');
+  press('stopBtn');
+  await tick();
+  return [offered, stopMessage(), $('live').textContent, job.worker.terminated, figures()[1]];
+}, [true, 'stoppedNone', t('stoppedNone'), true, false]);
+if (!app) await calm();
 
 await onApp('Undo and Redo pass the focus on when they have nothing left to do', async () => {
   appState.set({ lengthUnits: 5 });
@@ -957,6 +1037,219 @@ await onApp('the error of a file button stays for 6 s: [text, ms]', async () => 
   for (const id of FILES) { await clickFile(id); said.push([$('toast').textContent === `${t('errBuild')}no part`, timers.at(-1)]); }
   return said;
 }, FILES.map(() => [true, 6000]));
+
+// Stop: a build that takes too long is one the test does not answer
+const edit = (lengthUnits) => appState.load({ lengthUnits });
+const partFile = (lengthUnits, ext = '3mf') => fileName({ ...DEFAULTS, lengthUnits }, ext);
+const stopNewest = async (withFocus) => {
+  const job = await nextJob();
+  await advance(5000);
+  press('stopBtn', withFocus);
+  await tick();
+  return job;
+};
+await onStop('Stop is offered after 5 seconds: [shown after 4999 ms, 5000 ms, the end of the build, a build that ended at 4999 ms], [line, announced], focus stayed, build goes on', async () => {
+  edit(3);
+  const { worker } = await nextJob();
+  const setting = $('controls').querySelectorAll('button, input').find((el) => el.shown && !el.disabled);
+  setting.focus();
+  const offered = [];
+  for (const ms of [4999, 1]) { await advance(ms); offered.push(isShown('stopBtn')); }
+  const said = [$('busy').textContent.includes(t('slowBuild')), ['slowBuild', 'stop'].every((key) => $('live').textContent.includes(t(key)))];
+  const calmly = [document.activeElement === setting, !worker.terminated];
+  answerPart(given.at(-1));
+  await tick();
+  offered.push(isShown('stopBtn'));
+  edit(4);
+  await advance(4999);
+  await buildApp();
+  await advance(5000);
+  offered.push(isShown('stopBtn'));
+  return [offered, said, ...calmly];
+}, [[false, true, false, false], [true, true], true, true]);
+
+await onStop('Stop offered after a failed build: [error shown before 5 seconds, after them], Stop shown, announced', async () => {
+  edit(3);
+  (await nextJob()).reply({ error: 'no part' });
+  await tick();
+  edit(4);
+  await nextJob();
+  const error = [];
+  for (const ms of [4999, 1]) { await advance(ms); error.push(isShown('err')); }
+  return [error, isShown('stopBtn'), $('live').textContent];
+}, [[true, false], true, `${t('slowBuild')} ${t('stop')}`]);
+
+for (const [where, withFocus] of [['on it', true], ['on a setting', false]]) {
+  await onStop(`Stop pressed with the focus ${where}: [message, announced, figures, busy or error shown, setting kept, job ended, focus]`, async () => {
+    edit(3);
+    await buildApp();
+    edit(4);
+    const setting = $('controls').querySelectorAll('button, input').find((el) => el.shown && !el.disabled);
+    setting.focus();
+    const job = await stopNewest(withFocus);
+    const at = document.activeElement;
+    return [stopMessage(), $('live').textContent, figures(), isShown('busy') || isShown('err'), appState.getParams().lengthUnits, job.worker.terminated,
+      at === setting ? 'setting' : at.id];
+  }, ['stoppedOld', t('stoppedOld'), [3, true], false, 4, true, withFocus ? 'retryBtn' : 'setting']);
+}
+
+await onStop('files of a stopped build: [clicks before Stop], [each click after it], late answer, next part', async () => {
+  const outcome = (id) => [$('toast').textContent === t('stoppedFile'), timers.at(-1), $(id).disabled, files.length];
+  edit(3);
+  await buildApp();
+  edit(4);
+  for (const id of ['dl3mf', 'dlstl']) await clickFile(id);
+  const job = await stopNewest();
+  const before = ['dl3mf', 'dlstl'].map(outcome), after = [];
+  for (const id of FILES) {
+    $('toast').textContent = '';
+    await clickFile(id);
+    after.push(outcome(id));
+  }
+  answerPart(job);
+  await tick();
+  const late = [stopMessage(), figures(), files.length];
+  edit(5);
+  await buildApp();
+  for (const id of ['dl3mf', 'dlstl']) await clickFile(id);
+  return [before, after, late, [...files]];
+}, [Array(2).fill([true, 6000, false, 0]), Array(3).fill([true, 6000, false, 0]), ['stoppedOld', [3, true], 0], [partFile(5), partFile(5, 'stl')]]);
+
+await onStop('Try again: [message gone, on a new worker], [files of the click before Stop, after the new part, of a new click], figures', async () => {
+  edit(4);
+  await clickFile('dl3mf');
+  const { worker } = await stopNewest();
+  press('retryBtn');
+  const job = await nextJob();
+  const started = [stopMessage(), job.worker !== worker], got = [files.length];
+  answerPart(job);
+  await tick();
+  got.push(files.length);
+  await clickFile('dl3mf');
+  return [started, [...got, ...files], figures()];
+}, [['', true], [0, 0, partFile(4)], [4, false]]);
+
+for (const [what, prepare, act, length] of [
+  ['a changed setting', () => {}, () => appState.set({ lengthUnits: 6 }), 6],
+  ['undo', () => edit(7), () => $('undo').click(), 7],
+  ['redo', async () => { edit(8); await calm(); $('undo').click(); }, () => $('redo').click(), 8],
+  ['a part of the gallery', () => {}, () => { $('partBtn').click(); $('galleryBody').querySelector('.card').click(); }, 1],
+]) {
+  await onStop(`after Stop, ${what} builds: [message before, after], on a new worker, figures`, async () => {
+    edit(3);
+    await calm();
+    await prepare();
+    if (what !== 'redo') { await calm(); edit(5); } // for redo, the build that undo asked for is the one stopped
+    const { worker } = await stopNewest();
+    const messages = [stopMessage()];
+    act();
+    messages.push(stopMessage());
+    const job = await nextJob();
+    answerPart(job);
+    await tick();
+    return [messages, job.worker !== worker, figures()];
+  }, [['stoppedOld', ''], true, [length, false]]);
+}
+
+await onStop('Stop with newer settings waiting: [shown after 5 s of the whole wait, at once after Stop, after 4999 ms, 5000 ms], [message, busy], [old job ended, new worker], file of the click', async () => {
+  edit(3);
+  const older = await nextJob();
+  await advance(3000);
+  edit(4);
+  await clickFile('dl3mf');
+  await advance(2000);
+  const offered = [isShown('stopBtn')];
+  press('stopBtn');
+  offered.push(isShown('stopBtn')); // before anything else can run: a second press would end the newer build
+  const newer = await nextJob();
+  const page = [stopMessage(), isShown('busy')];
+  for (const ms of [4999, 1]) { await advance(ms); offered.push(isShown('stopBtn')); }
+  const workers = [older.worker.terminated, newer.worker !== older.worker && !newer.worker.terminated];
+  answerPart(newer);
+  await tick();
+  return [offered, page, workers, [...files]];
+}, [[true, false, false, true], ['', true], [true, true], [partFile(4)]]);
+
+// Stop in the print list. The pictures of the two parts are there before the download starts.
+const PARTS = [{ id: 'p1', name: 'First', hash: 'lengthUnits=11', at: 1 }, { id: 'p2', name: 'Second', hash: 'lengthUnits=12', at: 2 }];
+const openParts = async () => {
+  appState.printList.remove(...appState.printList.all().map((x) => x.id));
+  for (const part of PARTS) appState.printList.add({ ...part });
+  $('listBtn').click();
+  await answerAll(null);
+};
+/** The list after a stop: [toast, files, parts unchanged, download possible]. */
+const listState = () => [$('toast').textContent, files.length, isDeepStrictEqual(appState.printList.all(), PARTS), !$('listDownload').disabled];
+
+await onStop('Stop on the part while a part of the list runs: list, message on the part, old job ended, lengths built next, file of the click, figures', async () => {
+  await openParts();
+  $('listDownload').click();
+  const { worker } = await nextJob();
+  $('listDlg').close();
+  edit(4);
+  await clickFile('dl3mf');
+  for (const lengthUnits of [31, 32]) picture(`behind${lengthUnits}`, { lengthUnits });
+  await advance(5000);
+  press('stopBtn');
+  await tick();
+  const list = listState(), page = [stopMessage(), worker.terminated], next = [];
+  for (let job; next.length < 9 && (job = await nextJob());) { next.push(job.params.lengthUnits); answerPart(job); }
+  await tick();
+  return [list, page, next, [...files], figures()];
+}, [[t('listEnded'), 0, true, true], ['', true], [4, 31, 32], [partFile(4)], [4, false]]);
+
+await onStop('Stop in the list behind a slow build: [shown after 4999 ms, 5000 ms, Stop], list, slow build goes on, focus, figures of the slow build, jobs left, next download', async () => {
+  await openParts();
+  edit(5);
+  const slow = await nextJob();
+  $('listDownload').click();
+  const offered = [];
+  for (const ms of [4999, 1]) { await advance(ms); offered.push(isShown('listStop')); }
+  press('listStop');
+  await tick();
+  offered.push(isShown('listStop'));
+  const list = listState(), goesOn = !slow.worker.terminated, at = document.activeElement.id;
+  answerPart(slow);
+  await tick();
+  const shown = figures(), left = jobs.length;
+  $('listDownload').click();
+  for (let i = 0; i < PARTS.length; i++) await buildApp();
+  return [offered, list, goesOn, at, shown, left, [...files]];
+}, [[false, true, false], [t('listStopped', { part: 'First' }), 0, true, true], true, 'listDownload', [5, false], 0, ['underware-print-list-2parts.3mf']]);
+
+await onStop('Stop in the list at its second part: [shown 4999 ms after the click, 5000 ms], list, job ended, jobs left', async () => {
+  await openParts();
+  $('listDownload').click();
+  await advance(3000);
+  await buildApp();
+  const second = await nextJob();
+  const offered = [];
+  for (const ms of [1999, 1]) { await advance(ms); offered.push(isShown('listStop')); }
+  press('listStop');
+  await tick();
+  return [offered, listState(), second.worker.terminated, jobs.length];
+}, [[false, true], [t('listStopped', { part: 'Second' }), 0, true, true], true, 0]);
+
+const oddName = 'Cable $& $$ 5';
+await onStop('Stop in the list at a part whose name has replacement patterns: message', async () => {
+  await openParts();
+  appState.printList.update('p1', { name: oddName });
+  $('listDownload').click();
+  await advance(5000);
+  press('listStop');
+  await tick();
+  return $('toast').textContent;
+}, t('listStopped').split('{part}').join(oddName));
+
+await onStop('Stop in the list after it was emptied: [download possible, focus on the close button]', async () => {
+  await openParts();
+  $('listDownload').click();
+  await advance(5000);
+  $('listClear').click();
+  press('listStop');
+  await tick();
+  return [!$('listDownload').disabled, document.activeElement === $('listDlg').querySelector('[data-close]')];
+}, [false, true]);
 
 console.log(fail ? `state: ${fail} of ${cases} checks failed` : `state OK: ${cases} checks`);
 process.exit(fail ? 1 : 0);

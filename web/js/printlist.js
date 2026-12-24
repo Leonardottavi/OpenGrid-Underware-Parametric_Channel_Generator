@@ -2,9 +2,9 @@
 // already laid out on the print bed.
 import { transformMesh } from '../geometry.js';
 import { t } from './i18n.js';
-import { buildError, queue } from './builder.js';
+import { SLOW_MS, buildError, queue, stop } from './builder.js';
 import { printList, fromHash } from './state.js';
-import { picture } from './gallery.js';
+import { picture, symbol } from './gallery.js';
 import { fileName } from './naming.js';
 import { meshesTo3MF, meshBounds, arrange } from './export.js';
 import { h } from './controls.js';
@@ -19,11 +19,15 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   const badge = document.getElementById('listCount');
   const btn = document.getElementById('listBtn');
   const dl = dialog.querySelector('#listDownload');
+  const stopBtn = dialog.querySelector('#listStop');
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   let shown = []; // ids on screen: Clear must not remove what another tab added since
   let preparing = false; // a download is being built: a second one must wait
   dialog.querySelector('#listClear').addEventListener('click', () => { printList.remove(...shown); render(); });
   dl.addEventListener('click', downloadAll);
+  let asked = null; // the build the download waits for
+  let stoppedHere = false; // it was ended by the button of the list, not by the one of the part on screen
+  stopBtn.addEventListener('click', () => { stoppedHere = stop(asked); });
 
   function render() {
     const items = printList.all();
@@ -44,8 +48,9 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   function drawRows(items) {
     if (!items.length) { body.replaceChildren(h('p', { class: 'empty' }, t('listEmpty'))); return; }
     body.replaceChildren(...items.map((it) => {
-      const img = h('img', { alt: '' });
-      picture(`fav:${it.hash}`, fromHash(it.hash)).then((u) => { if (u) img.src = u; });
+      const sign = symbol(fromHash(it.hash));
+      const img = sign ? h('div', { class: 'pic' }, sign) : h('img', { alt: '' });
+      if (!sign) picture(`fav:${it.hash}`, fromHash(it.hash)).then((u) => { if (u) img.src = u; });
       const qty = h('output', {}, `${it.qty || 1}`);
       const part = partName(it);
       const button = (act, name, text, onclick) => h('button', { type: 'button', 'data-focus': `${act}:${it.id}`, 'aria-label': name, onclick }, text);
@@ -72,6 +77,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
     if (!items.length) return;
     const giveBack = holdFocus(dl);
     preparing = dl.disabled = true;
+    stoppedHere = false;
+    const slow = setTimeout(() => { stopBtn.hidden = false; }, SLOW_MS);
     const label = dl.querySelector('span');
     let part = ''; // the one being built, for the message
     try {
@@ -80,7 +87,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       for (const it of items) {
         label.textContent = t('listBuilding', { n: ++k, m: items.length });
         part = partName(it);
-        const r = await queue(fromHash(it.hash), true); // before the pictures that wait
+        asked = queue(fromHash(it.hash), true); // before the pictures that wait
+        const r = await asked;
         const mesh = transformMesh(r.mesh, r.printTransform);
         for (let i = 0; i < (it.qty || 1); i++) objects.push({ mesh, name: it.qty > 1 ? `${it.name} (${i + 1})` : it.name });
       }
@@ -89,12 +97,16 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
       objects.forEach((o, i) => { o.offset = offsets[i]; });
       download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${objects.length}parts.3mf`, 'model/3mf');
     } catch (e) {
-      toast(buildError(e, part), 6000);
+      toast(!e.stopped ? buildError(e, part) : stoppedHere ? t('listStopped', { part }) : t('listEnded'), 6000);
     } finally {
+      clearTimeout(slow);
+      const onStop = document.activeElement === stopBtn;
+      stopBtn.hidden = true;
       label.textContent = t('listDownload');
       preparing = false;
       dl.disabled = !shown.length;
-      giveBack();
+      if (onStop) (dl.disabled ? dialog.querySelector('[data-close]') : dl).focus(); // disabled: the list was emptied meanwhile
+      else giveBack();
     }
   }
 

@@ -1,6 +1,7 @@
 // Gallery: every preset as a card with a picture rendered from its real geometry, grouped by
 // category, plus the saved favourites and the fixed openGrid snap files.
-import { CATEGORIES, PRESETS } from './parts.js';
+import { clampParams } from '../geometry.js';
+import { CATEGORIES, PRESETS, SHAPES } from './parts.js';
 import { t } from './i18n.js';
 import { queue } from './builder.js';
 import { thumbnail } from './thumbs.js';
@@ -8,9 +9,24 @@ import { favourites, fromHash } from './state.js';
 import { h } from './controls.js';
 import { arrows, choose, keepFocus } from './focus.js';
 
+let view3d = true;
+/** For a browser without 3D, before any picture is asked for: symbols take their place, and nothing is built for them. */
+export const withoutPictures = () => { view3d = false; };
+/** The symbol of the shape in place of its picture; null when there are pictures. */
+export function symbol(params) {
+  if (view3d) return null;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  for (const [k, v] of Object.entries({ class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  path.setAttribute('d', SHAPES[clampParams(params).shape].icon);
+  svg.append(path);
+  return svg;
+}
+
 const pics = new Map(); // key -> Promise<dataURL>
-/** Picture of a configuration, rendered once in the background and cached; '' when it failed. */
+/** Picture of a configuration, rendered once in the background and cached; '' when it failed or there is no 3D. */
 export function picture(key, params) {
+  if (!view3d) return Promise.resolve('');
   if (!pics.has(key)) {
     const pic = queue(params).then((r) => (r ? thumbnail(r) : '')).catch(() => {
       if (pics.get(key) === pic) pics.delete(key); // tried again at the next request; a newer picture stays
@@ -36,10 +52,11 @@ export function createGallery(dialog, { onPick, currentPreset }) {
   arrows(tabs, () => tabs.children, true);
 
   function card(key, label, params, { current, fav } = {}) {
-    const img = h('div', { class: 'pic' }, h('span', { class: 'spin' }));
+    const sign = symbol(params);
+    const img = h('div', { class: 'pic' }, sign ?? h('span', { class: 'spin' }));
     const el = h('button', { type: 'button', class: 'card', 'data-focus': `card:${key}`, 'aria-current': current ? 'true' : null, onclick: () => { dialog.close(); onPick(params); } },
       img, h('span', { class: 'name' }, label));
-    picture(key, params).then((url) => { if (url) img.replaceChildren(h('img', { src: url, alt: '' })); else img.replaceChildren(); });
+    if (!sign) picture(key, params).then((url) => { if (url) img.replaceChildren(h('img', { src: url, alt: '' })); else img.replaceChildren(); });
     return !fav ? el : h('div', { class: 'cardwrap' }, el, h('button', {
       type: 'button', class: 'del', 'data-focus': `del:${fav}`, title: t('remove'), 'aria-label': `${t('remove')}: ${label}`,
       onclick: () => { favourites.remove(fav); render(); },

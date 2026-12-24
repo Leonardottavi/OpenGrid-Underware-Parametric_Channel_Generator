@@ -20,6 +20,11 @@ export function toGeometry(mesh) {
   return { flat, indexed: g };
 }
 
+/** Stands in for the viewer where 3D cannot be shown: the same methods, each doing nothing. */
+export const noViewer = () => ({
+  show() {}, setMode() {}, getMode: () => 'print', setGrid() {}, setDims() {}, frame() {}, marker() {}, applyTheme() {}, screenshot: () => '',
+});
+
 export function createViewer(wrap, { onPick, onHover } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));

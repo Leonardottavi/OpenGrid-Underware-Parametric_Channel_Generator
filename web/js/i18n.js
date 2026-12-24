@@ -102,6 +102,13 @@ export const STRINGS = {
     snapsNote: "I canali e i ganci si agganciano agli snap inseriti nella griglia. Gli snap sono l'interfaccia fissa con openGrid: non cambiano con i parametri, per questo restano file da scaricare.",
     vTop: 'Alto', grid: 'Griglia',
     busy: 'Generazione…',
+    slowBuild: 'Questo pezzo richiede più tempo del solito.', stop: 'Ferma', retry: 'Riprova',
+    stoppedOld: 'Generazione fermata. Qui vedi il pezzo di prima, non le impostazioni attuali.', stoppedNone: 'Generazione fermata.',
+    stoppedFigures: 'Generazione fermata. Le misure sono del pezzo di prima, non delle impostazioni attuali.', statsOld: 'Misure del pezzo di prima',
+    stoppedFile: 'Nessun file: la generazione è stata fermata. Premi Riprova o cambia un’impostazione.',
+    listStop: 'Ferma la preparazione della lista', listStopped: 'Download fermato mentre si generava: {part}', listEnded: 'Il download della lista è stato interrotto.',
+    viewRegion: 'Anteprima', noGlTitle: 'Anteprima 3D non disponibile',
+    noGlText: 'Questo browser non può mostrare il 3D. Puoi comunque configurare il pezzo e scaricarlo. Per riavere l’anteprima prova un altro browser o attiva l’accelerazione hardware.',
     stSize: 'Ingombro X × Y × Z', stCable: 'Spazio cavi', stVolume: 'Volume', stWeight: 'Peso PLA',
     triangles: 'triangoli',
     errBuild: 'Errore di generazione: ',
@@ -206,6 +213,13 @@ export const STRINGS = {
     snapsNote: 'Channels and hooks clip onto the snaps inserted in the grid. The snaps are the fixed interface with openGrid: they do not change with the parameters, so they stay as downloadable files.',
     vTop: 'Top', grid: 'Grid',
     busy: 'Generating…',
+    slowBuild: 'This part is taking longer than usual.', stop: 'Stop', retry: 'Try again',
+    stoppedOld: 'Build stopped. This is the earlier part, not the current settings.', stoppedNone: 'Build stopped.',
+    stoppedFigures: 'Build stopped. The figures are for the earlier part, not the current settings.', statsOld: 'Figures of the earlier part',
+    stoppedFile: 'No file: the build was stopped. Press Try again or change a setting.',
+    listStop: 'Stop preparing the list', listStopped: 'Download stopped while building: {part}', listEnded: 'The download of the list was ended.',
+    viewRegion: 'Preview', noGlTitle: 'No 3D preview',
+    noGlText: 'This browser cannot show 3D. You can still configure the part and download it. To get the preview back, try another browser or turn on hardware acceleration.',
     stSize: 'Size X × Y × Z', stCable: 'Cable space', stVolume: 'Volume', stWeight: 'PLA weight',
     triangles: 'triangles',
     errBuild: 'Generation error: ',
@@ -227,7 +241,7 @@ export function getLang() { return lang; }
 
 export function t(key, vars) {
   let s = STRINGS[lang][key] ?? STRINGS.it[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, () => v); // a function: $& in a name is text
   return s;
 }
 

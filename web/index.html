@@ -70,8 +70,10 @@
       </footer>
     </aside>
 
-    <section class="view">
+    <section class="view" data-i18n-aria="viewRegion">
       <div id="canvasWrap"></div>
+      <!-- in place of the canvas where 3D cannot be shown; filled after loading, so that it is read aloud -->
+      <div id="noGl" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-cube"/></svg><b id="noGlTitle"></b><span id="noGlText"></span></div>
       <div class="vt vt-top">
         <div class="seg" id="viewMode" role="radiogroup" data-i18n-aria="viewMode">
           <button type="button" data-v="print" role="radio" data-i18n-title="viewPrintT"><span data-i18n="viewPrint">Stampa</span></button>
@@ -87,7 +89,8 @@
         <button type="button" class="icon toggle" id="dimsBtn" aria-pressed="false" data-i18n-title="dims"><svg class="ico"><use href="#i-ruler"/></svg></button>
         <button type="button" class="icon" id="shotBtn" data-i18n-title="shot"><svg class="ico"><use href="#i-camera"/></svg></button>
       </div>
-      <div id="busy" class="pill" hidden><span class="spin"></span><span id="busyText" data-i18n="busy">Generazione…</span></div>
+      <div id="busy" class="pill" hidden><span class="spin"></span><span><span id="busyText" data-i18n="busy">Generazione…</span><span id="slowText" data-i18n="slowBuild" hidden></span></span><button id="stopBtn" type="button" data-i18n="stop" hidden>Ferma</button></div>
+      <div id="stopped" class="pill" hidden><span id="stoppedText"></span><button id="retryBtn" type="button" data-i18n="retry">Riprova</button></div>
       <div id="err" class="pill err" hidden></div>
     </section>
   </main>
@@ -109,6 +112,7 @@
     <div class="list-body" id="listBody"></div>
     <footer class="list-foot">
       <button id="listClear" type="button" data-i18n="listClear">Svuota</button>
+      <button id="listStop" type="button" data-i18n="stop" data-i18n-aria="listStop" hidden>Ferma</button>
       <button id="listDownload" class="primary" type="button"><svg class="ico"><use href="#i-down"/></svg><span data-i18n="listDownload">Scarica tutto (3MF)</span></button>
     </footer>
   </dialog>
