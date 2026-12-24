@@ -1,6 +1,7 @@
 // Application state: the parameters being edited, undo/redo history, the side of the page, the shareable URL hash,
-// favourites and the print list (both kept in localStorage).
+// favourites, the print list and its plate (all three kept in localStorage).
 import { DEFAULTS, clampParams } from '../geometry.js';
+import { readPlate } from './plates.js';
 
 // keys of older links, still understood (before per-joint exits)
 const LEGACY = { type: 'channel', openLeft: true, openRight: true };
@@ -179,3 +180,38 @@ export const favourites = stored('uw-favourites');
 export const printList = stored('uw-printlist');
 /** A stored configuration: only the non-default values (same as the link). */
 export const snapshot = (name, hash = toHash()) => ({ id: uid(), name, hash, at: Date.now() });
+
+// ---------------- the plate of the print list ----------------
+const PLATE = 'uw-plate';
+let plate = readPlate(null), plateText = null; // plateText: what was last read or written, null = nothing stored
+let isKept = true; // false while a choice counts that the browser refused
+/** The choice that counts now: { id, width, depth, height, corner, gap, kept }. Other tabs change it too. */
+export function getPlate() {
+  let now = plateText;
+  try { now = localStorage.getItem(PLATE); } catch { /* storage blocked: the choice lives in this page */ }
+  if (now !== plateText) {
+    plateText = now;
+    plate = readPlate(now);
+    isKept = true;
+  }
+  return { ...plate, kept: isKept };
+}
+/** Choose { id }, or { width, depth, height } or some of them for a plate of one's own, or { gap }. A printer decides the
+ *  size, whatever is beside it; `own` begins with the size in use. False, and nothing changes, when a value is not
+ *  allowed; true when it was taken, also when the browser did not keep it. */
+export function setPlate(patch) {
+  if (!Object.keys(patch).length) return true;
+  const SIZE = ['width', 'depth', 'height'], ownSize = SIZE.some((k) => k in patch) && { id: 'own' };
+  const { id, gap, ...wish } = { ...getPlate(), ...ownSize, ...patch };
+  const size = id === 'own' ? Object.fromEntries(SIZE.map((k) => [k, wish[k]])) : {};
+  const text = JSON.stringify({ plate: id, ...size, gap }), next = readPlate(text);
+  // allowed is what the reader gives back as it was asked for
+  if (!Object.entries({ id, ...size, gap }).every(([k, v]) => next[k] === v)) return false;
+  plate = next;
+  try {
+    localStorage.setItem(PLATE, text);
+    plateText = text;
+    isKept = true;
+  } catch { isKept = false; } // storage full or blocked
+  return true;
+}

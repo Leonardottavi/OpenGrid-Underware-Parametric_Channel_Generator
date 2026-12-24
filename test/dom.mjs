@@ -2,6 +2,7 @@
 // as the page. No layout, one size for whatever is shown, no style. An unknown selector throws instead of finding nothing.
 import { readFileSync } from 'node:fs';
 
+const CONTROLS = 'button, input, select, a, summary'; // they take the focus without a tabindex
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const SIMPLE = /([\w-]+|\*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]|:not\(([^()]*)\)/y;
 /** One selector without spaces, such as button.card[type=button]:not([hidden]). */
@@ -44,11 +45,18 @@ class El {
   removeAttribute(k) { delete this.attrs[k]; }
   toggleAttribute(k, on = !this.hasAttribute(k)) { if (on) this.setAttribute(k, ''); else this.removeAttribute(k); return on; }
   get tagName() { return this.localName.toUpperCase(); }
-  get tabIndex() { return +(this.getAttribute('tabindex') ?? (this.matches('button, input, a, summary') ? 0 : -1)); }
+  get tabIndex() { return +(this.getAttribute('tabindex') ?? (this.matches(CONTROLS) ? 0 : -1)); }
   set tabIndex(v) { this.setAttribute('tabindex', v); }
-  // only an input has a value of its own: its attribute until one is set, and always a text
-  get value() { return this.typed ?? this.getAttribute('value') ?? (this.localName === 'input' ? '' : undefined); }
+  // an input has a value of its own: its attribute until one is set, and always a text. A select has the value of the
+  // chosen option, the first one until one is chosen, and '' after a value that none of its options has
+  get value() {
+    if (this.localName !== 'select') return this.typed ?? this.getAttribute('value') ?? (this.localName === 'input' ? '' : undefined);
+    const values = this.querySelectorAll('option').map((o) => o.getAttribute('value') ?? o.textContent);
+    return values.includes(this.typed ?? values[0]) ? this.typed ?? values[0] : '';
+  }
   set value(v) { this.typed = String(v); }
+  /** badInput is true only when a check sets it: text in a number field, which reads as empty. */
+  get validity() { return this.localName === 'input' ? this.ownValidity ??= { badInput: false } : undefined; }
   dataset = new Proxy({}, {
     get: (_, k) => this.attrs[`data-${kebab(k)}`],
     set: (_, k, v) => { this.setAttribute(`data-${kebab(k)}`, v); return true; },
@@ -119,7 +127,7 @@ class El {
   // focus: as in a browser, nothing happens on an element that cannot have it
   get shown() { return this.isConnected && !this.closest('[hidden], dialog:not([open])'); }
   focus(options) {
-    if (!this.shown || this.disabled || !(this.hasAttribute('tabindex') || this.matches('button, input, a, summary'))) return;
+    if (!this.shown || this.disabled || !(this.hasAttribute('tabindex') || this.matches(CONTROLS))) return;
     document.active = this;
     document.focusOptions = options;
   }
@@ -128,7 +136,7 @@ class El {
   showModal() {
     this.focusBefore = document.activeElement;
     this.open = true;
-    const inside = this.querySelectorAll('[autofocus], button, input, a, summary, [tabindex]').filter((el) => el.shown && !el.disabled);
+    const inside = this.querySelectorAll(`[autofocus], ${CONTROLS}, [tabindex]`).filter((el) => el.shown && !el.disabled);
     (inside.find((el) => el.hasAttribute('autofocus')) ?? inside[0])?.focus();
   }
   close() {

@@ -1,14 +1,15 @@
-// Print list: collect several configured parts (with quantities) and download them as one 3MF,
-// already laid out on the print bed.
+// Print list: collect several configured parts (with quantities), choose the plate, and download them as one 3MF,
+// already laid out as wide as that plate.
 import { clampParams, transformMesh } from '../geometry.js';
 import { t } from './i18n.js';
 import { SLOW_MS, buildError, queue, stop } from './builder.js';
-import { MOST, fromHash, printList, snapshot, toHash } from './state.js';
+import { MOST, fromHash, getPlate, printList, snapshot, toHash } from './state.js';
 import { shapeName } from './plan-texts.js';
 import { picture, symbol } from './gallery.js';
 import { fileName } from './naming.js';
 import { meshesTo3MF, meshBounds, arrange } from './export.js';
 import { h } from './controls.js';
+import { createPlateChoice } from './plate-choice.js';
 import { holdFocus, keepFocus, say } from './focus.js';
 
 /** Name of a part of the list, also when it was saved without one. */
@@ -36,6 +37,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   const dl = dialog.querySelector('#listDownload');
   const stopBtn = dialog.querySelector('#listStop');
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
+  const choice = createPlateChoice(dialog, render);
+  dialog.addEventListener('close', () => choice.close());
   let shown = []; // ids on screen: Clear must not remove what another tab added since
   let preparing = false; // a download is being built: a second one must wait
   dialog.querySelector('#listClear').addEventListener('click', () => { printList.remove(...shown); render(); });
@@ -45,7 +48,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
   stopBtn.addEventListener('click', () => { stoppedHere = stop(asked); });
 
   function render() {
-    const items = printList.all();
+    const items = printList.all(), plate = getPlate();
     const n = items.reduce((s, x) => s + (x.qty || 1), 0);
     shown = items.map((x) => x.id);
     badge.hidden = n === 0;
@@ -53,6 +56,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
     btn.setAttribute('aria-label', n ? t('listBtnN', { n }) : t('list'));
     say(summary, t('listParts', { n }));
     dl.disabled = preparing || n === 0;
+    choice.draw(plate);
     // a removed part gives the focus to an Edit button, not to the next Remove: there is no undo
     keepFocus(body, () => drawRows(items), (i) => {
       const rows = body.querySelectorAll('.litem');
@@ -88,7 +92,8 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
 
   async function downloadAll() {
     render(); // another tab may have changed the list: the file must hold what is on screen
-    const items = printList.all().map((x) => ({ ...x })); // changes made from here on are for the next file
+    // changes made from here on are for the next file
+    const items = printList.all().map((x) => ({ ...x })), { width, gap } = getPlate();
     if (!items.length) return;
     const giveBack = holdFocus(dl);
     preparing = dl.disabled = true;
@@ -108,7 +113,7 @@ export function createPrintList(dialog, { onEdit, download, toast }) {
         for (let i = 0; i < (it.qty || 1); i++) objects.push({ mesh, name: it.qty > 1 ? `${it.name} (${i + 1})` : it.name });
       }
       part = '';
-      const places = arrange(objects.map((o) => meshBounds(o.mesh)));
+      const places = arrange(objects.map((o) => meshBounds(o.mesh)), width, gap);
       objects.forEach((o, i) => { o.places = [places[i]]; });
       download(meshesTo3MF(objects, 'Underware'), `underware-print-list-${objects.length}parts.3mf`, 'model/3mf');
     } catch (e) {

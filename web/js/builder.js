@@ -9,7 +9,7 @@ export const SLOW_MS = 5000;
 
 let worker = null;
 let seq = 0;
-let running = null;           // the job the worker has: { id, params, resolve, reject }, and its promise when it came from queue()
+let running = null;           // the job the worker has: { id, params, resolve, reject }, from queue() also { promise, outline }
 let mainNext = null;          // latest main-lane request not yet sent
 let newestBuild = Promise.resolve(null); // promise of the last build() call
 const background = [];        // queued background requests
@@ -22,7 +22,8 @@ function startWorker() {
   const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   // messages of a replaced worker can still arrive: they say nothing about the job of the new one
   w.onmessage = ({ data }) => { if (w === worker && data.id === running?.id) settle(data); };
-  w.onerror = (e) => { if (w === worker) settle({ error: e.message || 'worker error', broken: true }); };
+  // an exception has a message; without one the script, or one that it imports, did not load
+  w.onerror = (e) => { if (w === worker) settle({ error: e.message || 'worker not loaded', fatal: !e.message, broken: true }); };
   return w;
 }
 // started now, so the engine loads while the page does
@@ -42,7 +43,7 @@ function send(job) {
   try {
     worker ??= startWorker();
     job.id = ++seq;
-    worker.postMessage({ id: job.id, params: job.params });
+    worker.postMessage({ id: job.id, params: job.params, ...(job.outline && { outline: true }) });
     running = job;
   } catch (e) {
     job.reject(e);
@@ -80,9 +81,10 @@ export async function newest() {
   }
 }
 
-/** Build in the background (after the edited part); `first`: before the background jobs already waiting. */
-export function queue(params, first = false) {
-  const job = { params: structuredClone(params) };
+/** Build in the background (after the edited part); `first`: before the background jobs already waiting; `outline`: the
+ *  result also has the outline of the part, seen from above in printing position. */
+export function queue(params, first = false, outline = false) {
+  const job = { params: structuredClone(params), outline };
   job.promise = new Promise((resolve, reject) => { Object.assign(job, { resolve, reject }); });
   background[first ? 'unshift' : 'push'](job);
   queueMicrotask(pump); // a build() asked in the same run goes first

@@ -1,6 +1,9 @@
-// Parts on print plates: which plate each copy of the list goes on, where it lies, and what fits none.
-// Knows sizes only, no item, part or page. Inside, all lengths are whole hundredths of a millimetre, so that no result
-// depends on rounding and every device gives the same plates.
+// Parts on print plates: the plates there are to choose from, how a kept choice is read, which plate each copy of the
+// list goes on, where it lies, and what fits none. Knows sizes only, no item, part or page.
+// While laying out, all lengths are whole hundredths of a millimetre, so that no result depends on rounding and every
+// device gives the same plates.
+
+export const PLA_DENSITY = 1.24; // g/cm³
 
 const CORNER = [18, 28]; // mm from the front left: these printers cannot print there
 
@@ -19,6 +22,38 @@ export const PRINTERS = [
 /** The plate and the gap of someone who never chose. */
 export const START = { id: 'none', width: 250, depth: 250, height: null, corner: null, gap: 6 };
 
+// ---------------- the choice of plate ----------------
+/** What can be typed, mm, whole numbers only: a side or the height of a plate of one's own, and the gap. */
+export const SIDES = { min: 100, max: 1000 }, GAPS = { min: 1, max: 30 };
+const isWithin = (n, { min, max }) => Number.isInteger(n) && n >= min && n <= max;
+export const isSide = (n) => isWithin(n, SIDES);
+export const isGap = (n) => isWithin(n, GAPS);
+
+const LONGEST = 200; // characters of a kept choice: more is damage, and is not even parsed
+/** The fields of a text that holds a plain object, else none. */
+function fieldsOf(text) {
+  if (typeof text !== 'string' || text.length > LONGEST) return {};
+  try {
+    const kept = JSON.parse(text);
+    return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+  } catch { return {}; }
+}
+/** The plate and the gap that a kept text stands for: { id, width, depth, height, corner, gap }. The text can be anything,
+ *  also null; what is damaged in it has the starting value, the plate and the gap each for itself. */
+export function readPlate(text) {
+  const kept = fieldsOf(text), field = (name) => (Object.hasOwn(kept, name) ? kept[name] : undefined);
+  const gap = isGap(field('gap')) ? field('gap') : START.gap;
+  const id = field('plate'), printer = PRINTERS.find((p) => p.id === id);
+  if (printer) {
+    const { name, ...plate } = printer;
+    return { ...plate, gap };
+  }
+  const width = field('width'), depth = field('depth'), height = field('height') ?? null;
+  if (id === 'own' && isSide(width) && isSide(depth) && (height === null || isSide(height))) return { id, width, depth, height, corner: null, gap };
+  return { ...START, gap };
+}
+
+// ---------------- laying out ----------------
 /** Plates looked back at for room. More would take long for lists with ten thousands of parts, and hardly save a plate. */
 const LOOK_BACK = 500;
 

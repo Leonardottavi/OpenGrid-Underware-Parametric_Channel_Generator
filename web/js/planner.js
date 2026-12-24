@@ -18,7 +18,7 @@ import { openVisit, visitChange, visitView } from './visit.js';
 import { ALL_CONTROLS, PRESETS } from './parts.js';
 import { createPanel, h, icon, num, warning } from './controls.js';
 import { picture, symbol } from './gallery.js';
-import { afterLeaving, arrows, choose, keepFocus, passFocus, say, watchPresses } from './focus.js';
+import { afterLeaving, arrows, choose, keepFocus, passFocus, say } from './focus.js';
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -109,7 +109,6 @@ function projectFields(prefix, get, change) {
  *  `onSent()` when the print list has. */
 export function createPlanner({ toast, download, showSide, focusView, view3d, onState, onSent }) {
   const store = createStore({ derive, prune });
-  watchPresses();
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
   let shown = false, isOther = true; // isOther: the next project to be drawn is not a change of the one on the plan
 

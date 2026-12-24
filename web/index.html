@@ -219,7 +219,34 @@
       <div><h2 id="listTitle" data-i18n="list">Lista di stampa</h2><p id="listSummary" role="status"></p></div>
       <button class="icon" type="button" data-close data-i18n-title="close"><svg class="ico"><use href="#i-x"/></svg></button>
     </header>
-    <div class="list-body" id="listBody"></div>
+    <div class="list-body">
+      <!-- the plate that counts, and the choice of another; web/js/plate-choice.js fills them -->
+      <div class="plate-set">
+        <div id="plLine">
+          <div><b id="plSize"></b><small id="plMore" class="hint"></small></div>
+          <button id="plChange" type="button" data-i18n="plChange" data-i18n-aria="plChangeName" aria-expanded="false" aria-controls="plChoice">Cambia</button>
+        </div>
+        <div role="status"><p id="plNoStore" class="warned" hidden><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg><span data-i18n="plNoStore"></span></p></div>
+        <div id="plChoice" hidden>
+          <div class="field">
+            <label for="plPrinter" data-i18n="plPrinter">Stampante</label>
+            <span class="numbox text"><select id="plPrinter" aria-describedby="plNote">
+              <option value="none" data-i18n="plNone">Nessuna stampante</option>
+              <option value="own" data-i18n="plOwnPick">Misure proprie</option>
+            </select></span>
+            <small id="plNote" class="hint" hidden></small>
+          </div>
+          <div id="plOwn" hidden>
+            <div class="field"><label for="plWidth" data-i18n="plWidth">Larghezza del piatto</label><span class="numbox"><input id="plWidth" type="number" inputmode="numeric" step="1" aria-describedby="plWidthBad"><span>mm</span></span><p id="plWidthBad" class="warned" role="status"></p></div>
+            <div class="field"><label for="plDepth" data-i18n="plDepth">Profondità del piatto</label><span class="numbox"><input id="plDepth" type="number" inputmode="numeric" step="1" aria-describedby="plDepthBad"><span>mm</span></span><p id="plDepthBad" class="warned" role="status"></p></div>
+            <div class="field"><label for="plHeight" data-i18n="plHeight">Altezza di stampa</label><span class="numbox"><input id="plHeight" type="number" inputmode="numeric" step="1" aria-describedby="plHeightHint plHeightBad"><span>mm</span></span><p id="plHeightBad" class="warned" role="status"></p><small id="plHeightHint" class="hint" data-i18n="plHeightHint"></small></div>
+          </div>
+          <div class="field"><label for="plGap" data-i18n="plGap">Spazio tra i pezzi</label><span class="numbox"><input id="plGap" type="number" inputmode="numeric" step="1" aria-describedby="plGapBad"><span>mm</span></span><p id="plGapBad" class="warned" role="status"></p></div>
+          <button id="plClose" type="button" data-i18n="close">Chiudi</button>
+        </div>
+      </div>
+      <div id="listBody"></div>
+    </div>
     <footer class="list-foot">
       <button id="listClear" type="button" data-i18n="listClear">Svuota</button>
       <button id="listStop" type="button" data-i18n="stop" data-i18n-aria="listStop" hidden>Ferma</button>

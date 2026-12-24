@@ -80,7 +80,7 @@ document.addEventListener('click', (e) => { if (e.target.hasAttribute('download'
 const answerPart = async () => {
   const job = await takeJob(), params = clampParams(job.params);
   job.reply({ result: {
-    params, info: describe(params), size: [1, 1, 1], volume: 7000, numTri: 1, ms: 1,
+    params, info: describe(params), size: [1, 1, 1], volume: 7000, numTri: 1, ms: 1, printTransform: null,
     mesh: { vertProperties: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), triVerts: [0, 1, 2], numProp: 3 },
   } });
   await tick();
@@ -119,7 +119,17 @@ const wrongPictures = (entries, want) => (entries.length === want.length ? [] : 
   return !el?.textContent.includes(name) || !el.querySelectorAll('path').some((path) => path.getAttribute('d') === SHAPES[shape].icon) || el.querySelector('img, .spin');
 }).map(([name]) => name));
 const saved = [['Elbow', 'L'], ['Cable hook', 'hook']];
-await onPage('symbols in place of pictures: wrong in [each category, favourites, print list], jobs sent for them', async () => {
+/** Answer until nothing is asked for: the parts asked for, and how many jobs there were at once at most. */
+const answerAll = async () => {
+  const asked = [];
+  let most = 0;
+  for (await tick(); jobs.length && asked.length < 20; await answerPart()) {
+    most = Math.max(most, jobs.length);
+    asked.push(clampParams(jobs[0].params));
+  }
+  return [asked, most];
+};
+await onPage('symbols in place of pictures: wrong in [each category, favourites, print list], jobs sent for them, [parts not of the open list, one job at a time]', async () => {
   await advance(1500); // the page asks for all pictures of the gallery then
   $('partBtn').click();
   const cards = (tab) => { $(`gtab-${tab}`).click(); return $('galleryBody').querySelectorAll('.card'); };
@@ -128,13 +138,17 @@ await onPage('symbols in place of pictures: wrong in [each category, favourites,
     wrongPictures(cards('fav'), saved),
   ];
   $('gallery').close();
+  await tick();
+  const forPictures = jobs.length;
   $('listBtn').click();
   wrong.push(wrongPictures($('listBody').querySelectorAll('.litem'), saved));
   $('themeBtn').click(); // pictures have the colours of the theme, so the open list asks again
+  const [asked, most] = await answerAll(); // the open list can build its parts for the plates
   $('listDlg').close();
-  await tick();
-  return [wrong, jobs.length];
-}, [[[], [], []], 0]);
+  await answerAll(); // the next check takes the next job for its own
+  const listed = ITEMS.map(({ hash }) => clampParams(state.fromHash(hash)));
+  return [wrong, forPictures, [asked.filter((params) => !listed.some((part) => isDeepStrictEqual(part, params))).length, most <= 1]];
+}, [[[], [], []], 0, [0, true]]);
 
 await onPage('signs over the view: generating, a build error, [Stop, the message after it]', async () => {
   state.load({ lengthUnits: 5 });

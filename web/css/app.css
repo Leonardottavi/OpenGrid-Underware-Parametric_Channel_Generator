@@ -490,17 +490,40 @@ dialog.sheet header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 }
 .files a:hover { border-color: var(--accent); color: var(--accent); }
 
-dialog.side { width: min(460px, calc(100vw - 24px)); margin: 0 0 0 auto; height: 100vh; max-height: 100vh; border-radius: 16px 0 0 16px; }
-.list-body { flex: 1; overflow-y: auto; padding: 8px 20px; display: grid; gap: 8px; align-content: start; }
+dialog.side {
+  width: min(560px, calc(100vw - 24px)); margin: 0 0 0 auto; padding-right: env(safe-area-inset-right); border-radius: 16px 0 0 16px;
+  height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; /* dvh: without what the bars of a phone cover */
+}
+dialog.side .list-foot { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+/* one column, as wide as the sheet: a long name wraps in it */
+.list-body, #listBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.list-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px; }
+/* the plate of the list, and the choice under it */
+#plLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); }
+#plLine > div { flex: 1 1 180px; min-width: 0; }
+#plLine b { display: block; font-weight: 600; }
+#plLine .hint { margin-top: 2px; }
+#plChoice { display: grid; gap: 14px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+#plChoice .field { align-content: start; }
+#plChoice .hint { margin-top: 0; }
+#plChoice .numbox:not(.text) { width: 120px; }
+#plChoice .numbox input, #plChoice select { min-height: 34px; }
+#plChoice .numbox:has([aria-invalid]) { border-color: var(--danger); }
+#plOwn { display: flex; flex-wrap: wrap; gap: 14px; }
+#plOwn .field { flex: 1 1 140px; }
+#plClose { justify-self: start; }
+.warned { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.4; }
+.warned .ico { width: 16px; height: 16px; color: var(--danger); }
+#plNoStore { margin-top: 8px; }
 .litem { display: grid; grid-template-columns: 72px 1fr auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
 .litem img, .litem .pic { width: 72px; height: 54px; object-fit: contain; background: var(--sunken); border-radius: var(--r-sm); }
 .litem .pic { display: grid; place-items: center; }
-.litem b { display: block; font-size: 13px; }
+.litem b { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .litem small { color: var(--muted); font-size: 12px; word-break: break-all; }
 .litem .qty { display: flex; align-items: center; gap: 4px; }
 .litem .qty button { width: 28px; min-height: 28px; height: 28px; padding: 0; }
 .litem .qty output { min-width: 22px; text-align: center; font-weight: 700; }
-.litem .acts { display: flex; gap: 4px; margin-top: 6px; }
+.litem .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .litem .acts button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .list-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); }
 .list-foot #listClear { margin-right: auto; }
@@ -518,6 +541,7 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
 .field .row > span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
 .numbox.text { width: 100%; padding: 0 6px; }
 .numbox.text input { text-align: left; }
+.numbox select { width: 100%; min-width: 0; padding: 6px 2px; border: 0; background: var(--raised); color: inherit; font: inherit; outline: none; cursor: pointer; }
 
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
@@ -582,7 +606,7 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   .stats.old small:first-child { display: block; }
   .dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
   dialog.sheet { width: 100vw; max-width: 100vw; max-height: 92vh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
-  dialog.side { height: 92vh; }
+  dialog.side { height: 92vh; height: 92dvh; max-height: 92dvh; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
 
@@ -593,8 +617,17 @@ dialog.ask { width: min(480px, calc(100vw - 32px)); }
   #pjPanel .stats { grid-column: auto; grid-template-columns: 1fr; }
   #pjPanel div.stat { display: none; }
 }
-/* the parts of the page that are new with projects; the others keep their sizes */
+@media (max-width: 480px) {
+  #listDownload { flex: 1 1 auto; }
+}
+/* a phone on its side: a row of the list and the download are in view together */
+@media (max-height: 480px) {
+  dialog.side > header { padding: 8px 20px 4px; }
+  dialog.side .list-foot { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+/* the parts of the page that are new with projects and plates; the others keep their sizes */
 @media (any-pointer: coarse) {
+  .plate-set button, #plChoice select, #plChoice .numbox input { min-height: 44px; }
   #projMain button, #notices button, dialog.ask button, #projBtn, dialog.ask .numbox input { min-height: 44px; }
   dialog.ask button.icon, #projMain .ctl-head .reset, #planZoom button, #asmBar button { min-width: 44px; }
   #pjSel .stepper { grid-template-columns: 44px minmax(56px, auto) 44px; }

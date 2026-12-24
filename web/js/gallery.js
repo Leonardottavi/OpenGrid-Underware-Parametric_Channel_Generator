@@ -19,11 +19,12 @@ export function symbol(params) {
 }
 
 const pics = new Map(); // key -> Promise<dataURL>
-/** Picture of a configuration, rendered once in the background and cached; '' when it failed or there is no 3D. */
-export function picture(key, params) {
+/** Picture of a configuration, rendered once in the background and cached; '' when it failed or there is no 3D.
+ *  `made`: the part when it is built already, its mesh in printing position: then nothing is asked of the worker. */
+export function picture(key, params, made = null) {
   if (!view3d) return Promise.resolve('');
   if (!pics.has(key)) {
-    const pic = queue(params).then((r) => (r ? thumbnail(r) : '')).catch(() => {
+    const pic = (made ? Promise.resolve(made) : queue(params)).then((r) => (r ? thumbnail(r) : '')).catch(() => {
       if (pics.get(key) === pic) pics.delete(key); // tried again at the next request; a newer picture stays
       return '';
     });
