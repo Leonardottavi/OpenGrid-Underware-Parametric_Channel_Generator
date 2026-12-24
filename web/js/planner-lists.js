@@ -7,6 +7,7 @@ import { SHAPES } from './parts.js';
 import { SIGNS } from './plan-drawing.js';
 import { anyOf, listNames, partName, partPlace, placeOf, problemText, routeName, shapeName } from './plan-texts.js';
 import { hashOf } from './printlist.js';
+import { snapsNeeded } from './snap-count.js';
 import { canOpenWall } from './visit.js';
 import { hasPicture, picture, symbol } from './gallery.js';
 import { h, icon, keepOpen, longList, num, startOver, warning } from './controls.js';
@@ -18,8 +19,15 @@ const QUIET = 300; // ms after the last change before pictures are asked for
 const ACCESSORIES = ['hook', 'holder', 'winder'];
 const hint = (text) => h('small', { class: 'hint' }, text);
 
-/** `toSelection()` puts the focus on the title of the group Selection, `edit(ids, all)` opens parts in the editor. */
-export function createLists({ plan, toSelection, edit }) {
+/** The places for snaps of a layout as { key, text }, without those that are zero. */
+export function snapsText(layout) {
+  const { accessories, channels } = snapsNeeded(layout);
+  return [['pjSnapsAcc', accessories], ['pjSnapsCh', channels]].filter(([, n]) => n).map(([key, n]) => ({ key, text: t(key, { n: num(n) }) }));
+}
+
+/** `toSelection()` puts the focus on the title of the group Selection, `edit(ids, all)` opens parts in the editor,
+ *  `showSnaps()` the files of the snaps. */
+export function createLists({ plan, toSelection, edit, showSnaps }) {
   let project = null, layout = null;
   const groups = { contents: $('pjContents'), problems: $('pjProblemList'), parts: $('pjPartsList') };
   for (const [name, group] of Object.entries(groups)) keepOpen(group, `planner:${name}`, true);
@@ -112,6 +120,13 @@ export function createLists({ plan, toSelection, edit }) {
     return ACCESSORIES.includes(q.shape) ? size : `${size} · ${num(Math.max(q.H0, q.H1))} mm`;
   }
   const placeName = (part) => t('pjAt', partPlace(project, part));
+  function snapBox() {
+    const texts = snapsText(layout);
+    if (!texts.length) return [];
+    return [h('div', { class: 'snapbox' },
+      texts.map(({ key, text }) => h('div', {}, text, key === 'pjSnapsCh' ? hint(t('pjSnapsChHint')) : null)),
+      h('button', { type: 'button', 'data-focus': 'snaps:files', onclick: showSnaps }, t('pjSnapsFiles')))];
+  }
 
   function drawParts() {
     const parts = new Map(), sharp = new Set(), passage = new Map();
@@ -152,7 +167,7 @@ export function createLists({ plan, toSelection, edit }) {
     };
     waiting.clear();
     openNotes = [];
-    fill('parts', layout.total, layout.total ? [hint(t('pjTotalHint')), ...longList('parts', layout.rows, entry, drawParts)] : [hint(t('pjPartsNone'))]);
+    fill('parts', layout.total, layout.total ? [hint(t('pjTotalHint')), ...snapBox(), ...longList('parts', layout.rows, entry, drawParts)] : [hint(t('pjPartsNone'))]);
     askPictures();
   }
   groups.parts.addEventListener('toggle', askPictures);

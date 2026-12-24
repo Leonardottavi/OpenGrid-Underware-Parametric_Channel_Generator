@@ -370,6 +370,8 @@ button.delete { color: var(--danger); }
 /* the lists: an entry is a button, or a row that opens */
 #pjContents .gbody, #pjProblemList .gbody, #pjPartsList .gbody { gap: 6px; }
 #projMain .gbody > .hint { margin-top: 0; }
+.snapbox { display: grid; gap: 8px; padding: 10px 12px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.snapbox .hint { margin-top: 2px; }
 .entry { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .entry button:first-child, #pjProblemList button:not(.more) { justify-content: flex-start; gap: 10px; min-width: 0; text-align: left; }
 .entry button > span:not(.wrong), #pjProblemList button > span { flex: 1; min-width: 0; }

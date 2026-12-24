@@ -14,14 +14,18 @@ export function snapsOf(params) {
   return { accessories: 0, channels: q.latches ? channelCells(q) : 0 };
 }
 
-/** The sums over the rows of a project layout, each times its number. */
+let known = new Map(); // parameters as text -> what snapsOf gives, for the rows of the last layout
+/** The sums over the rows of a project layout, each times its number. A step of a drag leaves most rows as they were, and
+ *  a large part takes about a millisecond, so only new ones are worked out. */
 export function snapsNeeded({ rows }) {
-  const sum = { accessories: 0, channels: 0 };
+  const sum = { accessories: 0, channels: 0 }, now = new Map();
   for (const { params, number } of rows) {
-    const one = snapsOf(params);
+    const text = JSON.stringify(params), one = known.get(text) ?? snapsOf(params);
+    now.set(text, one);
     sum.accessories += number * one.accessories;
     sum.channels += number * one.channels;
   }
+  known = now;
   return sum;
 }
 

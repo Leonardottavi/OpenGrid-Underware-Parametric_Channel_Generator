@@ -10,7 +10,7 @@ import { derive, prune } from './layout.js';
 import { createPlan, partName } from './plan.js';
 import { placeOf } from './plan-texts.js';
 import { createSelection } from './selection.js';
-import { createLists } from './planner-lists.js';
+import { createLists, snapsText } from './planner-lists.js';
 import { createAssembly } from './assembly.js';
 import { itemsOf } from './printlist.js';
 import { leavePart, printList, refresh, showPart, visitPart } from './state.js';
@@ -104,10 +104,10 @@ function projectFields(prefix, get, change) {
   return { inputs: [name, sides.cols, sides.rows], draw, takeAll() { for (const one of Object.values(take)) one(); } };
 }
 
-/** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page; `view3d`:
- *  can this browser show 3D, as far as the page knows? `onState()` is called when steps or the lock can have changed,
- *  `onSent()` when the print list has. */
-export function createPlanner({ toast, download, showSide, focusView, view3d, onState, onSent }) {
+/** `toast(text, ms)`, `download(bytes, name, type)`, `showSide(side)` and `focusView()` are those of the page.
+ *  `showSnaps()` opens the files of the snaps. `view3d`: can this browser show 3D, as far as the page knows?
+ *  `onState()` is called when steps or the lock can have changed, `onSent()` when the print list has. */
+export function createPlanner({ toast, download, showSide, focusView, showSnaps, view3d, onState, onSent }) {
   const store = createStore({ derive, prune });
   const dialogs = ['pjNewDlg', 'pjDlg', 'pjAsk', 'pjAddDlg'].map($);
   let shown = false, isOther = true; // isOther: the next project to be drawn is not a change of the one on the plan
@@ -134,7 +134,7 @@ export function createPlanner({ toast, download, showSide, focusView, view3d, on
   }
   const plan = createPlan({ change, locked, toPlan: () => showView('plan'), onSelect: () => { if (shown && store.project) { selection.draw(); lists.drawSelected(); } } });
   const selection = createSelection({ plan, change, locked, edit, now: () => store, controls: ROUTE_CONTROLS });
-  const lists = createLists({ plan, toSelection: () => selection.focus(), edit });
+  const lists = createLists({ plan, toSelection: () => selection.focus(), edit, showSnaps });
 
   // ---------------- plan or 3D ----------------
   const assembly = createAssembly({ view3d }), kinds = $('viewKind').querySelectorAll('button');
@@ -314,16 +314,20 @@ export function createPlanner({ toast, download, showSide, focusView, view3d, on
     return box;
   }
   /** A copy of what is shown at the press goes to the list, all of it or nothing. Its problems and what the list holds
-   *  already are said first; only what was there then can be replaced. */
+   *  already are said first; only what was there then can be replaced. That the snaps are not in it is said once:
+   *  in the question when there is one, or else after the sending. */
   async function send() {
     const { project, layout } = store, items = itemsOf(project, layout), before = printList.all(), ids = before.map((x) => x.id);
     const { problems, total } = layout, missing = problems.filter(({ kind }) => kind === 'bridge' || kind === 'turn');
     const held = before.reduce((n, x) => n + (x.qty || 1), 0), body = [];
+    const places = snapsText(layout).map(({ text }) => text).join(' · '), noSnaps = places && t('pjSnapsSent', { list: places });
     if (problems.length) body.push(h('p', {}, t('pjSendProblems', { n: num(problems.length) })));
     if (missing.length) body.push(h('p', { id: 'pjAskMissing' }, t('pjSendMissing', { n: num(missing.length) })), missingList(missing));
     if (held) body.push(h('p', { id: 'pjAskHas' }, t('pjSendHas', { n: num(held) })));
+    const isAsked = body.length > 0; // the snaps alone are no reason to ask
     let reply = 'send';
-    if (body.length) {
+    if (isAsked) {
+      if (noSnaps) body.push(h('p', { id: 'pjAskSnaps' }, noSnaps));
       const [first, ...rest] = body;
       reply = await ask({
         title: 'pjSend', text: first.textContent, body: rest,
@@ -333,7 +337,8 @@ export function createPlanner({ toast, download, showSide, focusView, view3d, on
     if (reply === 'cancel') return;
     if (!printList.send(items, reply === 'replace' ? ids : [])) { toast(t('pjNotSent'), LONG); return; }
     onSent();
-    toast(t('pjSent', { n: num(total) }));
+    const sent = t('pjSent', { n: num(total) });
+    if (noSnaps && !isAsked) toast(`${sent} ${noSnaps}`, LONG); else toast(sent);
   }
 
   // ---------------- files ----------------

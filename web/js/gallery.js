@@ -43,9 +43,10 @@ const SNAP_FILES = [
 ];
 
 export function createGallery(dialog, { onPick, currentPreset }) {
+  const title = dialog.querySelector('#galleryTitle'), intro = dialog.querySelector('#galleryHint');
   const tabs = dialog.querySelector('#galleryTabs');
   const body = dialog.querySelector('#galleryBody');
-  let tab = 'channels', warming = false;
+  let tab = 'channels', isOnly = false, warming = false; // isOnly: this category alone, without the way to the others
   dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
   arrows(tabs, () => tabs.children, true);
 
@@ -74,7 +75,10 @@ export function createGallery(dialog, { onPick, currentPreset }) {
       type: 'button', role: 'tab', id: `gtab-${id}`, 'aria-controls': body.id, 'data-focus': `tab:${id}`, onclick: () => { tab = id; render(); },
     }, t(label))));
     choose(tabs.children, (b) => b.id === `gtab-${tab}`, 'aria-selected');
-    body.setAttribute('aria-labelledby', `gtab-${tab}`);
+    title.dataset.i18n = isOnly ? cats.find(([id]) => id === tab)[1] : 'gallery'; // a change of language reads it too
+    title.textContent = t(title.dataset.i18n);
+    tabs.hidden = intro.hidden = isOnly;
+    body.setAttribute('aria-labelledby', isOnly ? title.id : `gtab-${tab}`);
     const cur = currentPreset();
     if (tab === 'fav') {
       const favs = favourites.all();
@@ -92,8 +96,10 @@ export function createGallery(dialog, { onPick, currentPreset }) {
   }
 
   return {
-    open(category) {
+    /** `only`: nothing but this category, for a place where a part cannot be chosen. */
+    open(category, only = false) {
       if (category) tab = category;
+      isOnly = only;
       render();
       dialog.showModal();
     },

@@ -219,7 +219,7 @@ const steps = () => (state.getSide() === 'project' ? planner : state);
 function showSide(side) {
   if (side === state.getSide()) return;
   const project = side === 'project';
-  if (project) planner ??= createPlanner({ toast, download, showSide, focusView, view3d, onState: syncBar, onSent: () => list.render() });
+  if (project) planner ??= createPlanner({ toast, download, showSide, focusView, showSnaps: () => gallery.open('snaps', true), view3d, onState: syncBar, onSent: () => list.render() });
   state.setSide(side);
   for (const id of ['partMain', 'partBtn', 'favBtn']) $(id).hidden = project;
   $('projMain').hidden = !project;
